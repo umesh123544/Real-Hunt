@@ -10,6 +10,7 @@ export enum AppScreen {
   CameraPermission = 'camera-permission',
   CameraGame = 'camera-game',
   FriendBattle = 'friend-battle',
+  HideSeek = 'hide-seek',
   Scoreboard = 'scoreboard',
   Results = 'results',
   Profile = 'profile',

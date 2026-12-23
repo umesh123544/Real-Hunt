@@ -539,5 +539,153 @@ service cloud.firestore {
         allow delete: if false;
       }
     }
+
+    // ---- Real-Object Hide & Seek Matches (/hideSeek/{matchId}) ----
+    function isValidHideSeekMatch(data, matchId) {
+      return data.keys().hasAll([
+          'matchId', 'roomCode', 'hostId', 'roundNumber', 'phase',
+          'playerIds', 'hiderId', 'hiderName', 'seekerId', 'seekerName',
+          'treasureKind', 'hiddenObjectClass', 'hiddenObjectLabel',
+          'clueText', 'hintMessage', 'revealObjectHint',
+          'lastSearchedLabel', 'searchedCount', 'seekerWarm',
+          'hideEndAtMs', 'seekStartAtMs', 'seekEndAtMs',
+          'foundAtMs', 'winnerId', 'scores', 'nextMatchId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'matchId', 'roomCode', 'hostId', 'roundNumber', 'phase',
+          'playerIds', 'hiderId', 'hiderName', 'seekerId', 'seekerName',
+          'treasureKind', 'hiddenObjectClass', 'hiddenObjectLabel',
+          'clueText', 'hintMessage', 'revealObjectHint',
+          'lastSearchedLabel', 'searchedCount', 'seekerWarm',
+          'hideEndAtMs', 'seekStartAtMs', 'seekEndAtMs',
+          'foundAtMs', 'winnerId', 'scores', 'nextMatchId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.matchId == matchId && isValidId(matchId)
+        && isValidRoomCode(data.roomCode)
+        && isValidId(data.hostId)
+        && data.roundNumber is int && data.roundNumber >= 1 && data.roundNumber <= 100
+        && data.phase in ['hiding', 'seeking', 'found', 'timeout']
+        && data.playerIds is list && data.playerIds.size() == 2
+        && data.hiderId in data.playerIds
+        && data.seekerId in data.playerIds
+        && data.hiderId != data.seekerId
+        && isValidUsername(data.hiderName)
+        && isValidUsername(data.seekerName)
+        && isValidTreasure(data.treasureKind)
+        && data.hiddenObjectClass is string && data.hiddenObjectClass.size() <= 40
+        && data.hiddenObjectLabel is string && data.hiddenObjectLabel.size() <= 40
+        && data.clueText is string && data.clueText.size() <= 120
+        && data.hintMessage is string && data.hintMessage.size() <= 80
+        && data.revealObjectHint is bool
+        && data.lastSearchedLabel is string && data.lastSearchedLabel.size() <= 40
+        && data.searchedCount is int && data.searchedCount >= 0 && data.searchedCount <= 500
+        && data.seekerWarm is bool
+        && data.hideEndAtMs is int && data.hideEndAtMs > 0
+        && data.seekStartAtMs is int && data.seekStartAtMs >= 0
+        && data.seekEndAtMs is int && data.seekEndAtMs >= 0
+        && data.foundAtMs is int && data.foundAtMs >= 0
+        && data.winnerId is string && data.winnerId.size() <= 128
+        && data.scores is map
+        && data.nextMatchId is string && data.nextMatchId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    match /hideSeek/{matchId} {
+      allow get: if isSignedIn()
+        && isValidId(matchId)
+        && (request.auth.uid in existing().playerIds);
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidId(matchId)
+        && isValidHideSeekMatch(incoming(), matchId)
+        && (request.auth.uid in incoming().playerIds)
+        && incoming().phase == 'hiding'
+        && incoming().winnerId == ''
+        && incoming().nextMatchId == ''
+        && incoming().createdAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(matchId)
+        && isValidHideSeekMatch(incoming(), matchId)
+        && (request.auth.uid in existing().playerIds)
+        && incoming().matchId == existing().matchId
+        && incoming().roomCode == existing().roomCode
+        && incoming().hostId == existing().hostId
+        && incoming().playerIds == existing().playerIds
+        && incoming().hiderId == existing().hiderId
+        && incoming().seekerId == existing().seekerId
+        && incoming().roundNumber == existing().roundNumber
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Action 1: Hider locks the hidden real object and starts Seeking phase
+          (
+            existing().phase == 'hiding'
+            && request.auth.uid == existing().hiderId
+            && incoming().phase == 'seeking'
+            && incoming().hiddenObjectClass.size() >= 1
+            && incoming().seekEndAtMs > incoming().seekStartAtMs
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'phase', 'treasureKind', 'hiddenObjectClass', 'hiddenObjectLabel',
+              'clueText', 'seekStartAtMs', 'seekEndAtMs', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 2: Hider sends a quick live hint or reveals the object hint
+          (
+            existing().phase == 'seeking'
+            && request.auth.uid == existing().hiderId
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'hintMessage', 'revealObjectHint', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 3: Seeker reports searched real object / warm signal or unlocks object hint
+          (
+            existing().phase == 'seeking'
+            && request.auth.uid == existing().seekerId
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'lastSearchedLabel', 'searchedCount', 'seekerWarm', 'revealObjectHint', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 4: Seeker finds the hidden treasure inside the real object
+          (
+            existing().phase == 'seeking'
+            && request.auth.uid == existing().seekerId
+            && incoming().phase == 'found'
+            && incoming().winnerId == existing().seekerId
+            && incoming().foundAtMs > 0
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'phase', 'foundAtMs', 'winnerId', 'scores', 'lastSearchedLabel',
+              'searchedCount', 'seekerWarm', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 5: Seek timer expires -> Hider wins round
+          (
+            existing().phase == 'seeking'
+            && incoming().phase == 'timeout'
+            && incoming().winnerId == existing().hiderId
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'phase', 'winnerId', 'scores', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 6: Link next swapped-roles round matchId
+          (
+            existing().phase in ['found', 'timeout']
+            && existing().nextMatchId == ''
+            && incoming().nextMatchId != ''
+            && incoming().diff(existing()).affectedKeys().hasOnly(['nextMatchId', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/hideSeek/$(incoming().nextMatchId))
+          )
+        );
+
+      allow delete: if false;
+    }
   }
 }

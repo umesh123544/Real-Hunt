@@ -97,6 +97,7 @@ import {
 import { CameraGameScreen } from './components/CameraGameScreen';
 import { RealHuntCameraScreen } from './components/RealHuntCameraScreen';
 import { FriendBattleScreen } from './components/FriendBattleScreen';
+import { HideSeekScreen } from './components/HideSeekScreen';
 import { LandscapeGuard } from './components/LandscapeGuard';
 
 const BOTTOM_NAV_SCREENS = new Set<AppScreen>([
@@ -186,7 +187,11 @@ export default function App() {
         const targetMatchId = saved.matchId || roomData.currentMatchId || null;
         if (targetMatchId && (roomData.status === 'starting' || roomData.status === 'playing')) {
           setActiveBattleMatchId(targetMatchId);
-          setScreen(AppScreen.FriendBattle);
+          setScreen(
+            roomData.mode === GameMode.HideSeek
+              ? AppScreen.HideSeek
+              : AppScreen.FriendBattle
+          );
         } else {
           setScreen(AppScreen.Lobby);
         }
@@ -393,7 +398,11 @@ export default function App() {
             ) {
               setActiveBattleMatchId(room.currentMatchId);
               saveActiveSession(room.code, room.currentMatchId);
-              setScreen(AppScreen.FriendBattle);
+              setScreen(
+                room.mode === GameMode.HideSeek
+                  ? AppScreen.HideSeek
+                  : AppScreen.FriendBattle
+              );
             } else {
               saveActiveSession(room.code, room.currentMatchId || null);
               setScreen(AppScreen.Lobby);
@@ -415,7 +424,11 @@ export default function App() {
               setActiveRoom(room);
               setActiveBattleMatchId(room.currentMatchId);
               saveActiveSession(room.code, room.currentMatchId);
-              setScreen(AppScreen.FriendBattle);
+              setScreen(
+                room.mode === GameMode.HideSeek
+                  ? AppScreen.HideSeek
+                  : AppScreen.FriendBattle
+              );
             }
           }}
           onLeave={() => {
@@ -433,6 +446,26 @@ export default function App() {
           roomCode={activeRoom.code}
           clueText={activeRoom.mode === GameMode.HideSeek ? activeRoom.clueText : undefined}
           profile={activeProfile}
+          authUser={authUser}
+          settings={settings}
+          onToggleMute={handleToggleMute}
+          onSwitchMatch={(nextMatchId) => {
+            setActiveBattleMatchId(nextMatchId);
+            saveActiveSession(activeRoom.code, nextMatchId);
+          }}
+          onExit={() => {
+            clearActiveSession();
+            setActiveBattleMatchId(null);
+            setActiveRoom(null);
+            setScreen(AppScreen.Dashboard);
+          }}
+        />
+      )}
+
+      {screen === AppScreen.HideSeek && activeRoom && activeBattleMatchId && authUser && (
+        <HideSeekScreen
+          matchId={activeBattleMatchId}
+          roomCode={activeRoom.code}
           authUser={authUser}
           settings={settings}
           onToggleMute={handleToggleMute}

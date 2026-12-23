@@ -234,10 +234,10 @@ export const DashboardScreen: React.FC<{
                 <div className="flex flex-1 flex-col p-4">
                   <h3 className="font-display text-lg font-bold text-white">Hide &amp; Seek</h3>
                   <p className="mt-1 text-xs leading-relaxed text-[#A8B0C8]">
-                    Hider selects a treasure and writes clues for a Seeker to uncover in a shared room.
+                    Hide a treasure inside a real object with your camera &amp; clue. Your friend scans to find it, then swap roles!
                   </p>
                   <span className="mt-3 text-xs font-semibold text-[#A78BFA]">
-                    Live lobby · Phase 3
+                    Live 1v1 · Real Objects
                   </span>
                 </div>
               </button>

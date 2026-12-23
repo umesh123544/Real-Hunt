@@ -41,6 +41,7 @@ import {
   togglePlayerReady,
 } from '../lib/multiplayerService';
 import { createBattleMatch } from '../lib/battleService';
+import { createHideSeekMatch } from '../lib/hideSeekService';
 import { AvatarBadge } from './AvatarBadge';
 import { soundEngine } from '../lib/audio';
 
@@ -654,13 +655,23 @@ export const LiveLobbyScreen: React.FC<{
     setStarting(true);
     setSyncError(null);
     try {
-      const createdMatch = await createBattleMatch(room, players);
-      launchMatchOnce({
-        ...room,
-        status: 'starting',
-        startAtMs: createdMatch.startAtMs,
-        currentMatchId: createdMatch.matchId,
-      });
+      if (room.mode === GameMode.HideSeek) {
+        const hsMatch = await createHideSeekMatch(room, players);
+        launchMatchOnce({
+          ...room,
+          status: 'starting',
+          startAtMs: hsMatch.hideEndAtMs - 60_000,
+          currentMatchId: hsMatch.matchId,
+        });
+      } else {
+        const createdMatch = await createBattleMatch(room, players);
+        launchMatchOnce({
+          ...room,
+          status: 'starting',
+          startAtMs: createdMatch.startAtMs,
+          currentMatchId: createdMatch.matchId,
+        });
+      }
     } catch (err) {
       setSyncError(err instanceof Error ? err.message : 'Could not start game.');
       setStarting(false);
