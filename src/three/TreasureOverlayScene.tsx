@@ -30,7 +30,7 @@ interface TreasureOverlaySceneProps {
     treasure: ActiveTreasureSpawn,
     screenX: number,
     screenY: number
-  ) => void;
+  ) => void | Promise<boolean>;
   onRadarUpdate: (blips: RadarBlip[]) => void;
   onContextError?: (message: string) => void;
   useGyro: boolean;
@@ -260,13 +260,19 @@ export const TreasureOverlayScene: React.FC<TreasureOverlaySceneProps> = ({
           }
         });
 
+        let phaseHash = 0;
+        for (let c = 0; c < item.id.length; c++) {
+          phaseHash = (phaseHash * 31 + item.id.charCodeAt(c)) >>> 0;
+        }
+        const deterministicPhase = ((phaseHash % 628) / 100);
+
         scene.add(group);
         runtimeMap.set(item.id, {
           spawn: item,
           group,
           hitMesh,
           basePos: new THREE.Vector3(x, y, z),
-          phase: Math.random() * Math.PI * 2,
+          phase: deterministicPhase,
           collecting: false,
           collectProgress: 0,
         });
@@ -345,7 +351,27 @@ export const TreasureOverlayScene: React.FC<TreasureOverlaySceneProps> = ({
       triggerBurst(entry.group.position, entry.spawn.kind);
       shakeTime = entry.spawn.kind === TreasureKind.Chest ? 0.22 : 0.12;
 
-      onCollectRef.current(entry.spawn, clientX, clientY);
+      const maybePromise = onCollectRef.current(entry.spawn, clientX, clientY);
+      if (maybePromise && typeof (maybePromise as Promise<boolean>).then === 'function') {
+        void (maybePromise as Promise<boolean>).then((accepted) => {
+          if (accepted || disposed) return;
+          // Roll back local animation only if treasure is still active in shared state
+          const stillUnclaimed = treasuresRef.current.some((t) => t.id === treasureId);
+          if (!stillUnclaimed) return;
+          const existing = runtimeMap.get(treasureId);
+          if (existing) {
+            existing.collecting = false;
+            existing.collectProgress = 0;
+            existing.group.scale.setScalar(1);
+            existing.group.position.copy(existing.basePos);
+          } else {
+            syncTreasures(treasuresRef.current);
+          }
+          hitMeshes = Array.from(runtimeMap.values())
+            .filter((r) => !r.collecting)
+            .map((r) => r.hitMesh);
+        });
+      }
     };
 
     const handlePointerUp = (e: PointerEvent) => {

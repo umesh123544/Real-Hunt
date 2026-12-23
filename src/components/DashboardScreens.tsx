@@ -28,6 +28,7 @@ import { GameArtwork } from './GameArtwork';
 import { AvatarBadge } from './AvatarBadge';
 import { soundEngine } from '../lib/audio';
 import { generateRoomCode } from '../lib/storage';
+import { LandscapeFullscreenButton } from './LandscapeGuard';
 
 const DAILY_GOAL = 12;
 
@@ -58,40 +59,41 @@ export const DashboardScreen: React.FC<{
   const dailyProgress = Math.min(100, Math.round((profile.dailyCollectedToday / DAILY_GOAL) * 100));
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 pb-28 pt-safe sm:px-6 sm:pb-14 sm:pt-6">
+    <div className="mx-auto w-full max-w-6xl landscape-shell pb-16 sm:pb-8">
       {/* Top compact header */}
-      <header className="flex items-center justify-between gap-4 border-b border-white/8 pb-4">
+      <header className="flex items-center justify-between gap-3 border-b border-white/8 pb-2.5">
         <RealHuntLogo size="sm" />
         <div className="flex items-center gap-2">
+          <LandscapeFullscreenButton className="!h-9 !w-9" />
           <button
             onClick={() => {
               soundEngine.playTap();
               onOpenSettings();
             }}
             aria-label="Open settings"
-            className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-[#121521] text-[#CBD2E6] transition-colors hover:border-white/25 hover:text-white"
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#121521] text-[#CBD2E6] transition-colors hover:border-white/25 hover:text-white"
           >
-            <Settings className="h-5 w-5" />
+            <Settings className="h-4 w-4" />
           </button>
           <button
             onClick={() => {
               soundEngine.playTap();
               onOpenProfile();
             }}
-            className="flex min-h-[44px] items-center gap-2.5 rounded-xl border border-white/10 bg-[#121521] py-1 pl-1.5 pr-3 text-left transition-colors hover:border-white/25"
+            className="flex min-h-[36px] items-center gap-2 rounded-xl border border-white/10 bg-[#121521] py-0.5 pl-1 pr-2.5 text-left transition-colors hover:border-white/25"
           >
-            <AvatarBadge avatarId={profile.avatarId} size="sm" className="!h-8 !w-8" />
-            <span className="hidden max-w-[120px] truncate text-xs font-semibold text-white sm:inline">
+            <AvatarBadge avatarId={profile.avatarId} size="sm" className="!h-7 !w-7" />
+            <span className="max-w-[110px] truncate text-xs font-semibold text-white">
               {profile.username}
             </span>
           </button>
         </div>
       </header>
 
-      {/* Main Responsive Grid (Mobile single-column -> Desktop 3-column command hub) */}
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
+      {/* Main Landscape Grid (2-column command hub on phone landscape + desktop) */}
+      <div className="mt-3.5 grid grid-cols-1 gap-3.5 sm:grid-cols-12 sm:gap-4">
         {/* Left / Primary Column */}
-        <div className="flex flex-col gap-6 lg:col-span-8">
+        <div className="flex flex-col gap-3.5 sm:col-span-8">
           {/* Hero Play Now Banner */}
           <section className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#111420]">
             <GameArtwork
@@ -101,20 +103,20 @@ export const DashboardScreen: React.FC<{
             />
             <div className="absolute inset-0 bg-gradient-to-r from-[#08090F]/95 via-[#08090F]/72 to-[#08090F]/30" />
 
-            <div className="relative z-10 flex flex-col justify-between gap-6 p-6 sm:p-8">
+            <div className="relative z-10 flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-end sm:p-5">
               <div>
-                <p className="text-xs font-medium text-[#FFD066]">
+                <p className="text-[11px] font-medium text-[#FFD066]">
                   Welcome back, {profile.username} · {firebaseLabel}
                 </p>
-                <h1 className="mt-2 font-display text-3xl font-extrabold leading-tight text-white [text-wrap:balance] sm:text-4xl">
+                <h1 className="mt-1 font-display text-2xl font-extrabold leading-tight text-white [text-wrap:balance] sm:text-3xl">
                   Ready for Your Next Hunt?
                 </h1>
-                <p className="mt-2 max-w-md text-sm text-[#CBD2E6]">
-                  Open your mobile camera to spot and collect 3D floating coins, diamonds, vault keys, and royal chests.
+                <p className="mt-1 max-w-md text-xs text-[#CBD2E6]">
+                  Open your mobile camera in landscape mode to spot and collect 3D treasures.
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
                 <button
                   onClick={() => {
                     soundEngine.unlock();
@@ -271,7 +273,7 @@ export const DashboardScreen: React.FC<{
         </div>
 
         {/* Right / Secondary Column */}
-        <aside className="flex flex-col gap-5 lg:col-span-4">
+        <aside className="flex flex-col gap-3 sm:col-span-4">
           {/* Daily Challenge */}
           <section className="rounded-3xl border border-white/10 bg-[#111420] p-5">
             <div className="flex items-center justify-between">
@@ -386,28 +388,36 @@ export const ModeSelectionScreen: React.FC<{
   onBack,
 }) => {
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 pb-28 pt-safe sm:px-6 sm:pb-12 sm:pt-6 animate-screen-enter">
-      <div className="flex items-center gap-3">
-        <button
-          onClick={() => {
-            soundEngine.playTap();
-            onBack();
-          }}
-          aria-label="Go back"
-          className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-[#121521] text-white"
-        >
-          <ArrowLeft className="h-5 w-5" />
-        </button>
-        <div>
-          <h1 className="font-display text-2xl font-bold text-white">Select Game Mode</h1>
-          <p className="text-xs text-[#9CA6C2]">Pick your challenge length and mode</p>
+    <div className="mx-auto w-full max-w-5xl landscape-shell pb-16 sm:pb-8 animate-screen-enter">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => {
+              soundEngine.playTap();
+              onBack();
+            }}
+            aria-label="Go back"
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-[#121521] text-white"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </button>
+          <div>
+            <h1 className="font-display text-xl font-bold text-white sm:text-2xl">Select Game Mode</h1>
+            <p className="text-[11px] text-[#9CA6C2]">Pick your challenge length and mode</p>
+          </div>
         </div>
+        <LandscapeFullscreenButton className="!h-10 !w-10" />
       </div>
 
       {/* Difficulty Selector */}
-      <div className="mt-6 rounded-2xl border border-white/10 bg-[#111420] p-4 sm:p-5">
-        <p className="text-xs font-semibold text-[#CBD2E6]">Round Difficulty</p>
-        <div className="mt-3 grid grid-cols-3 gap-2">
+      <div className="mt-3.5 rounded-2xl border border-white/10 bg-[#111420] p-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-semibold text-[#CBD2E6]">Round Difficulty</p>
+          <p className="text-[11px] text-[#9CA6C2]">
+            {DIFFICULTY_CONFIGS[selectedDifficulty].summary}
+          </p>
+        </div>
+        <div className="mt-2.5 grid grid-cols-3 gap-2">
           {Object.values(DIFFICULTY_CONFIGS).map((cfg) => {
             const active = selectedDifficulty === cfg.id;
             return (
@@ -417,31 +427,28 @@ export const ModeSelectionScreen: React.FC<{
                   soundEngine.playTap();
                   onSelectDifficulty(cfg.id);
                 }}
-                className={`min-h-[48px] rounded-xl border px-3 py-2 text-center transition-colors ${
+                className={`min-h-[42px] rounded-xl border px-3 py-1.5 text-center transition-colors ${
                   active
                     ? 'border-[#F5B942] bg-[#F5B942]/14 text-white'
                     : 'border-white/10 bg-[#0B0D16] text-[#A8B0C8] hover:border-white/25'
                 }`}
               >
                 <div className="font-display text-sm font-bold">{cfg.label}</div>
-                <div className="text-[11px] opacity-80 tabular-nums">{cfg.durationSec}s</div>
+                <div className="text-[10px] opacity-80 tabular-nums">{cfg.durationSec}s</div>
               </button>
             );
           })}
         </div>
-        <p className="mt-3 text-xs text-[#9CA6C2]">
-          {DIFFICULTY_CONFIGS[selectedDifficulty].summary}
-        </p>
       </div>
 
-      {/* Detailed Mode Cards */}
-      <div className="mt-5 flex flex-col gap-4">
-        <div className="flex flex-col justify-between gap-4 rounded-3xl border border-[#F5B942]/35 bg-[#111420] p-5 sm:flex-row sm:items-center">
+      {/* Detailed Mode Cards (3-column side-by-side in landscape) */}
+      <div className="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#F5B942]/35 bg-[#111420] p-4">
           <div>
-            <p className="text-xs font-semibold text-[#FFD066]">Phase 2 Live · Camera Overlay 3D</p>
-            <h2 className="mt-1 font-display text-2xl font-bold text-white">Real Hunt</h2>
-            <p className="mt-1.5 max-w-lg text-sm text-[#A8B0C8]">
-              Use your rear camera (or Studio Preview) to discover floating 3D gold coins, sapphire diamonds, keys, and chests before the countdown ends.
+            <p className="text-[11px] font-semibold text-[#FFD066]">Solo · Camera Overlay 3D</p>
+            <h2 className="mt-1 font-display text-xl font-bold text-white">Real Hunt</h2>
+            <p className="mt-1 text-xs leading-relaxed text-[#A8B0C8]">
+              Use your rear camera (or Studio Preview) to discover floating 3D coins, diamonds, keys, and chests.
             </p>
           </div>
           <button
@@ -449,19 +456,19 @@ export const ModeSelectionScreen: React.FC<{
               soundEngine.playTap();
               onStartRealHunt();
             }}
-            className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#F5B942] px-6 text-sm font-bold text-[#08090F] whitespace-nowrap shrink-0"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#F5B942] px-4 text-xs font-bold text-[#08090F] whitespace-nowrap"
           >
             <span>Start Hunt</span>
             <ArrowRight className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="flex flex-col justify-between gap-4 rounded-3xl border border-white/10 bg-[#111420] p-5 sm:flex-row sm:items-center">
+        <div className="flex flex-col justify-between gap-3 rounded-2xl border border-white/10 bg-[#111420] p-4">
           <div>
-            <p className="text-xs font-semibold text-[#A78BFA]">Local Preview · Full Sync in Phase 5</p>
-            <h2 className="mt-1 font-display text-2xl font-bold text-white">Hide &amp; Seek</h2>
-            <p className="mt-1.5 max-w-lg text-sm text-[#A8B0C8]">
-              One Hider picks a virtual treasure and crafts clues; a Seeker joins using a room code to track it down on a shared game environment.
+            <p className="text-[11px] font-semibold text-[#A78BFA]">Multiplayer Room</p>
+            <h2 className="mt-1 font-display text-xl font-bold text-white">Hide &amp; Seek</h2>
+            <p className="mt-1 text-xs leading-relaxed text-[#A8B0C8]">
+              One Hider picks a virtual treasure and crafts clues; a Seeker joins with a room code to track it down.
             </p>
           </div>
           <button
@@ -469,19 +476,19 @@ export const ModeSelectionScreen: React.FC<{
               soundEngine.playTap();
               onOpenCreateRoom(GameMode.HideSeek);
             }}
-            className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-white/16 bg-[#1A1F31] px-6 text-sm font-semibold text-white whitespace-nowrap shrink-0"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-white/16 bg-[#1A1F31] px-4 text-xs font-semibold text-white whitespace-nowrap"
           >
             <Compass className="h-4 w-4 text-[#A78BFA]" />
-            <span>Preview Room</span>
+            <span>Create Room</span>
           </button>
         </div>
 
-        <div className="flex flex-col justify-between gap-4 rounded-3xl border border-white/10 bg-[#111420] p-5 sm:flex-row sm:items-center">
+        <div className="flex flex-col justify-between gap-3 rounded-2xl border border-white/10 bg-[#111420] p-4">
           <div>
-            <p className="text-xs font-semibold text-[#60A5FA]">Local Preview · Full Sync in Phase 3–4</p>
-            <h2 className="mt-1 font-display text-2xl font-bold text-white">Friend Battle</h2>
-            <p className="mt-1.5 max-w-lg text-sm text-[#A8B0C8]">
-              Host a 2–4 player room with a unique room code. Everyone hunts simultaneously with real-time score rankings and instant rematches.
+            <p className="text-[11px] font-semibold text-[#60A5FA]">2–4 Players · Live Sync</p>
+            <h2 className="mt-1 font-display text-xl font-bold text-white">Friend Battle</h2>
+            <p className="mt-1 text-xs leading-relaxed text-[#A8B0C8]">
+              Host a 2–4 player room with a code. Hunt simultaneously with live rankings and instant rematches.
             </p>
           </div>
           <button
@@ -489,10 +496,10 @@ export const ModeSelectionScreen: React.FC<{
               soundEngine.playTap();
               onOpenCreateRoom(GameMode.FriendBattle);
             }}
-            className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-white/16 bg-[#1A1F31] px-6 text-sm font-semibold text-white whitespace-nowrap shrink-0"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-white/16 bg-[#1A1F31] px-4 text-xs font-semibold text-white whitespace-nowrap"
           >
             <Swords className="h-4 w-4 text-[#60A5FA]" />
-            <span>Preview Room</span>
+            <span>Create Room</span>
           </button>
         </div>
       </div>

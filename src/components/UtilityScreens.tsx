@@ -43,43 +43,45 @@ export const CameraPermissionScreen: React.FC<{
   }, []);
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col justify-center px-5 py-10 animate-screen-enter">
-      <div className="rounded-3xl border border-white/10 bg-[#111420] p-6 sm:p-8">
-        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#3B82F6]/18 text-[#60A5FA]">
-          <Camera className="h-7 w-7" />
-        </div>
+    <div className="mx-auto flex min-h-dvh w-full max-w-3xl items-center justify-center landscape-shell animate-screen-enter">
+      <div className="grid w-full grid-cols-1 gap-5 rounded-3xl border border-white/10 bg-[#111420] p-5 sm:grid-cols-12 sm:items-center sm:p-7">
+        <div className="sm:col-span-7">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#3B82F6]/18 text-[#60A5FA]">
+            <Camera className="h-6 w-6" />
+          </div>
 
-        <h1 className="mt-5 font-display text-3xl font-bold text-white">
-          Enable Camera View
-        </h1>
-        <p className="mt-2 text-sm leading-relaxed text-[#CBD2E6]">
-          REAL HUNT asks for your rear camera only during gameplay so 3D floating gold coins, diamonds, keys, and chests appear over your surroundings.
-        </p>
-
-        <div className="mt-5 rounded-2xl border border-white/10 bg-[#0B0D16] p-4 text-xs leading-relaxed text-[#A8B0C8]">
-          <div className="font-semibold text-white">Camera Overlay 3D Mode (Phase 2)</div>
-          <p className="mt-1">
-            {report
-              ? report.note
-              : 'Checking browser camera and WebXR AR capabilities...'}
+          <h1 className="mt-4 font-display text-2xl font-bold text-white sm:text-3xl">
+            Enable Camera View
+          </h1>
+          <p className="mt-1.5 text-xs leading-relaxed text-[#CBD2E6] sm:text-sm">
+            REAL HUNT uses your rear camera during landscape gameplay so 3D floating coins, diamonds, keys, and chests appear over your surroundings.
           </p>
-          {report && (
-            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[#9CA6C2]">
-              <span>HTTPS: {report.isSecureContext ? 'Yes' : 'No'}</span>
-              <span>Camera API: {report.hasCameraApi ? 'Ready' : 'Missing'}</span>
-              <span>WebXR AR: {report.supportsWebXrAr ? 'Detected' : 'Not available'}</span>
-            </div>
-          )}
+
+          <div className="mt-3.5 rounded-2xl border border-white/10 bg-[#0B0D16] p-3.5 text-xs leading-relaxed text-[#A8B0C8]">
+            <div className="font-semibold text-white">Camera Overlay 3D Mode</div>
+            <p className="mt-1">
+              {report
+                ? report.note
+                : 'Checking browser camera and WebXR AR capabilities...'}
+            </p>
+            {report && (
+              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[#9CA6C2]">
+                <span>HTTPS: {report.isSecureContext ? 'Yes' : 'No'}</span>
+                <span>Camera API: {report.hasCameraApi ? 'Ready' : 'Missing'}</span>
+                <span>WebXR AR: {report.supportsWebXrAr ? 'Detected' : 'Not available'}</span>
+              </div>
+            )}
+          </div>
         </div>
 
-        <div className="mt-6 flex flex-col gap-3">
+        <div className="flex flex-col gap-2.5 sm:col-span-5">
           <button
             onClick={() => {
               soundEngine.unlock();
               soundEngine.playTap();
               onStartLiveCamera();
             }}
-            className="min-h-[50px] w-full rounded-xl bg-[#F5B942] text-sm font-bold text-[#08090F] hover:bg-[#FFD066]"
+            className="min-h-[48px] w-full rounded-xl bg-[#F5B942] text-sm font-bold text-[#08090F] hover:bg-[#FFD066]"
           >
             Allow Camera &amp; Start Hunt
           </button>
@@ -89,7 +91,7 @@ export const CameraPermissionScreen: React.FC<{
               soundEngine.playTap();
               onStartStudioPreview();
             }}
-            className="min-h-[48px] w-full rounded-xl border border-white/14 bg-[#1A1F31] text-sm font-semibold text-white hover:border-white/30"
+            className="min-h-[46px] w-full rounded-xl border border-white/14 bg-[#1A1F31] text-xs font-semibold text-white hover:border-white/30"
           >
             Play Without Camera (Studio Preview)
           </button>
@@ -98,7 +100,7 @@ export const CameraPermissionScreen: React.FC<{
               soundEngine.playTap();
               onBack();
             }}
-            className="min-h-[44px] w-full rounded-xl text-xs font-medium text-[#9CA6C2] hover:text-white"
+            className="min-h-[40px] w-full rounded-xl text-xs font-medium text-[#9CA6C2] hover:text-white"
           >
             Back to Dashboard
           </button>
@@ -115,7 +117,7 @@ export const ScoreboardScreen: React.FC<{
   onBack: () => void;
 }> = ({ profile, history, onBack }) => {
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 pb-28 pt-safe sm:px-6 sm:pb-12 sm:pt-6 animate-screen-enter">
+    <div className="mx-auto w-full max-w-5xl landscape-shell pb-16 sm:pb-10 animate-screen-enter">
       <div className="flex items-center gap-3">
         <button
           onClick={() => {
@@ -205,68 +207,71 @@ export const GameResultScreen: React.FC<{
   const cleared = result.treasuresFound >= result.totalTreasures;
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col justify-center px-5 py-10 animate-screen-enter">
-      <div className="rounded-3xl border border-white/12 bg-[#111420] p-6 sm:p-8 text-center">
-        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#F5B942]/18 text-[#FFD066]">
-          <Trophy className="h-8 w-8" />
+    <div className="mx-auto flex min-h-dvh w-full max-w-3xl items-center justify-center landscape-shell animate-screen-enter">
+      <div className="grid w-full grid-cols-1 gap-5 rounded-3xl border border-white/12 bg-[#111420] p-5 sm:grid-cols-12 sm:items-center sm:p-7">
+        <div className="text-center sm:col-span-5">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F5B942]/18 text-[#FFD066]">
+            <Trophy className="h-7 w-7" />
+          </div>
+
+          <p className="mt-3 text-xs font-semibold text-[#FFD066]">
+            {isNewBest ? 'New Personal Best' : cleared ? 'All Treasures Cleared' : 'Hunt Complete'}
+          </p>
+          <h1 className="mt-1 font-display text-4xl font-extrabold text-white tabular-nums">
+            {result.score.toLocaleString()} pts
+          </h1>
+          <p className="mt-1 text-xs text-[#A8B0C8]">
+            {result.treasuresFound} of {result.totalTreasures} treasures · +{result.coinsEarned} coins
+          </p>
+          <div className="mt-3 flex items-center justify-center gap-3 text-xs text-[#9CA6C2]">
+            <span>Best combo: {result.bestCombo}x</span>
+            <span>·</span>
+            <span>Time left: {result.timeRemaining}s</span>
+          </div>
         </div>
 
-        <p className="mt-4 text-xs font-semibold text-[#FFD066]">
-          {isNewBest ? 'New Personal Best' : cleared ? 'All Treasures Cleared' : 'Hunt Complete'}
-        </p>
-        <h1 className="mt-1 font-display text-4xl font-extrabold text-white tabular-nums">
-          {result.score.toLocaleString()} pts
-        </h1>
-        <p className="mt-1 text-sm text-[#A8B0C8]">
-          {result.treasuresFound} of {result.totalTreasures} treasures · +{result.coinsEarned} gold coins
-        </p>
-
-        {/* Breakdown by treasure kind */}
-        <div className="mt-6 grid grid-cols-2 gap-3 text-left">
-          {Object.values(TreasureKind).map((kind) => (
-            <div
-              key={kind}
-              className="flex items-center justify-between rounded-xl border border-white/10 bg-[#0B0D16] px-3.5 py-2.5"
-            >
-              <span className="text-xs font-medium text-[#CBD2E6]">
-                {TREASURE_META[kind].label}
-              </span>
-              <span
-                className="font-mono text-sm font-bold tabular-nums"
-                style={{ color: TREASURE_META[kind].accent }}
+        <div className="flex flex-col gap-4 sm:col-span-7">
+          {/* Breakdown by treasure kind */}
+          <div className="grid grid-cols-2 gap-2.5 text-left">
+            {Object.values(TreasureKind).map((kind) => (
+              <div
+                key={kind}
+                className="flex items-center justify-between rounded-xl border border-white/10 bg-[#0B0D16] px-3.5 py-2.5"
               >
-                {result.counts[kind]}
-              </span>
-            </div>
-          ))}
-        </div>
+                <span className="text-xs font-medium text-[#CBD2E6]">
+                  {TREASURE_META[kind].label}
+                </span>
+                <span
+                  className="font-mono text-sm font-bold tabular-nums"
+                  style={{ color: TREASURE_META[kind].accent }}
+                >
+                  {result.counts[kind]}
+                </span>
+              </div>
+            ))}
+          </div>
 
-        <div className="mt-4 flex items-center justify-center gap-5 text-xs text-[#9CA6C2]">
-          <span>Best combo: {result.bestCombo}x</span>
-          <span>·</span>
-          <span>Time left: {result.timeRemaining}s</span>
-        </div>
-
-        <div className="mt-7 flex flex-col gap-3">
-          <button
-            onClick={() => {
-              soundEngine.playTap();
-              onPlayAgain();
-            }}
-            className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl bg-[#F5B942] text-sm font-bold text-[#08090F] hover:bg-[#FFD066]"
-          >
-            <RotateCcw className="h-4 w-4" />
-            <span>Play Again</span>
-          </button>
-          <button
-            onClick={() => {
-              soundEngine.playTap();
-              onDashboard();
-            }}
-            className="min-h-[48px] w-full rounded-xl border border-white/14 bg-[#1A1F31] text-sm font-semibold text-white hover:border-white/30"
-          >
-            Back to Dashboard
-          </button>
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              onClick={() => {
+                soundEngine.playTap();
+                onPlayAgain();
+              }}
+              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#F5B942] text-sm font-bold text-[#08090F] hover:bg-[#FFD066]"
+            >
+              <RotateCcw className="h-4 w-4" />
+              <span>Play Again</span>
+            </button>
+            <button
+              onClick={() => {
+                soundEngine.playTap();
+                onDashboard();
+              }}
+              className="min-h-[48px] w-full rounded-xl border border-white/14 bg-[#1A1F31] text-sm font-semibold text-white hover:border-white/30"
+            >
+              Dashboard
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -293,7 +298,7 @@ export const ProfileScreen: React.FC<{
   };
 
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 pb-28 pt-safe sm:px-6 sm:pb-12 sm:pt-6 animate-screen-enter">
+    <div className="mx-auto w-full max-w-4xl landscape-shell pb-16 sm:pb-10 animate-screen-enter">
       <div className="flex items-center gap-3">
         <button
           onClick={() => {
@@ -301,41 +306,43 @@ export const ProfileScreen: React.FC<{
             onBack();
           }}
           aria-label="Go back"
-          className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-[#121521] text-white"
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-[#121521] text-white"
         >
-          <ArrowLeft className="h-5 w-5" />
+          <ArrowLeft className="h-4 w-4" />
         </button>
-        <h1 className="font-display text-2xl font-bold text-white">Player Profile</h1>
+        <h1 className="font-display text-xl font-bold text-white sm:text-2xl">Player Profile</h1>
       </div>
 
-      <div className="mt-6 rounded-3xl border border-white/10 bg-[#111420] p-6">
-        <div className="flex flex-col items-center gap-3 sm:flex-row sm:gap-5">
-          <AvatarBadge avatarId={avatarId} size="lg" />
-          <div className="text-center sm:text-left">
-            <h2 className="font-display text-2xl font-bold text-white">{profile.username}</h2>
-            <p className="text-xs text-[#9CA6C2]">
-              Local Explorer · Joined {new Date(profile.createdAt).toLocaleDateString()}
-            </p>
+      <div className="mt-4 grid grid-cols-1 gap-5 rounded-3xl border border-white/10 bg-[#111420] p-5 sm:grid-cols-12 sm:items-center sm:p-6">
+        <div className="sm:col-span-5">
+          <div className="flex items-center gap-4">
+            <AvatarBadge avatarId={avatarId} size="lg" />
+            <div>
+              <h2 className="font-display text-xl font-bold text-white">{profile.username}</h2>
+              <p className="text-xs text-[#9CA6C2]">
+                Joined {new Date(profile.createdAt).toLocaleDateString()}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-4 grid grid-cols-2 gap-2.5">
+            {[
+              { label: 'Coins', value: profile.totalCoins.toLocaleString() },
+              { label: 'Victories', value: String(profile.victories) },
+              { label: 'Hunts', value: String(profile.matchesPlayed) },
+              { label: 'Best Combo', value: `${profile.bestCombo}x` },
+            ].map((stat) => (
+              <div key={stat.label} className="rounded-xl border border-white/8 bg-[#0B0D16] p-2.5">
+                <div className="text-[10px] text-[#9CA6C2]">{stat.label}</div>
+                <div className="mt-0.5 font-display text-base font-bold text-white tabular-nums">
+                  {stat.value}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
 
-        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {[
-            { label: 'Coins', value: profile.totalCoins.toLocaleString() },
-            { label: 'Victories', value: String(profile.victories) },
-            { label: 'Hunts', value: String(profile.matchesPlayed) },
-            { label: 'Best Combo', value: `${profile.bestCombo}x` },
-          ].map((stat) => (
-            <div key={stat.label} className="rounded-xl border border-white/8 bg-[#0B0D16] p-3">
-              <div className="text-[11px] text-[#9CA6C2]">{stat.label}</div>
-              <div className="mt-1 font-display text-lg font-bold text-white tabular-nums">
-                {stat.value}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <div className="mt-6 border-t border-white/8 pt-5">
+        <div className="sm:col-span-7 sm:border-l sm:border-white/8 sm:pl-5">
           <label htmlFor="edit-name" className="block text-xs font-semibold text-[#CBD2E6]">
             Update Username
           </label>
@@ -345,10 +352,10 @@ export const ProfileScreen: React.FC<{
             maxLength={18}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="mt-2 min-h-[46px] w-full rounded-xl border border-white/12 bg-[#0B0D16] px-4 text-sm text-white outline-none focus:border-[#F5B942]"
+            className="mt-1.5 min-h-[44px] w-full rounded-xl border border-white/12 bg-[#0B0D16] px-4 text-sm text-white outline-none focus:border-[#F5B942]"
           />
 
-          <div className="mt-4 grid grid-cols-4 gap-2.5">
+          <div className="mt-3 grid grid-cols-4 gap-2">
             {AVATAR_OPTIONS.map((opt) => (
               <button
                 key={opt.id}
@@ -356,21 +363,21 @@ export const ProfileScreen: React.FC<{
                   soundEngine.playTap();
                   setAvatarId(opt.id);
                 }}
-                className={`flex flex-col items-center gap-1.5 rounded-xl border p-2 ${
+                className={`flex flex-col items-center gap-1 rounded-xl border p-2 ${
                   avatarId === opt.id
                     ? 'border-[#F5B942] bg-[#F5B942]/10'
                     : 'border-white/10 bg-[#0B0D16]'
                 }`}
               >
-                <AvatarBadge avatarId={opt.id} size="sm" />
-                <span className="text-[11px] text-[#D1D5DB]">{opt.label}</span>
+                <AvatarBadge avatarId={opt.id} size="sm" className="!h-9 !w-9" />
+                <span className="text-[10px] text-[#D1D5DB]">{opt.label}</span>
               </button>
             ))}
           </div>
 
           <button
             onClick={handleSave}
-            className="mt-5 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#F5B942] text-sm font-bold text-[#08090F]"
+            className="mt-4 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#F5B942] text-sm font-bold text-[#08090F]"
           >
             {saved ? (
               <>
@@ -403,7 +410,7 @@ export const SettingsScreen: React.FC<{
   };
 
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 pb-28 pt-safe sm:px-6 sm:pb-12 sm:pt-6 animate-screen-enter">
+    <div className="mx-auto w-full max-w-5xl landscape-shell pb-16 sm:pb-10 animate-screen-enter">
       <div className="flex items-center gap-3">
         <button
           onClick={() => {
@@ -411,15 +418,15 @@ export const SettingsScreen: React.FC<{
             onBack();
           }}
           aria-label="Go back"
-          className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-[#121521] text-white"
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-[#121521] text-white"
         >
-          <ArrowLeft className="h-5 w-5" />
+          <ArrowLeft className="h-4 w-4" />
         </button>
-        <h1 className="font-display text-2xl font-bold text-white">Settings</h1>
+        <h1 className="font-display text-xl font-bold text-white sm:text-2xl">Settings</h1>
       </div>
 
-      <div className="mt-6 flex flex-col gap-4">
-        <div className="rounded-3xl border border-white/10 bg-[#111420] p-5">
+      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-12">
+        <div className="rounded-3xl border border-white/10 bg-[#111420] p-4 sm:col-span-7 sm:p-5">
           <div className="flex items-center gap-2 text-sm font-semibold text-white">
             <Volume2 className="h-4 w-4 text-[#60A5FA]" />
             <span>Audio &amp; Feedback</span>
@@ -471,7 +478,8 @@ export const SettingsScreen: React.FC<{
           </div>
         </div>
 
-        <div className="rounded-3xl border border-white/10 bg-[#111420] p-5">
+        <div className="flex flex-col gap-4 sm:col-span-5">
+        <div className="rounded-3xl border border-white/10 bg-[#111420] p-4 sm:p-5">
           <div className="flex items-center gap-2 text-sm font-semibold text-white">
             <Camera className="h-4 w-4 text-[#A78BFA]" />
             <span>Default Camera</span>
@@ -552,6 +560,7 @@ export const SettingsScreen: React.FC<{
             </div>
           )}
         </div>
+        </div>
       </div>
     </div>
   );
@@ -570,7 +579,7 @@ export const FirebaseGuideScreen: React.FC<{ onBack: () => void }> = ({ onBack }
   };
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 pb-28 pt-safe sm:px-6 sm:pb-12 sm:pt-6 animate-screen-enter">
+    <div className="mx-auto w-full max-w-4xl landscape-shell pb-16 sm:pb-10 animate-screen-enter">
       <div className="flex items-center gap-3">
         <button
           onClick={() => {

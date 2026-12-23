@@ -2,6 +2,7 @@ import {
   Timestamp,
   collection,
   doc,
+  getDoc,
   limit,
   onSnapshot,
   query,
@@ -68,10 +69,24 @@ export interface BattleScoreDoc {
 export interface CollectTreasureOutcome {
   ok: boolean;
   reason?: 'already_collected' | 'match_ended' | 'not_started' | 'error';
+  errorMessage?: string;
   collectedByName?: string;
   pointsAwarded: number;
   comboCount: number;
   comboBonus: number;
+}
+
+/** Fetches an existing shared match by ID (used for refresh/reconnect recovery). */
+export async function loadExistingMatch(
+  matchId: string
+): Promise<BattleMatchDoc | null> {
+  try {
+    const snap = await getDoc(doc(db, 'matches', matchId));
+    return snap.exists() ? (snap.data() as BattleMatchDoc) : null;
+  } catch (error) {
+    console.error('[REAL HUNT] Failed to load existing match:', matchId, error);
+    return null;
+  }
 }
 
 /**
@@ -87,7 +102,29 @@ export async function createBattleMatch(
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('You must be signed in to start a match.');
   if (players.length < 2) {
-    throw new Error('At least 2 players are required to start Friend Battle.');
+    throw new Error('At least 2 players are required to start a multiplayer match.');
+  }
+
+  // Idempotency guard: never create a duplicate match if this room already has one active
+  if (!isRematch) {
+    const roomSnap = await getDoc(doc(db, 'rooms', room.code));
+    if (roomSnap.exists()) {
+      const latestRoom = roomSnap.data() as MultiplayerRoomDoc;
+      if (
+        latestRoom.currentMatchId &&
+        (latestRoom.status === 'starting' || latestRoom.status === 'playing')
+      ) {
+        const existingMatch = await loadExistingMatch(latestRoom.currentMatchId);
+        if (existingMatch) {
+          console.info(
+            '[REAL HUNT] Reusing existing matchId for room:',
+            room.code,
+            existingMatch.matchId
+          );
+          return existingMatch;
+        }
+      }
+    }
   }
 
   const now = Date.now();
@@ -97,7 +134,7 @@ export async function createBattleMatch(
   const treasureSeed = generateDeterministicSeed();
   const spawns = generateSeededTreasures(treasureSeed);
 
-  const playerIds = players.map((p) => p.uid).slice(0, 4);
+  const playerIds = Array.from(new Set(players.map((p) => p.uid))).slice(0, 4);
 
   const matchData: BattleMatchDoc = {
     matchId,
@@ -283,10 +320,29 @@ export async function collectBattleTreasure(
       };
     });
   } catch (error) {
-    console.warn('Collection transaction rejected:', error);
+    const code = (error as { code?: string })?.code ?? '';
+    const message = error instanceof Error ? error.message : String(error);
+    console.error('[REAL HUNT] Collection transaction failed:', {
+      matchId,
+      treasureId,
+      uid,
+      code,
+      message,
+    });
+    if (code === 'failed-precondition' || code === 'aborted') {
+      return {
+        ok: false,
+        reason: 'already_collected',
+        errorMessage: `Claim conflict (${code}): another player may have collected it first.`,
+        pointsAwarded: 0,
+        comboCount: 0,
+        comboBonus: 0,
+      };
+    }
     return {
       ok: false,
-      reason: 'already_collected',
+      reason: 'error',
+      errorMessage: `Firebase error (${code || 'unknown'}): ${message}`,
       pointsAwarded: 0,
       comboCount: 0,
       comboBonus: 0,
@@ -513,10 +569,15 @@ export function subscribeBattleMatch(
   return onSnapshot(
     doc(db, 'matches', matchId),
     (snap) => {
+      if (!snap.exists()) {
+        console.warn('[REAL HUNT] Match document not found:', matchId);
+      }
       onMatch(snap.exists() ? (snap.data() as BattleMatchDoc) : null);
     },
     (err) => {
-      onError(err instanceof Error ? err.message : 'Lost match sync.');
+      const msg = err instanceof Error ? err.message : 'Lost match sync.';
+      console.error('[REAL HUNT] subscribeBattleMatch error:', matchId, err);
+      onError(`Match sync error: ${msg}`);
     }
   );
 }
@@ -530,10 +591,14 @@ export function subscribeBattleTreasures(
   return onSnapshot(
     q,
     (snap) => {
-      onTreasures(snap.docs.map((d) => d.data() as BattleTreasureDoc));
+      const list = snap.docs.map((d) => d.data() as BattleTreasureDoc);
+      list.sort((a, b) => a.id.localeCompare(b.id));
+      onTreasures(list);
     },
     (err) => {
-      onError(err instanceof Error ? err.message : 'Lost treasure sync.');
+      const msg = err instanceof Error ? err.message : 'Lost treasure sync.';
+      console.error('[REAL HUNT] subscribeBattleTreasures error:', matchId, err);
+      onError(`Treasure sync error: ${msg}`);
     }
   );
 }
@@ -558,7 +623,9 @@ export function subscribeBattleScores(
       onScores(list);
     },
     (err) => {
-      onError(err instanceof Error ? err.message : 'Lost scoreboard sync.');
+      const msg = err instanceof Error ? err.message : 'Lost scoreboard sync.';
+      console.error('[REAL HUNT] subscribeBattleScores error:', matchId, err);
+      onError(`Scoreboard sync error: ${msg}`);
     }
   );
 }

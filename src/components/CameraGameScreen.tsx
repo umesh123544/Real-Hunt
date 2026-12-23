@@ -28,6 +28,8 @@ import {
   TreasureOverlayScene,
 } from '../three/TreasureOverlayScene';
 import { soundEngine } from '../lib/audio';
+import { requestLandscapeFullscreen } from '../lib/orientation';
+import { LandscapeFullscreenButton } from './LandscapeGuard';
 
 interface CameraGameScreenProps {
   mode: GameMode;
@@ -215,6 +217,7 @@ export const CameraGameScreen: React.FC<CameraGameScreenProps> = ({
   );
 
   useEffect(() => {
+    void requestLandscapeFullscreen();
     if (startWithCamera) {
       void startCamera(facingMode);
     }
@@ -456,22 +459,22 @@ export const CameraGameScreen: React.FC<CameraGameScreenProps> = ({
       </div>
 
       {/* Low-Occlusion Perimeter HUD (NO backdrop-filter over active WebGL) */}
-      <div className="pointer-events-none absolute inset-0 z-30 flex flex-col justify-between p-4 pt-safe pb-safe">
+      <div className="pointer-events-none absolute inset-0 z-30 flex flex-col justify-between p-3 sm:p-4 pt-safe pb-safe px-safe">
         {/* Top Row: Score · Timer · Controls */}
         <div className="flex items-start justify-between gap-2">
-          <div className="pointer-events-auto rounded-2xl border border-white/12 bg-[#0B0D16]/88 px-3.5 py-2">
+          <div className="pointer-events-auto rounded-2xl border border-white/12 bg-[#0B0D16]/88 px-3.5 py-1.5 sm:py-2">
             <div className="text-[11px] font-medium text-[#A8B0C8]">
               Score{combo > 1 ? ` · ${combo}x combo` : ''}
             </div>
-            <div className="font-display text-2xl font-bold leading-tight text-[#FFD066] tabular-nums">
+            <div className="font-display text-xl sm:text-2xl font-bold leading-tight text-[#FFD066] tabular-nums">
               {score.toLocaleString()}
             </div>
           </div>
 
-          <div className="rounded-2xl border border-white/12 bg-[#0B0D16]/88 px-4 py-2 text-center">
+          <div className="rounded-2xl border border-white/12 bg-[#0B0D16]/88 px-4 py-1.5 sm:py-2 text-center">
             <div className="text-[11px] font-medium text-[#A8B0C8]">Time</div>
             <div
-              className={`font-mono text-xl font-bold leading-tight tabular-nums ${
+              className={`font-mono text-lg sm:text-xl font-bold leading-tight tabular-nums ${
                 timeLeft <= 15 ? 'text-[#F87171]' : 'text-white'
               }`}
             >
@@ -480,10 +483,11 @@ export const CameraGameScreen: React.FC<CameraGameScreenProps> = ({
           </div>
 
           <div className="pointer-events-auto flex items-center gap-1.5">
+            <LandscapeFullscreenButton className="!h-10 !w-10 sm:!h-11 sm:!w-11 !bg-[#0B0D16]/88" />
             <button
               onClick={onToggleMute}
               aria-label={settings.sfxEnabled ? 'Mute sound' : 'Unmute sound'}
-              className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/88 text-white active:scale-95"
+              className="flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/88 text-white active:scale-95"
             >
               {settings.sfxEnabled ? (
                 <Volume2 className="h-5 w-5 text-[#60A5FA]" />
@@ -497,7 +501,7 @@ export const CameraGameScreen: React.FC<CameraGameScreenProps> = ({
                 setIsPaused((prev) => !prev);
               }}
               aria-label={isPaused ? 'Resume game' : 'Pause game'}
-              className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/88 text-white active:scale-95"
+              className="flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/88 text-white active:scale-95"
             >
               {isPaused ? (
                 <Play className="h-5 w-5 text-[#FFD066]" />
@@ -603,40 +607,40 @@ export const CameraGameScreen: React.FC<CameraGameScreenProps> = ({
         </div>
       </div>
 
-      {/* Pause Modal */}
+      {/* Pause Modal (compact landscape-friendly layout) */}
       {isPaused && (
-        <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#08090F]/82 p-5">
-          <div className="w-full max-w-sm rounded-3xl border border-white/12 bg-[#121521] p-6">
-            <h2 className="font-display text-2xl font-bold text-white">Hunt Paused</h2>
-            <p className="mt-1.5 text-sm text-[#A8B0C8]">
+        <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#08090F]/82 p-4 px-safe">
+          <div className="w-full max-w-md sm:max-w-lg rounded-3xl border border-white/12 bg-[#121521] p-5 sm:p-6">
+            <h2 className="font-display text-xl sm:text-2xl font-bold text-white">Hunt Paused</h2>
+            <p className="mt-1 text-xs sm:text-sm text-[#A8B0C8]">
               {foundCount} of {config.treasureCount} treasures collected · {formattedTime} remaining
             </p>
-            <div className="mt-6 flex flex-col gap-3">
+            <div className="mt-4 sm:mt-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button
                 onClick={() => {
                   soundEngine.playTap();
                   setIsPaused(false);
                 }}
-                className="min-h-[48px] w-full rounded-xl bg-[#F5B942] font-semibold text-[#08090F] active:scale-[0.98]"
+                className="min-h-[46px] w-full rounded-xl bg-[#F5B942] text-sm font-semibold text-[#08090F] active:scale-[0.98]"
               >
                 Resume Hunt
               </button>
               <button
                 onClick={() => finishRound(timeLeft)}
-                className="min-h-[48px] w-full rounded-xl border border-white/14 bg-[#1B1F30] font-semibold text-white active:scale-[0.98]"
+                className="min-h-[46px] w-full rounded-xl border border-white/14 bg-[#1B1F30] text-sm font-semibold text-white active:scale-[0.98]"
               >
-                Finish Early &amp; See Score
-              </button>
-              <button
-                onClick={() => {
-                  stopCameraStream();
-                  onExit();
-                }}
-                className="min-h-[44px] w-full rounded-xl text-sm font-medium text-[#A8B0C8] hover:text-white"
-              >
-                Exit to Dashboard
+                Finish Early &amp; Score
               </button>
             </div>
+            <button
+              onClick={() => {
+                stopCameraStream();
+                onExit();
+              }}
+              className="mt-2 min-h-[40px] w-full rounded-xl text-xs sm:text-sm font-medium text-[#A8B0C8] hover:text-white"
+            >
+              Exit to Dashboard
+            </button>
           </div>
         </div>
       )}

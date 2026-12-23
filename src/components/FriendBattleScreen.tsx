@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bug,
   Camera,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
   Compass,
+  Copy,
+  Check,
   Crown,
   FlipHorizontal2,
   RotateCcw,
@@ -45,10 +48,13 @@ import {
 } from '../lib/battleService';
 import { AvatarBadge } from './AvatarBadge';
 import { soundEngine } from '../lib/audio';
+import { requestLandscapeFullscreen } from '../lib/orientation';
+import { LandscapeFullscreenButton } from './LandscapeGuard';
 
 interface FriendBattleScreenProps {
   matchId: string;
   roomCode: string;
+  clueText?: string;
   profile: PlayerProfile;
   authUser: User;
   settings: GameSettings;
@@ -69,6 +75,7 @@ interface FloatingPopup {
 export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
   matchId,
   roomCode,
+  clueText,
   profile,
   authUser,
   settings,
@@ -89,8 +96,13 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
 
   const [match, setMatch] = useState<BattleMatchDoc | null>(null);
   const [treasures, setTreasures] = useState<BattleTreasureDoc[]>([]);
+  const [treasuresLoaded, setTreasuresLoaded] = useState(false);
   const [scores, setScores] = useState<BattleScoreDoc[]>([]);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [firebaseConnState, setFirebaseConnState] = useState<
+    'connecting' | 'connected' | 'error'
+  >('connecting');
+  const [showDebug, setShowDebug] = useState(true);
 
   const [boardExpanded, setBoardExpanded] = useState(true);
   const [preCountdown, setPreCountdown] = useState<number | null>(null);
@@ -98,6 +110,7 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
   const [radarBlips, setRadarBlips] = useState<RadarBlip[]>([]);
   const [popups, setPopups] = useState<FloatingPopup[]>([]);
   const [toast, setToast] = useState<string | null>(null);
+  const [debugCopied, setDebugCopied] = useState(false);
   const [voting, setVoting] = useState(false);
   const [launchingRematch, setLaunchingRematch] = useState(false);
 
@@ -128,7 +141,7 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
     async (facing: 'environment' | 'user') => {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         setCameraState('preview');
-        setCameraNotice('Camera unavailable. Using Studio Preview Mode.');
+        setCameraNotice('Camera unavailable. Using dark backdrop — live shared multiplayer stays active.');
         return;
       }
       stopCamera();
@@ -146,14 +159,15 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
         setCameraNotice(null);
       } catch {
         setCameraState('preview');
-        setCameraNotice('Camera declined. Playing in Studio Preview Mode (live sync active).');
+        setCameraNotice('Camera permission declined. Using dark backdrop — live shared multiplayer stays active.');
       }
     },
     [stopCamera]
   );
 
-  // Start rear camera gracefully on mount
+  // Start rear camera & request landscape fullscreen gracefully on mount
   useEffect(() => {
+    void requestLandscapeFullscreen();
     void startCamera(facingMode);
     return () => {
       stopCamera();
@@ -171,6 +185,8 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
     prevCollectedIdsRef.current.clear();
     prevLeaderRef.current = null;
     setSyncError(null);
+    setTreasuresLoaded(false);
+    setFirebaseConnState('connecting');
   }, [matchId]);
 
   // Subscribe to real-time Match, Treasures & Scores
@@ -180,24 +196,44 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
       (m) => {
         if (m && clockOffsetMsRef.current === 0) {
           const skew = m.startAtMs - Date.now();
-          // If joiner's clock lags or leads host clock significantly (> 8s), align locally
+          // If joiner's clock lags behind host clock significantly (> 8s), align locally
           if (skew > 8000) {
             clockOffsetMsRef.current = skew - 4000;
           }
         }
         setMatch(m);
+        if (m) {
+          setFirebaseConnState('connected');
+          setSyncError(null);
+        } else {
+          setFirebaseConnState('error');
+          setSyncError(`Match "${matchId}" not found in Firebase.`);
+        }
       },
-      (msg) => setSyncError(msg)
+      (msg) => {
+        setFirebaseConnState('error');
+        setSyncError(msg);
+      }
     );
     const unsubTreasures = subscribeBattleTreasures(
       matchId,
-      (list) => setTreasures(list),
-      (msg) => setSyncError(msg)
+      (list) => {
+        setTreasures(list);
+        setTreasuresLoaded(true);
+        setFirebaseConnState('connected');
+      },
+      (msg) => {
+        setFirebaseConnState('error');
+        setSyncError(msg);
+      }
     );
     const unsubScores = subscribeBattleScores(
       matchId,
       (list) => setScores(list),
-      (msg) => setSyncError(msg)
+      (msg) => {
+        setFirebaseConnState('error');
+        setSyncError(msg);
+      }
     );
 
     const handleVis = () => void updateBattlePresence(matchId, !document.hidden);
@@ -314,11 +350,18 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
   }, [treasures]);
 
   const handleCollect = useCallback(
-    async (spawn: ActiveTreasureSpawn, screenX: number, screenY: number) => {
+    async (
+      spawn: ActiveTreasureSpawn,
+      screenX: number,
+      screenY: number
+    ): Promise<boolean> => {
       const now = Date.now() + clockOffsetMsRef.current;
-      if (!match || match.status !== 'active') return;
-      if (now < match.startAtMs || now > match.endAtMs) return;
-      if (pendingCollectRef.current.has(spawn.id)) return;
+      if (!match || match.status !== 'active') return false;
+      if (now < match.startAtMs || now > match.endAtMs) {
+        showToast(now < match.startAtMs ? 'Wait for countdown to finish!' : 'Match has ended.');
+        return false;
+      }
+      if (pendingCollectRef.current.has(spawn.id)) return false;
 
       pendingCollectRef.current.add(spawn.id);
       const outcome = await collectBattleTreasure(
@@ -336,8 +379,15 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
           showToast(
             `${outcome.collectedByName || 'Another player'} claimed it first!`
           );
+          if (outcome.errorMessage) {
+            setSyncError(outcome.errorMessage);
+          }
+        } else if (outcome.errorMessage) {
+          setFirebaseConnState('error');
+          setSyncError(outcome.errorMessage);
+          showToast(outcome.errorMessage);
         }
-        return;
+        return false;
       }
 
       soundEngine.playCollect(spawn.kind, outcome.comboCount);
@@ -369,6 +419,7 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
       window.setTimeout(() => {
         setPopups((prev) => prev.filter((p) => p.id !== pid));
       }, 950);
+      return true;
     },
     [match, profile.username, settings.vibrationEnabled, showToast]
   );
@@ -420,6 +471,11 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
 
   const myScore = scores.find((s) => s.uid === authUser.uid);
   const myRank = scores.findIndex((s) => s.uid === authUser.uid) + 1;
+  const collectedCount = treasures.filter((t) => Boolean(t.collectedBy)).length;
+  const sampleTreasures = treasures
+    .slice(0, 3)
+    .map((t) => `${t.id}:${t.kind}(${t.azimuth.toFixed(2)},${t.elevation.toFixed(2)},${t.distance.toFixed(1)})`)
+    .join(' · ');
   const offLeft = radarBlips.some((b) => !b.inView && b.relAngleDeg < -18);
   const offRight = radarBlips.some((b) => !b.inView && b.relAngleDeg > 18);
 
@@ -437,119 +493,128 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
     const canLaunchRematch = match.rematchVotes.length >= 2 && !match.nextMatchId;
 
     return (
-      <div className="fixed inset-0 z-50 overflow-y-auto bg-[#08090F] px-4 py-8 pt-safe pb-safe">
-        <div className="mx-auto w-full max-w-lg animate-screen-enter rounded-3xl border border-white/12 bg-[#111420] p-6 sm:p-7">
-          <div className="text-center">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#F5B942]/18 text-[#FFD066]">
-              {isTie ? <Crown className="h-8 w-8" /> : <Trophy className="h-8 w-8" />}
-            </div>
-            <p className="mt-3 text-xs font-semibold text-[#FFD066]">
-              {isTie ? 'It Is a Tie!' : iWon ? 'Victory!' : 'Friend Battle Complete'}
-            </p>
-            <h1 className="mt-1 font-display text-3xl font-extrabold text-white">
-              {winners.map((w) => w.username).join(' & ') || 'Match Ended'}
-            </h1>
-            <p className="mt-1 text-xs text-[#9CA6C2]">
-              Room {roomCode} · {match.durationSec}s match · {match.totalTreasures} shared treasures
-            </p>
-          </div>
+      <div className="fixed inset-0 z-50 overflow-y-auto bg-[#08090F] px-4 py-4 sm:py-6 pt-safe pb-safe px-safe">
+        <div className="mx-auto flex min-h-full w-full max-w-4xl items-center justify-center">
+          <div className="w-full animate-screen-enter rounded-3xl border border-white/12 bg-[#111420] p-5 sm:p-6">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-12 sm:items-start">
+              {/* Left Column: Winner Header & Ranked Final Standings */}
+              <div className="sm:col-span-7">
+                <div className="flex items-center gap-3.5 text-left">
+                  <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-[#F5B942]/18 text-[#FFD066]">
+                    {isTie ? <Crown className="h-7 w-7" /> : <Trophy className="h-7 w-7" />}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[#FFD066]">
+                      {isTie ? 'It Is a Tie!' : iWon ? 'Victory!' : 'Friend Battle Complete'}
+                    </p>
+                    <h1 className="truncate font-display text-2xl sm:text-3xl font-extrabold text-white">
+                      {winners.map((w) => w.username).join(' & ') || 'Match Ended'}
+                    </h1>
+                    <p className="text-[11px] text-[#9CA6C2]">
+                      Room {roomCode} · {match.durationSec}s · {match.totalTreasures} shared treasures
+                    </p>
+                  </div>
+                </div>
 
-          {/* Ranked Final Standings */}
-          <div className="mt-6 flex flex-col gap-2.5">
-            {scores.map((p, idx) => {
-              const isWinner = match.winnerIds.includes(p.uid);
-              const isMe = p.uid === authUser.uid;
-              return (
-                <div
-                  key={p.uid}
-                  className={`flex items-center justify-between rounded-2xl border px-4 py-3 ${
-                    isWinner
-                      ? 'border-[#F5B942]/60 bg-[#F5B942]/10'
-                      : isMe
-                      ? 'border-[#60A5FA]/45 bg-[#161B2D]'
-                      : 'border-white/10 bg-[#0B0D16]'
-                  }`}
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="w-6 font-mono text-sm font-bold text-[#FFD066] tabular-nums">
-                      #{idx + 1}
+                {/* Ranked Final Standings */}
+                <div className="mt-4 flex flex-col gap-2">
+                  {scores.map((p, idx) => {
+                    const isWinner = match.winnerIds.includes(p.uid);
+                    const isMe = p.uid === authUser.uid;
+                    return (
+                      <div
+                        key={p.uid}
+                        className={`flex items-center justify-between rounded-2xl border px-3.5 py-2.5 ${
+                          isWinner
+                            ? 'border-[#F5B942]/60 bg-[#F5B942]/10'
+                            : isMe
+                            ? 'border-[#60A5FA]/45 bg-[#161B2D]'
+                            : 'border-white/10 bg-[#0B0D16]'
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span className="w-6 font-mono text-sm font-bold text-[#FFD066] tabular-nums">
+                            #{idx + 1}
+                          </span>
+                          <AvatarBadge avatarId={p.avatarId} size="sm" />
+                          <div className="min-w-0">
+                            <div className="truncate text-sm font-semibold text-white">
+                              {p.username}
+                              {isMe ? ' (You)' : ''}
+                            </div>
+                            <div className="text-[11px] text-[#9CA6C2]">
+                              {p.treasuresCollected} found · +{p.comboBonusTotal} combo · best {p.bestCombo}x
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-right font-display text-xl font-bold text-[#FFD066] tabular-nums">
+                          {p.score}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Right Column: Rematch Voting & Actions */}
+              <div className="sm:col-span-5 rounded-2xl border border-white/10 bg-[#0B0D16] p-4">
+                <div className="flex items-center justify-between text-xs text-[#CBD2E6]">
+                  <span className="font-semibold">Rematch Votes</span>
+                  <span className="font-mono text-[#FFD066] tabular-nums">
+                    {match.rematchVotes.length} / {scores.length}
+                  </span>
+                </div>
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {scores.map((p) => (
+                    <span
+                      key={p.uid}
+                      className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
+                        votedSet.has(p.uid)
+                          ? 'bg-[#34D399]/18 text-[#6EE7B7]'
+                          : 'bg-[#181C2C] text-[#8B93AC]'
+                      }`}
+                    >
+                      {p.username}: {votedSet.has(p.uid) ? 'Accepted' : 'Waiting'}
                     </span>
-                    <AvatarBadge avatarId={p.avatarId} size="sm" />
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-semibold text-white">
-                        {p.username}
-                        {isMe ? ' (You)' : ''}
-                      </div>
-                      <div className="text-[11px] text-[#9CA6C2]">
-                        {p.treasuresCollected} found · +{p.comboBonusTotal} combo bonus · best {p.bestCombo}x
-                      </div>
+                  ))}
+                </div>
+
+                <div className="mt-4 flex flex-col gap-2.5">
+                  {!iVoted ? (
+                    <button
+                      disabled={voting}
+                      onClick={() => void handleVoteRematch()}
+                      className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#F5B942] text-sm font-bold text-[#08090F] hover:bg-[#FFD066] disabled:opacity-60"
+                    >
+                      <RotateCcw className="h-4 w-4" />
+                      <span>{voting ? 'Sending Vote...' : 'Request Rematch'}</span>
+                    </button>
+                  ) : canLaunchRematch ? (
+                    <button
+                      disabled={launchingRematch}
+                      onClick={() => void handleLaunchRematch()}
+                      className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#3B82F6] text-sm font-bold text-white hover:bg-[#60A5FA] disabled:opacity-60"
+                    >
+                      <RotateCcw className="h-4 w-4" />
+                      <span>{launchingRematch ? 'Creating Rematch...' : 'Start Rematch Now'}</span>
+                    </button>
+                  ) : (
+                    <div className="rounded-xl bg-[#161B2D] px-3 py-3 text-center text-xs text-[#A8B0C8]">
+                      Waiting for at least one more player to accept rematch...
                     </div>
-                  </div>
-                  <div className="text-right font-display text-xl font-bold text-[#FFD066] tabular-nums">
-                    {p.score}
-                  </div>
+                  )}
+
+                  <button
+                    onClick={() => {
+                      stopCamera();
+                      onExit();
+                    }}
+                    className="min-h-[42px] w-full rounded-xl border border-white/12 text-xs font-semibold text-[#CBD2E6] hover:text-white"
+                  >
+                    Return to Dashboard
+                  </button>
                 </div>
-              );
-            })}
-          </div>
-
-          {/* Rematch Voting */}
-          <div className="mt-6 rounded-2xl border border-white/10 bg-[#0B0D16] p-4">
-            <div className="flex items-center justify-between text-xs text-[#CBD2E6]">
-              <span className="font-semibold">Rematch Votes</span>
-              <span className="font-mono text-[#FFD066] tabular-nums">
-                {match.rematchVotes.length} / {scores.length}
-              </span>
-            </div>
-            <div className="mt-2.5 flex flex-wrap gap-2">
-              {scores.map((p) => (
-                <span
-                  key={p.uid}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
-                    votedSet.has(p.uid)
-                      ? 'bg-[#34D399]/18 text-[#6EE7B7]'
-                      : 'bg-[#181C2C] text-[#8B93AC]'
-                  }`}
-                >
-                  {p.username}: {votedSet.has(p.uid) ? 'Accepted' : 'Waiting'}
-                </span>
-              ))}
-            </div>
-
-            <div className="mt-4 flex flex-col gap-2.5">
-              {!iVoted ? (
-                <button
-                  disabled={voting}
-                  onClick={() => void handleVoteRematch()}
-                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#F5B942] text-sm font-bold text-[#08090F] hover:bg-[#FFD066] disabled:opacity-60"
-                >
-                  <RotateCcw className="h-4 w-4" />
-                  <span>{voting ? 'Sending Vote...' : 'Request Rematch'}</span>
-                </button>
-              ) : canLaunchRematch ? (
-                <button
-                  disabled={launchingRematch}
-                  onClick={() => void handleLaunchRematch()}
-                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#3B82F6] text-sm font-bold text-white hover:bg-[#60A5FA] disabled:opacity-60"
-                >
-                  <RotateCcw className="h-4 w-4" />
-                  <span>{launchingRematch ? 'Creating Rematch...' : 'Start Rematch Now'}</span>
-                </button>
-              ) : (
-                <div className="rounded-xl bg-[#161B2D] py-3 text-center text-xs text-[#A8B0C8]">
-                  Waiting for at least one more player to accept rematch...
-                </div>
-              )}
-
-              <button
-                onClick={() => {
-                  stopCamera();
-                  onExit();
-                }}
-                className="min-h-[44px] w-full rounded-xl border border-white/12 text-xs font-semibold text-[#CBD2E6] hover:text-white"
-              >
-                Return to Dashboard
-              </button>
+              </div>
             </div>
           </div>
         </div>
@@ -584,12 +649,12 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
 
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#08090F]/65 via-transparent to-[#08090F]/70" />
 
-      {/* Reused Three.js 3D Treasure Overlay */}
+      {/* Reused Three.js 3D Treasure Overlay (strictly Firestore-backed spawns) */}
       {!webglError ? (
         <TreasureOverlayScene
           treasures={activeSpawns}
           reducedEffects={settings.reducedEffects}
-          onCollectTreasure={(t, sx, sy) => void handleCollect(t, sx, sy)}
+          onCollectTreasure={(t, sx, sy) => handleCollect(t, sx, sy)}
           onRadarUpdate={setRadarBlips}
           onContextError={setWebglError}
           useGyro={useGyro}
@@ -602,11 +667,28 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
         </div>
       )}
 
+      {/* Syncing Shared Match Loader (prevents empty/independent gameplay flash) */}
+      {(!match || !treasuresLoaded) && (
+        <div className="pointer-events-auto absolute inset-0 z-40 flex flex-col items-center justify-center bg-[#08090F]/85 p-6 text-center">
+          <p className="font-display text-xl font-bold text-white">
+            Syncing Shared Match...
+          </p>
+          <p className="mt-2 font-mono text-xs text-[#60A5FA]">
+            Room {roomCode} · Match {matchId}
+          </p>
+          {syncError && (
+            <p className="mt-3 max-w-sm rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-3 text-xs text-[#FCA5A5]">
+              {syncError}
+            </p>
+          )}
+        </div>
+      )}
+
       {/* Pre-Match Synchronized 5s Countdown Overlay */}
-      {preCountdown !== null && (
+      {match && treasuresLoaded && preCountdown !== null && (
         <div className="pointer-events-auto absolute inset-0 z-40 flex flex-col items-center justify-center bg-[#08090F]/78">
           <p className="text-xs font-semibold tracking-wider text-[#FFD066]">
-            Friend Battle Starting
+            Shared Match Starting
           </p>
           <div className="mt-2 font-display text-8xl font-extrabold text-white tabular-nums">
             {preCountdown}
@@ -644,15 +726,15 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
       </div>
 
       {/* Low-Occlusion HUD (NO backdrop-filter over WebGL!) */}
-      <div className="pointer-events-none absolute inset-0 z-30 flex flex-col justify-between p-3.5 pt-safe pb-safe">
-        <div className="flex flex-col gap-2">
+      <div className="pointer-events-none absolute inset-0 z-30 flex flex-col justify-between p-3 sm:p-3.5 pt-safe pb-safe px-safe">
+        <div className="flex flex-col gap-1.5 sm:gap-2">
           {/* Top Bar */}
           <div className="flex items-start justify-between gap-2">
             <div className="rounded-2xl border border-white/12 bg-[#0B0D16]/90 px-3 py-1.5">
               <div className="text-[10px] text-[#9CA6C2]">
                 Rank #{myRank || '-'} · {myScore?.comboCount || 0} streak
               </div>
-              <div className="font-display text-xl font-bold text-[#FFD066] tabular-nums">
+              <div className="font-display text-lg sm:text-xl font-bold text-[#FFD066] tabular-nums">
                 {myScore?.score ?? 0} <span className="text-xs font-normal text-[#A8B0C8]">pts</span>
               </div>
             </div>
@@ -660,7 +742,7 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
             <div className="rounded-2xl border border-white/12 bg-[#0B0D16]/90 px-3.5 py-1.5 text-center">
               <div className="text-[10px] text-[#9CA6C2]">Battle</div>
               <div
-                className={`font-mono text-lg font-bold tabular-nums ${
+                className={`font-mono text-base sm:text-lg font-bold tabular-nums ${
                   timeLeft <= 15 ? 'text-[#F87171]' : 'text-white'
                 }`}
               >
@@ -669,10 +751,11 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
             </div>
 
             <div className="pointer-events-auto flex items-center gap-1.5">
+              <LandscapeFullscreenButton className="!h-9 !w-9 sm:!h-10 sm:!w-10 !bg-[#0B0D16]/90" />
               <button
                 onClick={onToggleMute}
                 aria-label="Toggle sound"
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-white"
+                className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-white"
               >
                 {settings.sfxEnabled ? (
                   <Volume2 className="h-4 w-4 text-[#60A5FA]" />
@@ -683,16 +766,147 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
               <button
                 onClick={() => {
                   soundEngine.playTap();
+                  setShowDebug((v) => !v);
+                }}
+                aria-label="Toggle multiplayer debug panel"
+                className={`flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl border bg-[#0B0D16]/90 ${
+                  showDebug
+                    ? 'border-[#34D399]/60 text-[#34D399]'
+                    : 'border-white/12 text-[#9CA6C2]'
+                }`}
+              >
+                <Bug className="h-4 w-4" />
+              </button>
+              <button
+                onClick={() => {
+                  soundEngine.playTap();
                   setBoardExpanded((v) => !v);
                 }}
                 aria-label="Toggle live scoreboard"
-                className="flex h-10 items-center gap-1 rounded-xl border border-white/12 bg-[#0B0D16]/90 px-2.5 text-[11px] font-semibold text-white"
+                className="flex h-9 sm:h-10 items-center gap-1 rounded-xl border border-white/12 bg-[#0B0D16]/90 px-2.5 text-[11px] font-semibold text-white"
               >
                 <span>Board</span>
                 {boardExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
               </button>
             </div>
           </div>
+
+          {/* Development Sync Debug Panel */}
+          {showDebug && (
+            <div className="pointer-events-auto mx-auto w-full max-w-md rounded-2xl border border-[#34D399]/30 bg-[#0B0D16]/94 px-3 py-2 font-mono text-[10px] leading-relaxed text-[#D1D5DB]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  room: <strong className="text-[#FFD066]">{roomCode}</strong>
+                </span>
+                <div className="flex items-center gap-2">
+                  <span>
+                    fb:{' '}
+                    <strong
+                      className={
+                        firebaseConnState === 'connected'
+                          ? 'text-[#34D399]'
+                          : firebaseConnState === 'error'
+                          ? 'text-[#F87171]'
+                          : 'text-[#FFD066]'
+                      }
+                    >
+                      {firebaseConnState}
+                    </strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const snapshot = JSON.stringify(
+                        {
+                          roomId: roomCode,
+                          matchId,
+                          playerId: authUser.uid,
+                          firebase: firebaseConnState,
+                          sharedCount: treasures.length,
+                          collectedCount,
+                          scoresCount: scores.length,
+                          scores: scores.map((s) => ({
+                            u: s.username,
+                            uid: s.uid.slice(0, 6),
+                            pts: s.score,
+                            found: s.treasuresCollected,
+                          })),
+                          startAtMs: match?.startAtMs ?? null,
+                          endAtMs: match?.endAtMs ?? null,
+                          clockOffsetMs: clockOffsetMsRef.current,
+                          samplePositions: treasures.slice(0, 3).map((t) => ({
+                            id: t.id,
+                            k: t.kind,
+                            az: t.azimuth,
+                            el: t.elevation,
+                            d: t.distance,
+                            by: t.collectedBy ? t.collectedBy.slice(0, 6) : '',
+                          })),
+                          error: syncError,
+                        },
+                        null,
+                        2
+                      );
+                      navigator.clipboard?.writeText(snapshot).catch(() => {});
+                      setDebugCopied(true);
+                      window.setTimeout(() => setDebugCopied(false), 1800);
+                    }}
+                    className="inline-flex items-center gap-1 rounded border border-white/15 bg-white/5 px-1.5 py-0.5 text-[9px] text-white"
+                  >
+                    {debugCopied ? <Check className="h-2.5 w-2.5 text-[#34D399]" /> : <Copy className="h-2.5 w-2.5" />}
+                    <span>{debugCopied ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
+              </div>
+              <div className="truncate">
+                match: <strong className="text-[#93C5FD]">{matchId}</strong>
+              </div>
+              <div className="truncate">
+                player: <strong className="text-white">{authUser.uid}</strong>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-x-3">
+                <span>
+                  shared: <strong className="text-white">{treasures.length}</strong>
+                </span>
+                <span>
+                  collected: <strong className="text-[#FFD066]">{collectedCount}</strong>
+                </span>
+                <span>
+                  scores: <strong className="text-white">{scores.length}</strong>
+                </span>
+                <span>
+                  cam: <strong className="text-white">{cameraState === 'live' ? 'live' : 'backdrop'}</strong>
+                </span>
+              </div>
+              {match && (
+                <div className="truncate text-[9px] text-[#9CA6C2]">
+                  timer: s={String(match.startAtMs).slice(-6)} e={String(match.endAtMs).slice(-6)} off={clockOffsetMsRef.current}ms
+                </div>
+              )}
+              {sampleTreasures && (
+                <div className="mt-0.5 truncate text-[9px] text-[#9CA6C2]">
+                  pos: {sampleTreasures}
+                </div>
+              )}
+              {treasuresLoaded && treasures.length === 0 && (
+                <div className="mt-1 rounded bg-[#F5B942]/15 px-1.5 py-0.5 text-[#FFD066]">
+                  No shared treasures loaded from Firestore for this match.
+                </div>
+              )}
+              {syncError && (
+                <div className="mt-1 rounded bg-[#EF4444]/15 px-1.5 py-0.5 text-[#FCA5A5]">
+                  err: {syncError}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Optional Hide & Seek Clue Banner */}
+          {clueText && (
+            <div className="mx-auto max-w-md rounded-xl border border-[#A78BFA]/35 bg-[#0B0D16]/92 px-3 py-1.5 text-center text-[11px] text-[#E9D5FF]">
+              Clue: &ldquo;{clueText}&rdquo;
+            </div>
+          )}
 
           {/* Collapsible Live Scoreboard */}
           {boardExpanded && (

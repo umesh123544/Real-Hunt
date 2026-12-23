@@ -1,0 +1,10 @@
+{
+  "name": "REAL HUNT",
+  "short_name": "REAL HUNT",
+  "description": "The Real World Is Your Playground. A mobile-first landscape multiplayer 3D adventure game.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#08090F",
+  "theme_color": "#08090F"
+}

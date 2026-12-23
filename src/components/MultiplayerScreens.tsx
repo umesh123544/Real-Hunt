@@ -35,7 +35,6 @@ import {
   leaveMultiplayerRoom,
   markRoomPlaying,
   sendPresenceHeartbeat,
-  startMultiplayerGame,
   subscribeRoom,
   subscribeRoomPlayers,
   syncPlayerProfile,
@@ -198,7 +197,7 @@ export const LiveCreateRoomScreen: React.FC<{
   };
 
   return (
-    <div className="mx-auto w-full max-w-xl px-4 pb-28 pt-safe sm:px-6 sm:pb-12 sm:pt-6 animate-screen-enter">
+    <div className="mx-auto w-full max-w-4xl landscape-shell pb-10 animate-screen-enter">
       <div className="flex items-center gap-3">
         <button
           onClick={() => {
@@ -206,13 +205,13 @@ export const LiveCreateRoomScreen: React.FC<{
             onBack();
           }}
           aria-label="Go back"
-          className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-[#121521] text-white"
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-[#121521] text-white"
         >
-          <ArrowLeft className="h-5 w-5" />
+          <ArrowLeft className="h-4 w-4" />
         </button>
         <div>
-          <h1 className="font-display text-2xl font-bold text-white">Create Room</h1>
-          <p className="text-xs text-[#60A5FA]">
+          <h1 className="font-display text-xl font-bold text-white sm:text-2xl">Create Room</h1>
+          <p className="text-[11px] text-[#60A5FA]">
             Firebase Cloud Firestore · Real multiplayer lobby
           </p>
         </div>
@@ -223,8 +222,9 @@ export const LiveCreateRoomScreen: React.FC<{
       ) : (
         <form
           onSubmit={(e) => void handleSubmit(e)}
-          className="mt-6 flex flex-col gap-5 rounded-3xl border border-white/10 bg-[#111420] p-6"
+          className="mt-4 grid grid-cols-1 gap-5 rounded-3xl border border-white/10 bg-[#111420] p-5 sm:grid-cols-2 sm:p-6"
         >
+          <div className="flex flex-col gap-4">
           <div>
             <span className="text-xs font-semibold text-[#CBD2E6]">Multiplayer Mode</span>
             <div className="mt-2.5 grid grid-cols-2 gap-2.5">
@@ -314,41 +314,47 @@ export const LiveCreateRoomScreen: React.FC<{
             </>
           )}
 
-          {error && (
-            <p className="rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-3 text-xs text-[#FCA5A5]">
-              {error}
-            </p>
-          )}
+          </div>
 
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-white/8 bg-[#0B0D16] px-3 py-2.5 text-xs text-[#9CA6C2]">
-            <span className="truncate">
-              Signed in as{' '}
-              <span className="font-semibold text-white">
-                {authUser.isAnonymous ? 'Guest' : authUser.email || profile.username}
-              </span>
-            </span>
+          <div className="flex flex-col justify-between gap-4">
+            <div className="flex flex-col gap-3">
+              {error && (
+                <p className="rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-3 text-xs text-[#FCA5A5]">
+                  {error}
+                </p>
+              )}
+
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-white/8 bg-[#0B0D16] px-3 py-2.5 text-xs text-[#9CA6C2]">
+                <span className="truncate">
+                  Signed in as{' '}
+                  <span className="font-semibold text-white">
+                    {authUser.isAnonymous ? 'Guest' : authUser.email || profile.username}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playTap();
+                    void signOutFirebase();
+                  }}
+                  className="shrink-0 font-semibold text-[#60A5FA] hover:text-[#93C5FD]"
+                >
+                  Switch Account
+                </button>
+              </div>
+              <p className="text-[11px] text-[#7E87A3]">
+                Rooms automatically expire after 30 minutes of waiting.
+              </p>
+            </div>
+
             <button
-              type="button"
-              onClick={() => {
-                soundEngine.playTap();
-                void signOutFirebase();
-              }}
-              className="shrink-0 font-semibold text-[#60A5FA] hover:text-[#93C5FD]"
+              type="submit"
+              disabled={submitting}
+              className="min-h-[50px] w-full rounded-xl bg-[#F5B942] text-sm font-bold text-[#08090F] transition-colors hover:bg-[#FFD066] disabled:opacity-60"
             >
-              Switch Account
+              {submitting ? 'Creating Room...' : 'Create Live Room'}
             </button>
           </div>
-          <p className="text-[11px] text-[#7E87A3]">
-            Rooms automatically expire after 30 minutes of waiting.
-          </p>
-
-          <button
-            type="submit"
-            disabled={submitting}
-            className="min-h-[50px] w-full rounded-xl bg-[#F5B942] text-sm font-bold text-[#08090F] transition-colors hover:bg-[#FFD066] disabled:opacity-60"
-          >
-            {submitting ? 'Creating Room...' : 'Create Live Room'}
-          </button>
         </form>
       )}
     </div>
@@ -393,7 +399,7 @@ export const LiveJoinRoomScreen: React.FC<{
   };
 
   return (
-    <div className="mx-auto w-full max-w-md px-4 pb-28 pt-safe sm:px-6 sm:pb-12 sm:pt-6 animate-screen-enter">
+    <div className="mx-auto w-full max-w-3xl landscape-shell pb-10 animate-screen-enter">
       <div className="flex items-center gap-3">
         <button
           onClick={() => {
@@ -401,13 +407,13 @@ export const LiveJoinRoomScreen: React.FC<{
             onBack();
           }}
           aria-label="Go back"
-          className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-[#121521] text-white"
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-[#121521] text-white"
         >
-          <ArrowLeft className="h-5 w-5" />
+          <ArrowLeft className="h-4 w-4" />
         </button>
         <div>
-          <h1 className="font-display text-2xl font-bold text-white">Join Room</h1>
-          <p className="text-xs text-[#60A5FA]">
+          <h1 className="font-display text-xl font-bold text-white sm:text-2xl">Join Room</h1>
+          <p className="text-[11px] text-[#60A5FA]">
             Validates existence, expiry, capacity &amp; duplicates
           </p>
         </div>
@@ -418,58 +424,62 @@ export const LiveJoinRoomScreen: React.FC<{
       ) : (
         <form
           onSubmit={(e) => void handleSubmit(e)}
-          className="mt-6 rounded-3xl border border-white/10 bg-[#111420] p-6"
+          className="mt-4 grid grid-cols-1 gap-5 rounded-3xl border border-white/10 bg-[#111420] p-5 sm:grid-cols-2 sm:items-center sm:p-6"
         >
-          <label htmlFor="live-room-code" className="block text-xs font-semibold text-[#CBD2E6]">
-            6-Character Room Code
-          </label>
-          <input
-            id="live-room-code"
-            type="text"
-            value={code}
-            onChange={(e) => {
-              setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6));
-              if (error) setError(null);
-            }}
-            placeholder="H9K2QP"
-            className="mt-2 min-h-[56px] w-full rounded-xl border border-white/12 bg-[#0B0D16] px-4 text-center font-mono text-2xl font-bold tracking-[0.3em] text-[#FFD066] placeholder-[#4B5563] outline-none focus:border-[#60A5FA]"
-          />
-
-          {error && (
-            <p className="mt-3 rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-3 text-xs text-[#FCA5A5]">
-              {error}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={submitting}
-            className="mt-5 min-h-[50px] w-full rounded-xl bg-[#3B82F6] text-sm font-bold text-white hover:bg-[#60A5FA] disabled:opacity-60"
-          >
-            {submitting ? 'Joining Room...' : 'Join Live Room'}
-          </button>
-
-          <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/8 pt-3 text-xs text-[#9CA6C2]">
-            <span className="truncate">
-              Account:{' '}
-              <span className="font-semibold text-white">
-                {authUser.isAnonymous ? 'Guest' : authUser.email || profile.username}
-              </span>
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.playTap();
-                void signOutFirebase();
+          <div>
+            <label htmlFor="live-room-code" className="block text-xs font-semibold text-[#CBD2E6]">
+              6-Character Room Code
+            </label>
+            <input
+              id="live-room-code"
+              type="text"
+              value={code}
+              onChange={(e) => {
+                setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6));
+                if (error) setError(null);
               }}
-              className="shrink-0 font-semibold text-[#60A5FA] hover:text-[#93C5FD]"
-            >
-              Switch Account
-            </button>
+              placeholder="H9K2QP"
+              className="mt-2 min-h-[56px] w-full rounded-xl border border-white/12 bg-[#0B0D16] px-4 text-center font-mono text-2xl font-bold tracking-[0.3em] text-[#FFD066] placeholder-[#4B5563] outline-none focus:border-[#60A5FA]"
+            />
+
+            {error && (
+              <p className="mt-3 rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-3 text-xs text-[#FCA5A5]">
+                {error}
+              </p>
+            )}
           </div>
-          <p className="mt-2 text-[11px] leading-relaxed text-[#7E87A3]">
-            Use a different Google account or Guest login than the Host so both phones join as separate players.
-          </p>
+
+          <div className="flex flex-col gap-3">
+            <button
+              type="submit"
+              disabled={submitting}
+              className="min-h-[50px] w-full rounded-xl bg-[#3B82F6] text-sm font-bold text-white hover:bg-[#60A5FA] disabled:opacity-60"
+            >
+              {submitting ? 'Joining Room...' : 'Join Live Room'}
+            </button>
+
+            <div className="flex items-center justify-between gap-2 border-t border-white/8 pt-3 text-xs text-[#9CA6C2]">
+              <span className="truncate">
+                Account:{' '}
+                <span className="font-semibold text-white">
+                  {authUser.isAnonymous ? 'Guest' : authUser.email || profile.username}
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playTap();
+                  void signOutFirebase();
+                }}
+                className="shrink-0 font-semibold text-[#60A5FA] hover:text-[#93C5FD]"
+              >
+                Switch Account
+              </button>
+            </div>
+            <p className="text-[11px] leading-relaxed text-[#7E87A3]">
+              Use a different Google account or Guest login than the Host so both phones join as separate players.
+            </p>
+          </div>
         </form>
       )}
     </div>
@@ -560,10 +570,9 @@ export const LiveLobbyScreen: React.FC<{
     };
   }, [initialRoom.code]);
 
-  // Automatically enter Friend Battle when host creates shared matchId (supports reconnect & clock skew)
+  // Automatically enter shared multiplayer match once host creates currentMatchId
   useEffect(() => {
     if (
-      room.mode === GameMode.FriendBattle &&
       room.currentMatchId &&
       (room.status === 'starting' || room.status === 'playing')
     ) {
@@ -574,17 +583,10 @@ export const LiveLobbyScreen: React.FC<{
     }
   }, [room, isHost]);
 
-  // Synchronized countdown timer driven by room.startAtMs (for Hide & Seek rooms)
+  // Countdown fallback only when waiting for matchId
   useEffect(() => {
-    if (room.mode === GameMode.FriendBattle) {
+    if (room.currentMatchId) {
       setCountdownSec(null);
-      return;
-    }
-
-    // If host already transitioned to 'playing', enter immediately so joiners never get stuck!
-    if (room.status === 'playing') {
-      setCountdownSec(0);
-      launchMatchOnce(room);
       return;
     }
 
@@ -594,7 +596,6 @@ export const LiveLobbyScreen: React.FC<{
       return;
     }
 
-    // Guard against phone clock skew (if device clock is > 7s behind host, cap wait to 5s locally)
     if (skewAnchorMsRef.current === null && room.startAtMs - Date.now() > 7000) {
       skewAnchorMsRef.current = Date.now() + 5000;
     }
@@ -604,18 +605,12 @@ export const LiveLobbyScreen: React.FC<{
       const remainingMs = targetMs - Date.now();
       const sec = Math.max(0, Math.ceil(remainingMs / 1000));
       setCountdownSec(sec);
-      if (remainingMs <= 0) {
-        if (isHost) {
-          void markRoomPlaying(room.code);
-        }
-        launchMatchOnce(room);
-      }
     };
 
     update();
     const id = window.setInterval(update, 200);
     return () => window.clearInterval(id);
-  }, [room, isHost]);
+  }, [room]);
 
   const handleCopy = () => {
     soundEngine.playTap();
@@ -659,17 +654,13 @@ export const LiveLobbyScreen: React.FC<{
     setStarting(true);
     setSyncError(null);
     try {
-      if (room.mode === GameMode.FriendBattle) {
-        const createdMatch = await createBattleMatch(room, players);
-        launchMatchOnce({
-          ...room,
-          status: 'starting',
-          startAtMs: createdMatch.startAtMs,
-          currentMatchId: createdMatch.matchId,
-        });
-      } else {
-        await startMultiplayerGame(room.code);
-      }
+      const createdMatch = await createBattleMatch(room, players);
+      launchMatchOnce({
+        ...room,
+        status: 'starting',
+        startAtMs: createdMatch.startAtMs,
+        currentMatchId: createdMatch.matchId,
+      });
     } catch (err) {
       setSyncError(err instanceof Error ? err.message : 'Could not start game.');
       setStarting(false);
@@ -698,20 +689,20 @@ export const LiveLobbyScreen: React.FC<{
     room.expiresAt.toMillis() <= Date.now();
 
   return (
-    <div className="mx-auto w-full max-w-xl px-4 pb-28 pt-safe sm:px-6 sm:pb-12 sm:pt-6 animate-screen-enter">
+    <div className="mx-auto w-full max-w-5xl landscape-shell pb-10 animate-screen-enter">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-bold text-white">
+          <h1 className="font-display text-xl font-bold text-white sm:text-2xl">
             {room.mode === GameMode.HideSeek ? 'Hide & Seek Lobby' : 'Friend Battle Lobby'}
           </h1>
-          <p className="text-xs text-[#60A5FA]">
+          <p className="text-[11px] text-[#60A5FA]">
             Host: {room.hostName} · Live Firestore sync
           </p>
         </div>
         <button
           onClick={() => void handleLeave()}
           disabled={leaving}
-          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-white/14 bg-[#141724] px-3.5 text-xs font-semibold text-[#FCA5A5] hover:border-[#EF4444]/40 whitespace-nowrap shrink-0"
+          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-white/14 bg-[#141724] px-3.5 text-xs font-semibold text-[#FCA5A5] hover:border-[#EF4444]/40 whitespace-nowrap shrink-0"
         >
           <LogOut className="h-4 w-4" />
           <span>{leaving ? 'Leaving...' : 'Leave'}</span>
@@ -719,59 +710,119 @@ export const LiveLobbyScreen: React.FC<{
       </div>
 
       {(countdownSec !== null || room.status === 'starting' || room.status === 'playing') && (
-        <div className="mt-5 rounded-3xl border border-[#F5B942]/60 bg-[#F5B942]/12 p-6 text-center">
-          <p className="text-xs font-semibold text-[#FFD066]">Game Starting Across All Devices</p>
-          <div className="mt-1 font-display text-6xl font-extrabold text-white tabular-nums">
-            {countdownSec ?? 'GO'}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#F5B942]/60 bg-[#F5B942]/12 px-5 py-3">
+          <div>
+            <p className="text-xs font-semibold text-[#FFD066]">Game Starting Across All Devices</p>
+            <p className="mt-0.5 font-mono text-[10px] text-[#93C5FD]">
+              Room: {room.code} · Match: {room.currentMatchId || 'creating...'}
+            </p>
           </div>
-          <button
-            type="button"
-            onClick={() => launchMatchOnce(room)}
-            className="mt-4 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[#F5B942] px-5 text-xs font-bold text-[#08090F] hover:bg-[#FFD066]"
-          >
-            Enter Game Now
-          </button>
+          <div className="flex items-center gap-3">
+            <span className="font-display text-4xl font-extrabold text-white tabular-nums">
+              {countdownSec ?? 'GO'}
+            </span>
+            {room.currentMatchId && (
+              <button
+                type="button"
+                onClick={() => launchMatchOnce(room)}
+                className="inline-flex min-h-[40px] items-center justify-center rounded-xl bg-[#F5B942] px-4 text-xs font-bold text-[#08090F] hover:bg-[#FFD066]"
+              >
+                Enter Game Now
+              </button>
+            )}
+          </div>
         </div>
       )}
 
-      <div className="mt-5 rounded-3xl border border-white/10 bg-[#111420] p-6">
-        {/* Room Code & Share */}
-        <div className="flex flex-col items-center rounded-2xl border border-white/8 bg-[#0B0D16] p-5 text-center">
-          <span className="text-xs font-medium text-[#9CA6C2]">Share Room Code</span>
-          <div className="mt-1 font-mono text-4xl font-bold tracking-[0.22em] text-[#FFD066]">
-            {room.code}
+      <div className="mt-3.5 grid grid-cols-1 gap-4 rounded-3xl border border-white/10 bg-[#111420] p-4 sm:grid-cols-12 sm:p-5">
+        {/* Left Column: Room Code & Controls */}
+        <div className="flex flex-col justify-between gap-3 sm:col-span-5">
+          <div className="flex flex-col items-center rounded-2xl border border-white/8 bg-[#0B0D16] p-4 text-center">
+            <span className="text-[11px] font-medium text-[#9CA6C2]">Share Room Code</span>
+            <div className="mt-1 font-mono text-3xl font-bold tracking-[0.22em] text-[#FFD066]">
+              {room.code}
+            </div>
+            <div className="mt-3 flex items-center gap-2">
+              <button
+                onClick={handleCopy}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-white/12 bg-[#141724] px-3 text-xs font-semibold text-white"
+              >
+                {copied ? <Check className="h-3.5 w-3.5 text-[#34D399]" /> : <Copy className="h-3.5 w-3.5" />}
+                <span>{copied ? 'Copied' : 'Copy Code'}</span>
+              </button>
+              <button
+                onClick={() => void handleShare()}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#1D243A] px-3 text-xs font-semibold text-[#93C5FD]"
+              >
+                <Share2 className="h-3.5 w-3.5" />
+                <span>{sharedNotice ? 'Copied' : 'Share'}</span>
+              </button>
+            </div>
           </div>
-          <div className="mt-3.5 flex items-center gap-2">
-            <button
-              onClick={handleCopy}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-white/12 bg-[#141724] px-4 text-xs font-semibold text-white"
-            >
-              {copied ? <Check className="h-3.5 w-3.5 text-[#34D399]" /> : <Copy className="h-3.5 w-3.5" />}
-              <span>{copied ? 'Copied' : 'Copy Code'}</span>
-            </button>
-            <button
-              onClick={() => void handleShare()}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#1D243A] px-4 text-xs font-semibold text-[#93C5FD]"
-            >
-              <Share2 className="h-3.5 w-3.5" />
-              <span>{sharedNotice ? 'Invite Copied' : 'Share Invite'}</span>
-            </button>
+
+          {syncError && (
+            <div className="rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-2.5 text-xs text-[#FCA5A5]">
+              {syncError}
+            </div>
+          )}
+
+          {(room.status === 'ended' || isExpired) && (
+            <div className="rounded-xl border border-[#F5B942]/40 bg-[#F5B942]/10 p-2.5 text-xs text-[#FFD066]">
+              {room.status === 'ended'
+                ? 'The host closed this room.'
+                : 'This room has expired. Create a new room to play.'}
+            </div>
+          )}
+
+          {/* Controls moved inside left column for crisp single-screen landscape view */}
+          <div className="flex flex-col gap-2">
+            {!isHost && myPlayer && room.status === 'waiting' && (
+              <button
+                onClick={() => void handleToggleReady()}
+                className={`inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl text-sm font-bold transition-colors ${
+                  myPlayer.isReady
+                    ? 'border border-[#FFD066]/60 bg-[#1B1F30] text-[#FFD066]'
+                    : 'bg-[#F5B942] text-[#08090F] hover:bg-[#FFD066]'
+                }`}
+              >
+                <UserCheck className="h-4 w-4" />
+                <span>{myPlayer.isReady ? 'Cancel Ready' : 'I Am Ready'}</span>
+              </button>
+            )}
+
+            {!isHost && !myPlayer && room.status === 'waiting' && (
+              <div className="rounded-xl border border-white/10 bg-[#0B0D16] p-2.5 text-center text-xs text-[#9CA6C2]">
+                Loading your player status...
+              </div>
+            )}
+
+            {isHost && room.status === 'waiting' && (
+              <>
+                <div className="rounded-xl border border-[#FFD066]/25 bg-[#FFD066]/8 px-3 py-1.5 text-center text-[11px] text-[#FFD066]">
+                  You are the Host (Ready automatically)
+                </div>
+                <button
+                  onClick={() => void handleStart()}
+                  disabled={!canStart}
+                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#F5B942] text-sm font-bold text-[#08090F] transition-colors hover:bg-[#FFD066] disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <Play className="h-4 w-4 fill-current" />
+                  <span>{starting ? 'Starting...' : 'Start Game for Everyone'}</span>
+                </button>
+                {!canStart && (
+                  <p className="text-center text-[11px] text-[#9CA6C2]">
+                    {players.length < 2
+                      ? 'Waiting for 1+ more player (use a different account or Guest).'
+                      : 'All connected players must tap Ready first.'}
+                  </p>
+                )}
+              </>
+            )}
           </div>
         </div>
 
-        {syncError && (
-          <div className="mt-4 rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-3 text-xs text-[#FCA5A5]">
-            {syncError}
-          </div>
-        )}
-
-        {(room.status === 'ended' || isExpired) && (
-          <div className="mt-4 rounded-xl border border-[#F5B942]/40 bg-[#F5B942]/10 p-3 text-xs text-[#FFD066]">
-            {room.status === 'ended'
-              ? 'The host closed this room.'
-              : 'This room has expired. Create a new room to play.'}
-          </div>
-        )}
+        {/* Right Column: Connected Players & Mode Info */}
+        <div className="flex flex-col justify-between gap-3 sm:col-span-7">
 
         {/* Connected Players */}
         <div className="mt-5">
@@ -834,7 +885,7 @@ export const LiveLobbyScreen: React.FC<{
 
         {/* Mode details for Hide & Seek */}
         {room.mode === GameMode.HideSeek && (
-          <div className="mt-5 rounded-xl border border-white/10 bg-[#0B0D16] p-4 text-xs">
+          <div className="rounded-xl border border-white/10 bg-[#0B0D16] p-3 text-xs">
             <div className="font-semibold text-[#A78BFA]">
               Mode: Hide &amp; Seek · {TREASURE_META[room.selectedTreasure].label}
             </div>
@@ -846,55 +897,10 @@ export const LiveLobbyScreen: React.FC<{
           </div>
         )}
 
-        {/* Controls */}
-        <div className="mt-6 flex flex-col gap-3">
-          {!isHost && myPlayer && room.status === 'waiting' && (
-            <button
-              onClick={() => void handleToggleReady()}
-              className={`inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl text-sm font-bold transition-colors ${
-                myPlayer.isReady
-                  ? 'border border-[#FFD066]/60 bg-[#1B1F30] text-[#FFD066]'
-                  : 'bg-[#F5B942] text-[#08090F] hover:bg-[#FFD066]'
-              }`}
-            >
-              <UserCheck className="h-4 w-4" />
-              <span>{myPlayer.isReady ? 'Cancel Ready' : 'I Am Ready'}</span>
-            </button>
-          )}
-
-          {!isHost && !myPlayer && room.status === 'waiting' && (
-            <div className="rounded-xl border border-white/10 bg-[#0B0D16] p-3 text-center text-xs text-[#9CA6C2]">
-              Loading your player status in this room...
-            </div>
-          )}
-
-          {isHost && room.status === 'waiting' && (
-            <>
-              <div className="rounded-xl border border-[#FFD066]/25 bg-[#FFD066]/8 px-3.5 py-2.5 text-center text-xs text-[#FFD066]">
-                You are the Host (Ready automatically)
-              </div>
-              <button
-                onClick={() => void handleStart()}
-                disabled={!canStart}
-                className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl bg-[#F5B942] text-sm font-bold text-[#08090F] transition-colors hover:bg-[#FFD066] disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                <Play className="h-4 w-4 fill-current" />
-                <span>{starting ? 'Starting...' : 'Start Game for Everyone'}</span>
-              </button>
-              {!canStart && (
-                <p className="text-center text-xs text-[#9CA6C2]">
-                  {players.length < 2
-                    ? 'Waiting for at least 1 more player to join using a different account (different Google email or Guest).'
-                    : 'All connected players must tap Ready before you can start.'}
-                </p>
-              )}
-            </>
-          )}
-        </div>
-
-        <p className="mt-4 text-center text-[11px] text-[#7E87A3]">
-          Presence refreshes every 15s via Firestore heartbeat timestamps (online within 35s). Add Realtime Database later for instant socket drop detection.
+        <p className="text-center text-[10px] text-[#7E87A3]">
+          Presence refreshes every 15s via Firestore heartbeat timestamps (online within 35s).
         </p>
+        </div>
       </div>
     </div>
   );
