@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -24,6 +24,7 @@ import {
   getFirebaseProjectInfo,
   signInGuest,
   signInWithGoogle,
+  signOutFirebase,
 } from '../lib/firebase';
 import {
   MultiplayerRoomDoc,
@@ -80,6 +81,7 @@ const AuthGateCard: React.FC<AuthGateProps> = ({ onSignedIn, onOpenGuide }) => {
       onSignedIn();
     } else {
       setError(res.error ?? 'Google sign-in failed.');
+      setNeedsAnonEnable(Boolean(res.needsConsoleEnable));
     }
   };
 
@@ -109,7 +111,7 @@ const AuthGateCard: React.FC<AuthGateProps> = ({ onSignedIn, onOpenGuide }) => {
                 onClick={onOpenGuide}
                 className="mt-1.5 font-semibold text-[#FFD066] underline underline-offset-2"
               >
-                See how to enable Anonymous Sign-In
+                See Firebase setup steps
               </button>
             )}
           </div>
@@ -318,8 +320,25 @@ export const LiveCreateRoomScreen: React.FC<{
             </p>
           )}
 
-          <p className="text-xs text-[#9CA6C2]">
-            Signed in as <span className="font-semibold text-white">{profile.username}</span>.
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-white/8 bg-[#0B0D16] px-3 py-2.5 text-xs text-[#9CA6C2]">
+            <span className="truncate">
+              Signed in as{' '}
+              <span className="font-semibold text-white">
+                {authUser.isAnonymous ? 'Guest' : authUser.email || profile.username}
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playTap();
+                void signOutFirebase();
+              }}
+              className="shrink-0 font-semibold text-[#60A5FA] hover:text-[#93C5FD]"
+            >
+              Switch Account
+            </button>
+          </div>
+          <p className="text-[11px] text-[#7E87A3]">
             Rooms automatically expire after 30 minutes of waiting.
           </p>
 
@@ -429,6 +448,28 @@ export const LiveJoinRoomScreen: React.FC<{
           >
             {submitting ? 'Joining Room...' : 'Join Live Room'}
           </button>
+
+          <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/8 pt-3 text-xs text-[#9CA6C2]">
+            <span className="truncate">
+              Account:{' '}
+              <span className="font-semibold text-white">
+                {authUser.isAnonymous ? 'Guest' : authUser.email || profile.username}
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playTap();
+                void signOutFirebase();
+              }}
+              className="shrink-0 font-semibold text-[#60A5FA] hover:text-[#93C5FD]"
+            >
+              Switch Account
+            </button>
+          </div>
+          <p className="mt-2 text-[11px] leading-relaxed text-[#7E87A3]">
+            Use a different Google account or Guest login than the Host so both phones join as separate players.
+          </p>
         </form>
       )}
     </div>
@@ -451,12 +492,24 @@ export const LiveLobbyScreen: React.FC<{
   const [leaving, setLeaving] = useState(false);
   const [countdownSec, setCountdownSec] = useState<number | null>(null);
   const [, setClockTick] = useState(0);
+  const hasLaunchedRef = useRef(false);
+  const skewAnchorMsRef = useRef<number | null>(null);
+  const onStartMatchRef = useRef(onStartMatch);
+  onStartMatchRef.current = onStartMatch;
+
+  const launchMatchOnce = (targetRoom: MultiplayerRoomDoc) => {
+    if (hasLaunchedRef.current) return;
+    hasLaunchedRef.current = true;
+    onStartMatchRef.current(targetRoom);
+  };
 
   const isHost = room.hostId === authUser.uid;
   const myPlayer = players.find((p) => p.uid === authUser.uid);
 
   // Real-time room & player list listeners
   useEffect(() => {
+    hasLaunchedRef.current = false;
+    skewAnchorMsRef.current = null;
     const unsubRoom = subscribeRoom(
       initialRoom.code,
       (nextRoom) => {
@@ -507,7 +560,7 @@ export const LiveLobbyScreen: React.FC<{
     };
   }, [initialRoom.code]);
 
-  // Automatically enter Friend Battle when host creates shared matchId (supports reconnect too)
+  // Automatically enter Friend Battle when host creates shared matchId (supports reconnect & clock skew)
   useEffect(() => {
     if (
       room.mode === GameMode.FriendBattle &&
@@ -517,9 +570,9 @@ export const LiveLobbyScreen: React.FC<{
       if (isHost && room.status === 'starting' && Date.now() >= room.startAtMs) {
         void markRoomPlaying(room.code);
       }
-      onStartMatch(room);
+      launchMatchOnce(room);
     }
-  }, [room, isHost, onStartMatch]);
+  }, [room, isHost]);
 
   // Synchronized countdown timer driven by room.startAtMs (for Hide & Seek rooms)
   useEffect(() => {
@@ -527,27 +580,42 @@ export const LiveLobbyScreen: React.FC<{
       setCountdownSec(null);
       return;
     }
-    if (room.status !== 'starting' || !room.startAtMs) {
-      setCountdownSec(null);
+
+    // If host already transitioned to 'playing', enter immediately so joiners never get stuck!
+    if (room.status === 'playing') {
+      setCountdownSec(0);
+      launchMatchOnce(room);
       return;
     }
 
+    if (room.status !== 'starting' || !room.startAtMs) {
+      setCountdownSec(null);
+      skewAnchorMsRef.current = null;
+      return;
+    }
+
+    // Guard against phone clock skew (if device clock is > 7s behind host, cap wait to 5s locally)
+    if (skewAnchorMsRef.current === null && room.startAtMs - Date.now() > 7000) {
+      skewAnchorMsRef.current = Date.now() + 5000;
+    }
+    const targetMs = skewAnchorMsRef.current ?? room.startAtMs;
+
     const update = () => {
-      const remainingMs = room.startAtMs - Date.now();
+      const remainingMs = targetMs - Date.now();
       const sec = Math.max(0, Math.ceil(remainingMs / 1000));
       setCountdownSec(sec);
       if (remainingMs <= 0) {
         if (isHost) {
           void markRoomPlaying(room.code);
         }
-        onStartMatch(room);
+        launchMatchOnce(room);
       }
     };
 
     update();
     const id = window.setInterval(update, 200);
     return () => window.clearInterval(id);
-  }, [room.mode, room.status, room.startAtMs, room.code, isHost, onStartMatch, room]);
+  }, [room, isHost]);
 
   const handleCopy = () => {
     soundEngine.playTap();
@@ -593,7 +661,7 @@ export const LiveLobbyScreen: React.FC<{
     try {
       if (room.mode === GameMode.FriendBattle) {
         const createdMatch = await createBattleMatch(room, players);
-        onStartMatch({
+        launchMatchOnce({
           ...room,
           status: 'starting',
           startAtMs: createdMatch.startAtMs,
@@ -650,12 +718,19 @@ export const LiveLobbyScreen: React.FC<{
         </button>
       </div>
 
-      {countdownSec !== null && (
+      {(countdownSec !== null || room.status === 'starting' || room.status === 'playing') && (
         <div className="mt-5 rounded-3xl border border-[#F5B942]/60 bg-[#F5B942]/12 p-6 text-center">
           <p className="text-xs font-semibold text-[#FFD066]">Game Starting Across All Devices</p>
           <div className="mt-1 font-display text-6xl font-extrabold text-white tabular-nums">
-            {countdownSec}
+            {countdownSec ?? 'GO'}
           </div>
+          <button
+            type="button"
+            onClick={() => launchMatchOnce(room)}
+            className="mt-4 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[#F5B942] px-5 text-xs font-bold text-[#08090F] hover:bg-[#FFD066]"
+          >
+            Enter Game Now
+          </button>
         </div>
       )}
 
@@ -787,8 +862,17 @@ export const LiveLobbyScreen: React.FC<{
             </button>
           )}
 
+          {!isHost && !myPlayer && room.status === 'waiting' && (
+            <div className="rounded-xl border border-white/10 bg-[#0B0D16] p-3 text-center text-xs text-[#9CA6C2]">
+              Loading your player status in this room...
+            </div>
+          )}
+
           {isHost && room.status === 'waiting' && (
             <>
+              <div className="rounded-xl border border-[#FFD066]/25 bg-[#FFD066]/8 px-3.5 py-2.5 text-center text-xs text-[#FFD066]">
+                You are the Host (Ready automatically)
+              </div>
               <button
                 onClick={() => void handleStart()}
                 disabled={!canStart}
@@ -800,7 +884,7 @@ export const LiveLobbyScreen: React.FC<{
               {!canStart && (
                 <p className="text-center text-xs text-[#9CA6C2]">
                   {players.length < 2
-                    ? 'Waiting for at least 1 more player to join using the code above.'
+                    ? 'Waiting for at least 1 more player to join using a different account (different Google email or Guest).'
                     : 'All connected players must tap Ready before you can start.'}
                 </p>
               )}

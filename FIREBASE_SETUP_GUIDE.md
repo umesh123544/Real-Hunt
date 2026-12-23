@@ -8,6 +8,13 @@ Google Sign-In works immediately. To let players tap **Continue as Guest (Anonym
 2. Click **Add new provider** → **Anonymous**.
 3. Toggle **Enable** and click **Save**.
 
+## 1b. Fix `auth/unauthorized-domain` on Vercel or Custom Domains
+When deploying outside AI Studio (for example to `*.vercel.app`):
+1. Open: https://console.firebase.google.com/project/graphite-yardage-tghtt/authentication/settings
+2. Click **Authorized domains** → **Add domain**.
+3. Paste only your domain name without `https://` or `/` (for example: `real-hunt.vercel.app`) and click **Add**.
+4. Wait ~1 minute, refresh the page on your phone, and sign in again.
+
 ## 2. Presence Architecture Note
 - Your provisioned project includes **Cloud Firestore** (not Realtime Database).
 - Phase 3 implements **Firestore heartbeat presence**: every 15 seconds each connected lobby player updates `lastSeen: serverTimestamp()`, plus instant `online: false` writes on `visibilitychange` / `pagehide`. Any player whose last heartbeat is older than 35 seconds automatically displays as **Reconnecting**.

@@ -106,6 +106,7 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
   const prevCollectedIdsRef = useRef<Set<string>>(new Set());
   const finalizedRef = useRef(false);
   const statsRecordedRef = useRef(false);
+  const clockOffsetMsRef = useRef(0);
   const popupIdRef = useRef(1);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -165,6 +166,7 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
   useEffect(() => {
     finalizedRef.current = false;
     statsRecordedRef.current = false;
+    clockOffsetMsRef.current = 0;
     pendingCollectRef.current.clear();
     prevCollectedIdsRef.current.clear();
     prevLeaderRef.current = null;
@@ -175,7 +177,16 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
   useEffect(() => {
     const unsubMatch = subscribeBattleMatch(
       matchId,
-      (m) => setMatch(m),
+      (m) => {
+        if (m && clockOffsetMsRef.current === 0) {
+          const skew = m.startAtMs - Date.now();
+          // If joiner's clock lags or leads host clock significantly (> 8s), align locally
+          if (skew > 8000) {
+            clockOffsetMsRef.current = skew - 4000;
+          }
+        }
+        setMatch(m);
+      },
       (msg) => setSyncError(msg)
     );
     const unsubTreasures = subscribeBattleTreasures(
@@ -247,7 +258,7 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
     if (!match) return;
 
     const tick = () => {
-      const now = Date.now();
+      const now = Date.now() + clockOffsetMsRef.current;
       if (now < match.startAtMs) {
         setPreCountdown(Math.max(1, Math.ceil((match.startAtMs - now) / 1000)));
         setTimeLeft(match.durationSec);
@@ -304,15 +315,17 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
 
   const handleCollect = useCallback(
     async (spawn: ActiveTreasureSpawn, screenX: number, screenY: number) => {
+      const now = Date.now() + clockOffsetMsRef.current;
       if (!match || match.status !== 'active') return;
-      if (Date.now() < match.startAtMs || Date.now() > match.endAtMs) return;
+      if (now < match.startAtMs || now > match.endAtMs) return;
       if (pendingCollectRef.current.has(spawn.id)) return;
 
       pendingCollectRef.current.add(spawn.id);
       const outcome = await collectBattleTreasure(
         match.matchId,
         spawn.id,
-        profile.username
+        profile.username,
+        clockOffsetMsRef.current
       );
       pendingCollectRef.current.delete(spawn.id);
 

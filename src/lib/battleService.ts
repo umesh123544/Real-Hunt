@@ -180,7 +180,8 @@ export async function createBattleMatch(
 export async function collectBattleTreasure(
   matchId: string,
   treasureId: string,
-  username: string
+  username: string,
+  clockOffsetMs = 0
 ): Promise<CollectTreasureOutcome> {
   const uid = auth.currentUser?.uid;
   if (!uid) {
@@ -214,7 +215,7 @@ export async function collectBattleTreasure(
       const treasure = treasureSnap.data() as BattleTreasureDoc;
       const myScore = scoreSnap.data() as BattleScoreDoc;
 
-      const nowMs = Date.now();
+      const nowMs = Date.now() + clockOffsetMs;
 
       if (match.status !== 'active' || nowMs > match.endAtMs + 2000) {
         return {

@@ -92,6 +92,14 @@ export function subscribeAuth(callback: (user: User | null) => void): () => void
   return onAuthStateChanged(auth, callback);
 }
 
+function getUnauthorizedDomainMessage(): string {
+  const hostname =
+    typeof window !== 'undefined' && window.location.hostname
+      ? window.location.hostname
+      : 'your-app.vercel.app';
+  return `This domain (${hostname}) is not allowed for Firebase Sign-In yet. Open Firebase Console (${firebaseConfig.projectId}) → Authentication → Settings → Authorized domains → Add domain → enter "${hostname}" → Save, then refresh and try again.`;
+}
+
 export async function signInGuest(): Promise<{
   user?: User;
   error?: string;
@@ -102,6 +110,12 @@ export async function signInGuest(): Promise<{
     return { user: cred.user };
   } catch (error) {
     const code = (error as { code?: string })?.code ?? '';
+    if (code === 'auth/unauthorized-domain') {
+      return {
+        needsConsoleEnable: true,
+        error: getUnauthorizedDomainMessage(),
+      };
+    }
     if (
       code === 'auth/operation-not-allowed' ||
       code === 'auth/admin-restricted-operation'
@@ -124,6 +138,7 @@ export async function signInGuest(): Promise<{
 export async function signInWithGoogle(): Promise<{
   user?: User;
   error?: string;
+  needsConsoleEnable?: boolean;
 }> {
   try {
     const provider = new GoogleAuthProvider();
@@ -131,6 +146,18 @@ export async function signInWithGoogle(): Promise<{
     return { user: cred.user };
   } catch (error) {
     const code = (error as { code?: string })?.code ?? '';
+    if (code === 'auth/unauthorized-domain') {
+      return {
+        needsConsoleEnable: true,
+        error: getUnauthorizedDomainMessage(),
+      };
+    }
+    if (code === 'auth/popup-blocked') {
+      return {
+        error:
+          'Your browser blocked the Google Sign-In popup. Allow popups for this site in Chrome settings and try again.',
+      };
+    }
     if (code === 'auth/popup-closed-by-user') {
       return { error: 'Sign-in popup was closed before finishing.' };
     }
