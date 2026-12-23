@@ -57,7 +57,7 @@ export const LandscapeGuard: React.FC = () => {
           Rotate to Landscape
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-[#A8B0C8]">
-          REAL HUNT is built for wide landscape play. Turn your phone sideways for the full 3D camera arena and thumb controls.
+          CROSSHUNT is built for wide landscape play. Turn your phone sideways for the full camera arena, guns, and thumb controls.
         </p>
 
         <div className="mt-6 flex flex-col gap-2.5">

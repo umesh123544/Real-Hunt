@@ -639,11 +639,11 @@ export const LiveLobbyScreen: React.FC<{
 
   const handleShare = async () => {
     soundEngine.playTap();
-    const shareText = `Join my REAL HUNT room with code: ${room.code}`;
+    const shareText = `Join my CROSSHUNT room with code: ${room.code}`;
     if (navigator.share) {
       try {
         await navigator.share({
-          title: 'REAL HUNT Invitation',
+          title: 'CROSSHUNT Invitation',
           text: shareText,
           url: window.location.origin,
         });

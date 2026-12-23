@@ -54,7 +54,7 @@ export const CameraPermissionScreen: React.FC<{
             Enable Camera View
           </h1>
           <p className="mt-1.5 text-xs leading-relaxed text-[#CBD2E6] sm:text-sm">
-            REAL HUNT uses your rear camera during landscape gameplay so 3D floating coins, diamonds, keys, and chests appear over your surroundings.
+            CROSSHUNT uses your rear camera during landscape gameplay for live object scanning, target lock, and 3D treasures over your surroundings.
           </p>
 
           <div className="mt-3.5 rounded-2xl border border-white/10 bg-[#0B0D16] p-3.5 text-xs leading-relaxed text-[#A8B0C8]">
