@@ -1,0 +1,6 @@
+{
+  "name": "REAL HUNT",
+  "description": "The Real World Is Your Playground. A mobile-first 3D camera-overlay treasure hunting adventure game built with Three.js.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

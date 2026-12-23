@@ -1,0 +1,817 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  LogOut,
+  Play,
+  Share2,
+  ShieldAlert,
+  UserCheck,
+  Users,
+  Wifi,
+  WifiOff,
+} from 'lucide-react';
+import { User } from 'firebase/auth';
+import {
+  DifficultyLevel,
+  GameMode,
+  PlayerProfile,
+  TREASURE_META,
+  TreasureKind,
+} from '../types/game';
+import {
+  getFirebaseProjectInfo,
+  signInGuest,
+  signInWithGoogle,
+} from '../lib/firebase';
+import {
+  MultiplayerRoomDoc,
+  RoomPlayerDoc,
+  createMultiplayerRoom,
+  isPlayerEffectivelyOnline,
+  joinMultiplayerRoom,
+  leaveMultiplayerRoom,
+  markRoomPlaying,
+  sendPresenceHeartbeat,
+  startMultiplayerGame,
+  subscribeRoom,
+  subscribeRoomPlayers,
+  syncPlayerProfile,
+  togglePlayerReady,
+} from '../lib/multiplayerService';
+import { createBattleMatch } from '../lib/battleService';
+import { AvatarBadge } from './AvatarBadge';
+import { soundEngine } from '../lib/audio';
+
+interface AuthGateProps {
+  onSignedIn: () => void;
+  onOpenGuide: () => void;
+}
+
+const AuthGateCard: React.FC<AuthGateProps> = ({ onSignedIn, onOpenGuide }) => {
+  const [busy, setBusy] = useState<'guest' | 'google' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [needsAnonEnable, setNeedsAnonEnable] = useState(false);
+
+  const handleGuest = async () => {
+    soundEngine.playTap();
+    setBusy('guest');
+    setError(null);
+    setNeedsAnonEnable(false);
+    const res = await signInGuest();
+    setBusy(null);
+    if (res.user) {
+      onSignedIn();
+    } else {
+      setError(res.error ?? 'Could not sign in as guest.');
+      setNeedsAnonEnable(Boolean(res.needsConsoleEnable));
+    }
+  };
+
+  const handleGoogle = async () => {
+    soundEngine.playTap();
+    setBusy('google');
+    setError(null);
+    setNeedsAnonEnable(false);
+    const res = await signInWithGoogle();
+    setBusy(null);
+    if (res.user) {
+      onSignedIn();
+    } else {
+      setError(res.error ?? 'Google sign-in failed.');
+    }
+  };
+
+  const info = getFirebaseProjectInfo();
+
+  return (
+    <div className="mt-6 rounded-3xl border border-white/10 bg-[#111420] p-6">
+      <div className="flex items-center gap-2 text-[#60A5FA]">
+        <Users className="h-5 w-5" />
+        <h2 className="font-display text-xl font-bold text-white">
+          Sign In for Real Multiplayer
+        </h2>
+      </div>
+      <p className="mt-2 text-sm leading-relaxed text-[#A8B0C8]">
+        Connected to Firebase project <span className="font-mono text-white">{info.projectId}</span>.
+        Sign in to create or join live rooms across phones.
+      </p>
+
+      {error && (
+        <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#F5B942]/35 bg-[#F5B942]/10 p-3.5 text-xs leading-relaxed text-[#F4F5F8]">
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#FFD066]" />
+          <div>
+            <p>{error}</p>
+            {needsAnonEnable && (
+              <button
+                type="button"
+                onClick={onOpenGuide}
+                className="mt-1.5 font-semibold text-[#FFD066] underline underline-offset-2"
+              >
+                See how to enable Anonymous Sign-In
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div className="mt-5 flex flex-col gap-3">
+        <button
+          type="button"
+          disabled={busy !== null}
+          onClick={() => void handleGuest()}
+          className="min-h-[48px] w-full rounded-xl bg-[#F5B942] text-sm font-bold text-[#08090F] transition-colors hover:bg-[#FFD066] disabled:opacity-60"
+        >
+          {busy === 'guest' ? 'Signing in...' : 'Continue as Guest (Anonymous)'}
+        </button>
+
+        <button
+          type="button"
+          disabled={busy !== null}
+          onClick={() => void handleGoogle()}
+          className="min-h-[48px] w-full rounded-xl border border-white/16 bg-[#1A1F31] text-sm font-semibold text-white transition-colors hover:border-white/35 disabled:opacity-60"
+        >
+          {busy === 'google' ? 'Opening Google...' : 'Sign In with Google'}
+        </button>
+      </div>
+    </div>
+  );
+};
+
+/* Real Create Room Screen */
+export const LiveCreateRoomScreen: React.FC<{
+  initialMode: GameMode;
+  profile: PlayerProfile;
+  difficulty: DifficultyLevel;
+  authUser: User | null;
+  onRoomCreated: (room: MultiplayerRoomDoc) => void;
+  onOpenGuide: () => void;
+  onBack: () => void;
+}> = ({
+  initialMode,
+  profile,
+  difficulty,
+  authUser,
+  onRoomCreated,
+  onOpenGuide,
+  onBack,
+}) => {
+  const [mode, setMode] = useState<GameMode.FriendBattle | GameMode.HideSeek>(
+    initialMode === GameMode.HideSeek ? GameMode.HideSeek : GameMode.FriendBattle
+  );
+  const [maxPlayers, setMaxPlayers] = useState(4);
+  const [selectedTreasure, setSelectedTreasure] = useState<TreasureKind>(
+    TreasureKind.Diamond
+  );
+  const [clueText, setClueText] = useState('Look slightly to the left of the center arc.');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    soundEngine.playTap();
+    setSubmitting(true);
+    setError(null);
+    try {
+      await syncPlayerProfile(profile);
+      const room = await createMultiplayerRoom({
+        mode,
+        difficulty,
+        maxPlayers,
+        selectedTreasure,
+        clueText,
+        profile,
+      });
+      onRoomCreated(room);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Could not create room. Please check your connection and try again.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto w-full max-w-xl px-4 pb-28 pt-safe sm:px-6 sm:pb-12 sm:pt-6 animate-screen-enter">
+      <div className="flex items-center gap-3">
+        <button
+          onClick={() => {
+            soundEngine.playTap();
+            onBack();
+          }}
+          aria-label="Go back"
+          className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-[#121521] text-white"
+        >
+          <ArrowLeft className="h-5 w-5" />
+        </button>
+        <div>
+          <h1 className="font-display text-2xl font-bold text-white">Create Room</h1>
+          <p className="text-xs text-[#60A5FA]">
+            Firebase Cloud Firestore · Real multiplayer lobby
+          </p>
+        </div>
+      </div>
+
+      {!authUser ? (
+        <AuthGateCard onSignedIn={() => {}} onOpenGuide={onOpenGuide} />
+      ) : (
+        <form
+          onSubmit={(e) => void handleSubmit(e)}
+          className="mt-6 flex flex-col gap-5 rounded-3xl border border-white/10 bg-[#111420] p-6"
+        >
+          <div>
+            <span className="text-xs font-semibold text-[#CBD2E6]">Multiplayer Mode</span>
+            <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+              {[
+                { id: GameMode.FriendBattle, label: 'Friend Battle' },
+                { id: GameMode.HideSeek, label: 'Hide & Seek' },
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playTap();
+                    setMode(opt.id as GameMode.FriendBattle | GameMode.HideSeek);
+                  }}
+                  className={`min-h-[46px] rounded-xl border text-sm font-semibold transition-colors ${
+                    mode === opt.id
+                      ? 'border-[#60A5FA] bg-[#3B82F6]/18 text-white'
+                      : 'border-white/10 bg-[#0B0D16] text-[#A8B0C8]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {mode === GameMode.FriendBattle ? (
+            <div>
+              <span className="text-xs font-semibold text-[#CBD2E6]">Max Players</span>
+              <div className="mt-2.5 grid grid-cols-3 gap-2">
+                {[2, 3, 4].map((num) => (
+                  <button
+                    key={num}
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playTap();
+                      setMaxPlayers(num);
+                    }}
+                    className={`min-h-[44px] rounded-xl border text-sm font-semibold tabular-nums ${
+                      maxPlayers === num
+                        ? 'border-[#F5B942] bg-[#F5B942]/15 text-white'
+                        : 'border-white/10 bg-[#0B0D16] text-[#A8B0C8]'
+                    }`}
+                  >
+                    {num} players
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <>
+              <div>
+                <span className="text-xs font-semibold text-[#CBD2E6]">Treasure to Hide</span>
+                <div className="mt-2.5 grid grid-cols-2 gap-2">
+                  {Object.values(TreasureKind).map((kind) => (
+                    <button
+                      key={kind}
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playTap();
+                        setSelectedTreasure(kind);
+                      }}
+                      className={`min-h-[44px] rounded-xl border px-3 text-xs font-semibold ${
+                        selectedTreasure === kind
+                          ? 'border-[#A78BFA] bg-[#8B5CF6]/20 text-white'
+                          : 'border-white/10 bg-[#0B0D16] text-[#A8B0C8]'
+                      }`}
+                    >
+                      {TREASURE_META[kind].label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label htmlFor="live-clue-input" className="text-xs font-semibold text-[#CBD2E6]">
+                  Clue for Seeker
+                </label>
+                <textarea
+                  id="live-clue-input"
+                  rows={2}
+                  maxLength={120}
+                  value={clueText}
+                  onChange={(e) => setClueText(e.target.value)}
+                  className="mt-2 w-full rounded-xl border border-white/12 bg-[#0B0D16] p-3 text-sm text-white outline-none focus:border-[#A78BFA]"
+                />
+              </div>
+            </>
+          )}
+
+          {error && (
+            <p className="rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-3 text-xs text-[#FCA5A5]">
+              {error}
+            </p>
+          )}
+
+          <p className="text-xs text-[#9CA6C2]">
+            Signed in as <span className="font-semibold text-white">{profile.username}</span>.
+            Rooms automatically expire after 30 minutes of waiting.
+          </p>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="min-h-[50px] w-full rounded-xl bg-[#F5B942] text-sm font-bold text-[#08090F] transition-colors hover:bg-[#FFD066] disabled:opacity-60"
+          >
+            {submitting ? 'Creating Room...' : 'Create Live Room'}
+          </button>
+        </form>
+      )}
+    </div>
+  );
+};
+
+/* Real Join Room Screen */
+export const LiveJoinRoomScreen: React.FC<{
+  profile: PlayerProfile;
+  authUser: User | null;
+  onRoomJoined: (room: MultiplayerRoomDoc) => void;
+  onOpenGuide: () => void;
+  onBack: () => void;
+}> = ({ profile, authUser, onRoomJoined, onOpenGuide, onBack }) => {
+  const [code, setCode] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = code.trim().toUpperCase();
+    if (cleaned.length !== 6) {
+      setError('Enter a 6-character room code (for example: H9K2QP).');
+      return;
+    }
+    soundEngine.playTap();
+    setSubmitting(true);
+    setError(null);
+    try {
+      await syncPlayerProfile(profile);
+      const room = await joinMultiplayerRoom(cleaned, profile);
+      onRoomJoined(room);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Could not join room. Check the code and try again.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto w-full max-w-md px-4 pb-28 pt-safe sm:px-6 sm:pb-12 sm:pt-6 animate-screen-enter">
+      <div className="flex items-center gap-3">
+        <button
+          onClick={() => {
+            soundEngine.playTap();
+            onBack();
+          }}
+          aria-label="Go back"
+          className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-[#121521] text-white"
+        >
+          <ArrowLeft className="h-5 w-5" />
+        </button>
+        <div>
+          <h1 className="font-display text-2xl font-bold text-white">Join Room</h1>
+          <p className="text-xs text-[#60A5FA]">
+            Validates existence, expiry, capacity &amp; duplicates
+          </p>
+        </div>
+      </div>
+
+      {!authUser ? (
+        <AuthGateCard onSignedIn={() => {}} onOpenGuide={onOpenGuide} />
+      ) : (
+        <form
+          onSubmit={(e) => void handleSubmit(e)}
+          className="mt-6 rounded-3xl border border-white/10 bg-[#111420] p-6"
+        >
+          <label htmlFor="live-room-code" className="block text-xs font-semibold text-[#CBD2E6]">
+            6-Character Room Code
+          </label>
+          <input
+            id="live-room-code"
+            type="text"
+            value={code}
+            onChange={(e) => {
+              setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6));
+              if (error) setError(null);
+            }}
+            placeholder="H9K2QP"
+            className="mt-2 min-h-[56px] w-full rounded-xl border border-white/12 bg-[#0B0D16] px-4 text-center font-mono text-2xl font-bold tracking-[0.3em] text-[#FFD066] placeholder-[#4B5563] outline-none focus:border-[#60A5FA]"
+          />
+
+          {error && (
+            <p className="mt-3 rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-3 text-xs text-[#FCA5A5]">
+              {error}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="mt-5 min-h-[50px] w-full rounded-xl bg-[#3B82F6] text-sm font-bold text-white hover:bg-[#60A5FA] disabled:opacity-60"
+          >
+            {submitting ? 'Joining Room...' : 'Join Live Room'}
+          </button>
+        </form>
+      )}
+    </div>
+  );
+};
+
+/* Real Synchronized Multiplayer Lobby */
+export const LiveLobbyScreen: React.FC<{
+  initialRoom: MultiplayerRoomDoc;
+  authUser: User;
+  onStartMatch: (room: MultiplayerRoomDoc) => void;
+  onLeave: () => void;
+}> = ({ initialRoom, authUser, onStartMatch, onLeave }) => {
+  const [room, setRoom] = useState<MultiplayerRoomDoc>(initialRoom);
+  const [players, setPlayers] = useState<RoomPlayerDoc[]>([]);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [sharedNotice, setSharedNotice] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [countdownSec, setCountdownSec] = useState<number | null>(null);
+  const [, setClockTick] = useState(0);
+
+  const isHost = room.hostId === authUser.uid;
+  const myPlayer = players.find((p) => p.uid === authUser.uid);
+
+  // Real-time room & player list listeners
+  useEffect(() => {
+    const unsubRoom = subscribeRoom(
+      initialRoom.code,
+      (nextRoom) => {
+        if (!nextRoom) {
+          setSyncError('This room was closed or removed.');
+          return;
+        }
+        setRoom(nextRoom);
+      },
+      (msg) => setSyncError(msg)
+    );
+
+    const unsubPlayers = subscribeRoomPlayers(
+      initialRoom.code,
+      (list) => setPlayers(list),
+      (msg) => setSyncError(msg)
+    );
+
+    return () => {
+      unsubRoom();
+      unsubPlayers();
+    };
+  }, [initialRoom.code]);
+
+  // Presence heartbeat every 15s + page visibility / unload handling
+  useEffect(() => {
+    void sendPresenceHeartbeat(initialRoom.code, true);
+    const heartbeatId = window.setInterval(() => {
+      void sendPresenceHeartbeat(initialRoom.code, !document.hidden);
+      setClockTick((t) => t + 1);
+    }, 15_000);
+
+    const handleVisibility = () => {
+      void sendPresenceHeartbeat(initialRoom.code, !document.hidden);
+    };
+
+    const handlePageHide = () => {
+      void sendPresenceHeartbeat(initialRoom.code, false);
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', handlePageHide);
+
+    return () => {
+      window.clearInterval(heartbeatId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [initialRoom.code]);
+
+  // Automatically enter Friend Battle when host creates shared matchId (supports reconnect too)
+  useEffect(() => {
+    if (
+      room.mode === GameMode.FriendBattle &&
+      room.currentMatchId &&
+      (room.status === 'starting' || room.status === 'playing')
+    ) {
+      if (isHost && room.status === 'starting' && Date.now() >= room.startAtMs) {
+        void markRoomPlaying(room.code);
+      }
+      onStartMatch(room);
+    }
+  }, [room, isHost, onStartMatch]);
+
+  // Synchronized countdown timer driven by room.startAtMs (for Hide & Seek rooms)
+  useEffect(() => {
+    if (room.mode === GameMode.FriendBattle) {
+      setCountdownSec(null);
+      return;
+    }
+    if (room.status !== 'starting' || !room.startAtMs) {
+      setCountdownSec(null);
+      return;
+    }
+
+    const update = () => {
+      const remainingMs = room.startAtMs - Date.now();
+      const sec = Math.max(0, Math.ceil(remainingMs / 1000));
+      setCountdownSec(sec);
+      if (remainingMs <= 0) {
+        if (isHost) {
+          void markRoomPlaying(room.code);
+        }
+        onStartMatch(room);
+      }
+    };
+
+    update();
+    const id = window.setInterval(update, 200);
+    return () => window.clearInterval(id);
+  }, [room.mode, room.status, room.startAtMs, room.code, isHost, onStartMatch, room]);
+
+  const handleCopy = () => {
+    soundEngine.playTap();
+    navigator.clipboard?.writeText(room.code).catch(() => {});
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1800);
+  };
+
+  const handleShare = async () => {
+    soundEngine.playTap();
+    const shareText = `Join my REAL HUNT room with code: ${room.code}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: 'REAL HUNT Invitation',
+          text: shareText,
+          url: window.location.origin,
+        });
+        return;
+      } catch {
+        // User canceled or share unsupported; fall back to copy
+      }
+    }
+    navigator.clipboard?.writeText(`${shareText} — ${window.location.origin}`).catch(() => {});
+    setSharedNotice(true);
+    window.setTimeout(() => setSharedNotice(false), 2000);
+  };
+
+  const handleToggleReady = async () => {
+    if (!myPlayer) return;
+    soundEngine.playTap();
+    try {
+      await togglePlayerReady(room.code, !myPlayer.isReady);
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Could not update ready state.');
+    }
+  };
+
+  const handleStart = async () => {
+    soundEngine.playTap();
+    setStarting(true);
+    setSyncError(null);
+    try {
+      if (room.mode === GameMode.FriendBattle) {
+        const createdMatch = await createBattleMatch(room, players);
+        onStartMatch({
+          ...room,
+          status: 'starting',
+          startAtMs: createdMatch.startAtMs,
+          currentMatchId: createdMatch.matchId,
+        });
+      } else {
+        await startMultiplayerGame(room.code);
+      }
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Could not start game.');
+      setStarting(false);
+    }
+  };
+
+  const handleLeave = async () => {
+    soundEngine.playTap();
+    setLeaving(true);
+    try {
+      await leaveMultiplayerRoom(room.code, isHost);
+    } catch {
+      // Proceed leaving UI even if already ended
+    }
+    onLeave();
+  };
+
+  const allReady =
+    players.length >= 2 &&
+    players.every((p) => p.isReady && isPlayerEffectivelyOnline(p));
+  const canStart = isHost && room.status === 'waiting' && allReady && !starting;
+
+  const isExpired =
+    room.expiresAt &&
+    typeof room.expiresAt.toMillis === 'function' &&
+    room.expiresAt.toMillis() <= Date.now();
+
+  return (
+    <div className="mx-auto w-full max-w-xl px-4 pb-28 pt-safe sm:px-6 sm:pb-12 sm:pt-6 animate-screen-enter">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-white">
+            {room.mode === GameMode.HideSeek ? 'Hide & Seek Lobby' : 'Friend Battle Lobby'}
+          </h1>
+          <p className="text-xs text-[#60A5FA]">
+            Host: {room.hostName} · Live Firestore sync
+          </p>
+        </div>
+        <button
+          onClick={() => void handleLeave()}
+          disabled={leaving}
+          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-white/14 bg-[#141724] px-3.5 text-xs font-semibold text-[#FCA5A5] hover:border-[#EF4444]/40 whitespace-nowrap shrink-0"
+        >
+          <LogOut className="h-4 w-4" />
+          <span>{leaving ? 'Leaving...' : 'Leave'}</span>
+        </button>
+      </div>
+
+      {countdownSec !== null && (
+        <div className="mt-5 rounded-3xl border border-[#F5B942]/60 bg-[#F5B942]/12 p-6 text-center">
+          <p className="text-xs font-semibold text-[#FFD066]">Game Starting Across All Devices</p>
+          <div className="mt-1 font-display text-6xl font-extrabold text-white tabular-nums">
+            {countdownSec}
+          </div>
+        </div>
+      )}
+
+      <div className="mt-5 rounded-3xl border border-white/10 bg-[#111420] p-6">
+        {/* Room Code & Share */}
+        <div className="flex flex-col items-center rounded-2xl border border-white/8 bg-[#0B0D16] p-5 text-center">
+          <span className="text-xs font-medium text-[#9CA6C2]">Share Room Code</span>
+          <div className="mt-1 font-mono text-4xl font-bold tracking-[0.22em] text-[#FFD066]">
+            {room.code}
+          </div>
+          <div className="mt-3.5 flex items-center gap-2">
+            <button
+              onClick={handleCopy}
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-white/12 bg-[#141724] px-4 text-xs font-semibold text-white"
+            >
+              {copied ? <Check className="h-3.5 w-3.5 text-[#34D399]" /> : <Copy className="h-3.5 w-3.5" />}
+              <span>{copied ? 'Copied' : 'Copy Code'}</span>
+            </button>
+            <button
+              onClick={() => void handleShare()}
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#1D243A] px-4 text-xs font-semibold text-[#93C5FD]"
+            >
+              <Share2 className="h-3.5 w-3.5" />
+              <span>{sharedNotice ? 'Invite Copied' : 'Share Invite'}</span>
+            </button>
+          </div>
+        </div>
+
+        {syncError && (
+          <div className="mt-4 rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-3 text-xs text-[#FCA5A5]">
+            {syncError}
+          </div>
+        )}
+
+        {(room.status === 'ended' || isExpired) && (
+          <div className="mt-4 rounded-xl border border-[#F5B942]/40 bg-[#F5B942]/10 p-3 text-xs text-[#FFD066]">
+            {room.status === 'ended'
+              ? 'The host closed this room.'
+              : 'This room has expired. Create a new room to play.'}
+          </div>
+        )}
+
+        {/* Connected Players */}
+        <div className="mt-5">
+          <div className="flex items-center justify-between text-xs text-[#9CA6C2]">
+            <span>Connected Players</span>
+            <span className="font-mono tabular-nums">
+              {players.length} / {room.maxPlayers}
+            </span>
+          </div>
+
+          <div className="mt-3 flex flex-col gap-2.5">
+            {players.map((p) => {
+              const online = isPlayerEffectivelyOnline(p);
+              const isMe = p.uid === authUser.uid;
+              return (
+                <div
+                  key={p.uid}
+                  className={`flex items-center justify-between rounded-2xl border px-4 py-3 ${
+                    isMe
+                      ? 'border-[#F5B942]/45 bg-[#161B2D]'
+                      : 'border-white/10 bg-[#0B0D16]'
+                  }`}
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <AvatarBadge avatarId={p.avatarId} size="sm" />
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-semibold text-white">
+                        {p.username}
+                        {p.isHost ? ' · Host' : ''}
+                        {isMe ? ' (You)' : ''}
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-1.5 text-[11px]">
+                        {online ? (
+                          <span className="inline-flex items-center gap-1 text-[#34D399]">
+                            <Wifi className="h-3 w-3" />
+                            Online
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[#9CA3AF]">
+                            <WifiOff className="h-3 w-3" />
+                            Reconnecting
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <span
+                    className={`shrink-0 text-xs font-semibold ${
+                      p.isReady ? 'text-[#FFD066]' : 'text-[#8B93AC]'
+                    }`}
+                  >
+                    {p.isReady ? 'Ready' : 'Not Ready'}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Mode details for Hide & Seek */}
+        {room.mode === GameMode.HideSeek && (
+          <div className="mt-5 rounded-xl border border-white/10 bg-[#0B0D16] p-4 text-xs">
+            <div className="font-semibold text-[#A78BFA]">
+              Mode: Hide &amp; Seek · {TREASURE_META[room.selectedTreasure].label}
+            </div>
+            {isHost ? (
+              <p className="mt-1 text-[#CBD2E6]">Your clue: &ldquo;{room.clueText}&rdquo;</p>
+            ) : (
+              <p className="mt-1 text-[#CBD2E6]">Clue unlocks when the hunt starts!</p>
+            )}
+          </div>
+        )}
+
+        {/* Controls */}
+        <div className="mt-6 flex flex-col gap-3">
+          {!isHost && myPlayer && room.status === 'waiting' && (
+            <button
+              onClick={() => void handleToggleReady()}
+              className={`inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl text-sm font-bold transition-colors ${
+                myPlayer.isReady
+                  ? 'border border-[#FFD066]/60 bg-[#1B1F30] text-[#FFD066]'
+                  : 'bg-[#F5B942] text-[#08090F] hover:bg-[#FFD066]'
+              }`}
+            >
+              <UserCheck className="h-4 w-4" />
+              <span>{myPlayer.isReady ? 'Cancel Ready' : 'I Am Ready'}</span>
+            </button>
+          )}
+
+          {isHost && room.status === 'waiting' && (
+            <>
+              <button
+                onClick={() => void handleStart()}
+                disabled={!canStart}
+                className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl bg-[#F5B942] text-sm font-bold text-[#08090F] transition-colors hover:bg-[#FFD066] disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <Play className="h-4 w-4 fill-current" />
+                <span>{starting ? 'Starting...' : 'Start Game for Everyone'}</span>
+              </button>
+              {!canStart && (
+                <p className="text-center text-xs text-[#9CA6C2]">
+                  {players.length < 2
+                    ? 'Waiting for at least 1 more player to join using the code above.'
+                    : 'All connected players must tap Ready before you can start.'}
+                </p>
+              )}
+            </>
+          )}
+        </div>
+
+        <p className="mt-4 text-center text-[11px] text-[#7E87A3]">
+          Presence refreshes every 15s via Firestore heartbeat timestamps (online within 35s). Add Realtime Database later for instant socket drop detection.
+        </p>
+      </div>
+    </div>
+  );
+};

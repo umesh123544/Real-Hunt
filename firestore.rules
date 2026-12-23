@@ -1,0 +1,543 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Primitive Helpers ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.size() == 6 && code.matches('^[A-Z0-9]{6}$');
+    }
+
+    function isValidAvatar(avatarId) {
+      return avatarId in ['explorer', 'phantom', 'vanguard', 'seeker'];
+    }
+
+    function isValidMode(mode) {
+      return mode in ['friend_battle', 'hide_seek'];
+    }
+
+    function isValidDifficulty(diff) {
+      return diff in ['casual', 'standard', 'intense'];
+    }
+
+    function isValidStatus(status) {
+      return status in ['waiting', 'starting', 'playing', 'ended'];
+    }
+
+    function isValidTreasure(kind) {
+      return kind in ['coin', 'diamond', 'key', 'chest'];
+    }
+
+    function isValidPoints(kind, pts) {
+      return (kind == 'coin' && pts == 10)
+        || (kind == 'diamond' && pts == 30)
+        || (kind == 'key' && pts == 50)
+        || (kind == 'chest' && pts == 100);
+    }
+
+    function isValidUsername(name) {
+      return name is string && name.size() >= 2 && name.size() <= 18;
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidProfile(data) {
+      return data.keys().hasAll(['uid', 'username', 'avatarId', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'username', 'avatarId', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && isValidUsername(data.username)
+        && isValidAvatar(data.avatarId)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidPlayerStats(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'totalMatches', 'totalWins', 'totalTreasures',
+          'highestScore', 'bestCombo', 'totalPoints', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'totalMatches', 'totalWins', 'totalTreasures',
+          'highestScore', 'bestCombo', 'totalPoints', 'updatedAt'
+        ])
+        && isValidId(data.uid) && data.uid == userId
+        && data.totalMatches is int && data.totalMatches >= 0
+        && data.totalWins is int && data.totalWins >= 0 && data.totalWins <= data.totalMatches
+        && data.totalTreasures is int && data.totalTreasures >= 0
+        && data.highestScore is int && data.highestScore >= 0 && data.highestScore <= 10000
+        && data.bestCombo is int && data.bestCombo >= 0 && data.bestCombo <= 100
+        && data.totalPoints is int && data.totalPoints >= 0
+        && data.updatedAt == request.time;
+    }
+
+    function isValidRoom(data, roomCode) {
+      return data.keys().hasAll([
+          'code', 'hostId', 'hostName', 'mode', 'difficulty', 'status',
+          'maxPlayers', 'playerIds', 'playerCount', 'selectedTreasure',
+          'clueText', 'startAtMs', 'createdAt', 'updatedAt', 'expiresAt'
+        ])
+        && data.keys().hasOnly([
+          'code', 'hostId', 'hostName', 'mode', 'difficulty', 'status',
+          'maxPlayers', 'playerIds', 'playerCount', 'selectedTreasure',
+          'clueText', 'startAtMs', 'currentMatchId', 'createdAt', 'updatedAt', 'expiresAt'
+        ])
+        && data.code == roomCode
+        && isValidRoomCode(data.code)
+        && isValidId(data.hostId)
+        && isValidUsername(data.hostName)
+        && isValidMode(data.mode)
+        && isValidDifficulty(data.difficulty)
+        && isValidStatus(data.status)
+        && data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 4
+        && data.playerIds is list
+        && data.playerIds.size() >= 0 && data.playerIds.size() <= 4
+        && (data.playerIds.size() == 0 || data.playerIds[0] is string)
+        && data.playerCount is int && data.playerCount == data.playerIds.size()
+        && data.playerCount <= data.maxPlayers
+        && isValidTreasure(data.selectedTreasure)
+        && data.clueText is string && data.clueText.size() <= 120
+        && data.startAtMs is int && data.startAtMs >= 0
+        && (!('currentMatchId' in data) || (data.currentMatchId is string && data.currentMatchId.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time
+        && data.expiresAt is timestamp;
+    }
+
+    function isValidRoomPlayer(data, playerId) {
+      return data.keys().hasAll([
+          'uid', 'username', 'avatarId', 'isHost', 'isReady',
+          'online', 'score', 'joinedAt', 'lastSeen'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'username', 'avatarId', 'isHost', 'isReady',
+          'online', 'score', 'joinedAt', 'lastSeen'
+        ])
+        && isValidId(data.uid)
+        && data.uid == playerId
+        && isValidUsername(data.username)
+        && isValidAvatar(data.avatarId)
+        && data.isHost is bool
+        && data.isReady is bool
+        && data.online is bool
+        && data.score is int && data.score >= 0 && data.score <= 100000
+        && data.joinedAt is timestamp
+        && data.lastSeen == request.time;
+    }
+
+    function isValidMatch(data, matchId) {
+      return data.keys().hasAll([
+          'matchId', 'roomCode', 'hostId', 'status', 'durationSec',
+          'startAtMs', 'endAtMs', 'treasureSeed', 'totalTreasures',
+          'playerIds', 'winnerIds', 'rematchVotes', 'nextMatchId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'matchId', 'roomCode', 'hostId', 'status', 'durationSec',
+          'startAtMs', 'endAtMs', 'treasureSeed', 'totalTreasures',
+          'playerIds', 'winnerIds', 'rematchVotes', 'nextMatchId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.matchId == matchId && isValidId(matchId)
+        && isValidRoomCode(data.roomCode)
+        && isValidId(data.hostId)
+        && data.status in ['active', 'ended']
+        && data.durationSec is int && data.durationSec == 120
+        && data.startAtMs is int && data.startAtMs > 0
+        && data.endAtMs is int && data.endAtMs > data.startAtMs
+        && data.treasureSeed is int && data.treasureSeed > 0
+        && data.totalTreasures is int && data.totalTreasures >= 10 && data.totalTreasures <= 40
+        && data.playerIds is list && data.playerIds.size() >= 2 && data.playerIds.size() <= 4
+        && (data.playerIds[0] is string)
+        && data.winnerIds is list && data.winnerIds.size() <= 4
+        && data.rematchVotes is list && data.rematchVotes.size() <= 4
+        && data.nextMatchId is string && data.nextMatchId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidBattleTreasure(data, treasureId) {
+      return data.keys().hasAll([
+          'id', 'kind', 'points', 'azimuth', 'elevation', 'distance',
+          'collectedBy', 'collectedByName', 'collectedAtMs'
+        ])
+        && data.keys().hasOnly([
+          'id', 'kind', 'points', 'azimuth', 'elevation', 'distance',
+          'collectedBy', 'collectedByName', 'collectedAtMs'
+        ])
+        && data.id == treasureId && isValidId(treasureId)
+        && isValidTreasure(data.kind)
+        && data.points is int && isValidPoints(data.kind, data.points)
+        && data.azimuth is number
+        && data.elevation is number
+        && data.distance is number
+        && data.collectedBy is string && data.collectedBy.size() <= 128
+        && data.collectedByName is string && data.collectedByName.size() <= 18
+        && data.collectedAtMs is int && data.collectedAtMs >= 0;
+    }
+
+    function isValidBattleScore(data, playerId) {
+      return data.keys().hasAll([
+          'uid', 'username', 'avatarId', 'score', 'treasuresCollected',
+          'comboCount', 'bestCombo', 'comboBonusTotal', 'lastCollectAtMs',
+          'online', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'username', 'avatarId', 'score', 'treasuresCollected',
+          'comboCount', 'bestCombo', 'comboBonusTotal', 'lastCollectAtMs',
+          'online', 'updatedAt'
+        ])
+        && data.uid == playerId && isValidId(playerId)
+        && isValidUsername(data.username)
+        && isValidAvatar(data.avatarId)
+        && data.score is int && data.score >= 0 && data.score <= 10000
+        && data.treasuresCollected is int && data.treasuresCollected >= 0 && data.treasuresCollected <= 40
+        && data.comboCount is int && data.comboCount >= 0 && data.comboCount <= 40
+        && data.bestCombo is int && data.bestCombo >= 0 && data.bestCombo <= 40
+        && data.comboBonusTotal is int && data.comboBonusTotal >= 0 && data.comboBonusTotal <= 500
+        && data.lastCollectAtMs is int && data.lastCollectAtMs >= 0
+        && data.online is bool
+        && data.updatedAt == request.time;
+    }
+
+    // ---- Player Private Profiles (/players/{userId}) ----
+    match /players/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow create: if isSignedIn() && isValidId(userId) && request.auth.uid == userId
+        && isValidProfile(incoming());
+      allow update: if isSignedIn() && isValidId(userId) && request.auth.uid == userId
+        && isValidProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'avatarId', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // ---- Cumulative Friend Battle Player Stats (/playerStats/{userId}) ----
+    match /playerStats/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow create: if isSignedIn() && isValidId(userId) && request.auth.uid == userId
+        && isValidPlayerStats(incoming(), userId)
+        && incoming().totalMatches <= 1
+        && incoming().totalWins <= 1;
+      allow update: if isSignedIn() && isValidId(userId) && request.auth.uid == userId
+        && isValidPlayerStats(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().totalMatches == existing().totalMatches + 1
+        && incoming().totalWins >= existing().totalWins
+        && incoming().totalWins <= existing().totalWins + 1
+        && incoming().totalTreasures >= existing().totalTreasures
+        && incoming().totalPoints >= existing().totalPoints
+        && incoming().highestScore >= existing().highestScore
+        && incoming().bestCombo >= existing().bestCombo;
+      allow delete: if false;
+    }
+
+    // ---- Multiplayer Rooms (/rooms/{roomCode}) ----
+    match /rooms/{roomCode} {
+      allow get: if isSignedIn() && isValidRoomCode(roomCode);
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidRoomCode(roomCode)
+        && isValidRoom(incoming(), roomCode)
+        && incoming().hostId == request.auth.uid
+        && incoming().status == 'waiting'
+        && incoming().playerIds.size() == 1
+        && incoming().playerIds[0] == request.auth.uid
+        && incoming().startAtMs == 0
+        && incoming().createdAt == request.time
+        && incoming().expiresAt > request.time
+        && existsAfter(/databases/$(database)/documents/rooms/$(roomCode)/players/$(request.auth.uid));
+
+      allow update: if isSignedIn()
+        && isValidRoomCode(roomCode)
+        && isValidRoom(incoming(), roomCode)
+        && existing().status != 'ended'
+        && incoming().code == existing().code
+        && incoming().hostId == existing().hostId
+        && incoming().createdAt == existing().createdAt
+        && incoming().maxPlayers == existing().maxPlayers
+        && incoming().mode == existing().mode
+        && incoming().difficulty == existing().difficulty
+        && incoming().expiresAt == existing().expiresAt
+        && (
+          // Action 1: Join waiting, non-expired, non-full room
+          (
+            existing().status == 'waiting'
+            && existing().expiresAt > request.time
+            && existing().playerIds.size() < existing().maxPlayers
+            && !(request.auth.uid in existing().playerIds)
+            && incoming().playerIds.size() == existing().playerIds.size() + 1
+            && incoming().playerIds.hasAll(existing().playerIds)
+            && (request.auth.uid in incoming().playerIds)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['playerIds', 'playerCount', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/rooms/$(roomCode)/players/$(request.auth.uid))
+          )
+          ||
+          // Action 2: Leave room
+          (
+            (request.auth.uid in existing().playerIds)
+            && !(request.auth.uid in incoming().playerIds)
+            && incoming().playerIds.size() == existing().playerIds.size() - 1
+            && existing().playerIds.hasAll(incoming().playerIds)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['playerIds', 'playerCount', 'status', 'updatedAt'])
+            && (
+              (request.auth.uid == existing().hostId && incoming().status == 'ended')
+              || (request.auth.uid != existing().hostId && incoming().status == existing().status)
+            )
+          )
+          ||
+          // Action 3: Host starts game (optionally attaching currentMatchId for Friend Battle)
+          (
+            request.auth.uid == existing().hostId
+            && existing().status == 'waiting'
+            && existing().expiresAt > request.time
+            && existing().playerIds.size() >= 2
+            && incoming().status == 'starting'
+            && incoming().startAtMs > 0
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'startAtMs', 'currentMatchId', 'updatedAt'])
+          )
+          ||
+          // Action 4: Host transitions starting -> playing, rematch matchId update, or ended
+          (
+            request.auth.uid == existing().hostId
+            && (
+              (existing().status == 'starting' && incoming().status == 'playing'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+              || (incoming().status == 'ended'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+              || (incoming().status == 'playing'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['currentMatchId', 'startAtMs', 'updatedAt']))
+            )
+          )
+        );
+
+      allow delete: if false;
+
+      match /players/{playerId} {
+        allow get: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(playerId)
+          && (
+            request.auth.uid == playerId
+            || request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomCode)).data.playerIds
+          );
+
+        allow list: if isSignedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomCode)).data.playerIds;
+
+        allow create: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(playerId)
+          && request.auth.uid == playerId
+          && isValidRoomPlayer(incoming(), playerId)
+          && incoming().joinedAt == request.time
+          && incoming().score == 0
+          && incoming().online == true
+          && (
+            (
+              getAfter(/databases/$(database)/documents/rooms/$(roomCode)).data.hostId == request.auth.uid
+              && incoming().isHost == true
+            )
+            || (
+              getAfter(/databases/$(database)/documents/rooms/$(roomCode)).data.hostId != request.auth.uid
+              && incoming().isHost == false
+            )
+          )
+          && (request.auth.uid in getAfter(/databases/$(database)/documents/rooms/$(roomCode)).data.playerIds);
+
+        allow update: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(playerId)
+          && request.auth.uid == playerId
+          && isValidRoomPlayer(incoming(), playerId)
+          && incoming().uid == existing().uid
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().isHost == existing().isHost
+          && (request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomCode)).data.playerIds)
+          && get(/databases/$(database)/documents/rooms/$(roomCode)).data.status != 'ended'
+          && incoming().diff(existing()).affectedKeys().hasOnly(['isReady', 'online', 'lastSeen', 'username', 'avatarId']);
+
+        allow delete: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(playerId)
+          && request.auth.uid == playerId;
+      }
+    }
+
+    // ---- Friend Battle Matches (/matches/{matchId}) ----
+    match /matches/{matchId} {
+      allow get: if isSignedIn()
+        && isValidId(matchId)
+        && (request.auth.uid in existing().playerIds);
+      allow list: if false;
+
+      // Created only by an authenticated member who is the host
+      allow create: if isSignedIn()
+        && isValidId(matchId)
+        && isValidMatch(incoming(), matchId)
+        && incoming().hostId == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().winnerIds.size() == 0
+        && incoming().rematchVotes.size() == 0
+        && incoming().nextMatchId == ''
+        && incoming().createdAt == request.time
+        && (request.auth.uid in incoming().playerIds);
+
+      allow update: if isSignedIn()
+        && isValidId(matchId)
+        && isValidMatch(incoming(), matchId)
+        && (request.auth.uid in existing().playerIds)
+        && incoming().matchId == existing().matchId
+        && incoming().roomCode == existing().roomCode
+        && incoming().hostId == existing().hostId
+        && incoming().durationSec == existing().durationSec
+        && incoming().startAtMs == existing().startAtMs
+        && incoming().endAtMs == existing().endAtMs
+        && incoming().treasureSeed == existing().treasureSeed
+        && incoming().totalTreasures == existing().totalTreasures
+        && incoming().playerIds == existing().playerIds
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Action 1: Finalize match (active -> ended) by any member once match ends or all treasures collected
+          (
+            existing().status == 'active'
+            && incoming().status == 'ended'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'winnerIds', 'updatedAt'])
+          )
+          ||
+          // Action 2: Cast rematch vote (member adds strictly their own UID)
+          (
+            existing().status == 'ended'
+            && !(request.auth.uid in existing().rematchVotes)
+            && (request.auth.uid in incoming().rematchVotes)
+            && incoming().rematchVotes.size() == existing().rematchVotes.size() + 1
+            && incoming().rematchVotes.hasAll(existing().rematchVotes)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['rematchVotes', 'updatedAt'])
+          )
+          ||
+          // Action 3: Host (or eligible voter) links new rematchId once >= 2 players voted
+          (
+            existing().status == 'ended'
+            && existing().nextMatchId == ''
+            && existing().rematchVotes.size() >= 2
+            && incoming().nextMatchId != ''
+            && incoming().diff(existing()).affectedKeys().hasOnly(['nextMatchId', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/matches/$(incoming().nextMatchId))
+          )
+        );
+
+      allow delete: if false;
+
+      // ---- Shared Match Treasures (/matches/{matchId}/treasures/{treasureId}) ----
+      match /treasures/{treasureId} {
+        allow get: if isSignedIn()
+          && isValidId(matchId) && isValidId(treasureId)
+          && (request.auth.uid in get(/databases/$(database)/documents/matches/$(matchId)).data.playerIds);
+
+        allow list: if isSignedIn()
+          && (request.auth.uid in get(/databases/$(database)/documents/matches/$(matchId)).data.playerIds);
+
+        // Host initializes unclaimed treasures strictly at match creation
+        allow create: if isSignedIn()
+          && isValidId(matchId) && isValidId(treasureId)
+          && isValidBattleTreasure(incoming(), treasureId)
+          && incoming().collectedBy == ''
+          && incoming().collectedByName == ''
+          && incoming().collectedAtMs == 0
+          && getAfter(/databases/$(database)/documents/matches/$(matchId)).data.hostId == request.auth.uid;
+
+        // Atomic first-player-wins claim: impossible to collect twice or after match ended!
+        allow update: if isSignedIn()
+          && isValidId(matchId) && isValidId(treasureId)
+          && isValidBattleTreasure(incoming(), treasureId)
+          && get(/databases/$(database)/documents/matches/$(matchId)).data.status == 'active'
+          && (request.auth.uid in get(/databases/$(database)/documents/matches/$(matchId)).data.playerIds)
+          && existing().collectedBy == ''
+          && incoming().collectedBy == request.auth.uid
+          && incoming().collectedAtMs > 0
+          && incoming().collectedAtMs >= get(/databases/$(database)/documents/matches/$(matchId)).data.startAtMs
+          && incoming().collectedAtMs <= get(/databases/$(database)/documents/matches/$(matchId)).data.endAtMs + 2500
+          && incoming().id == existing().id
+          && incoming().kind == existing().kind
+          && incoming().points == existing().points
+          && incoming().azimuth == existing().azimuth
+          && incoming().elevation == existing().elevation
+          && incoming().distance == existing().distance
+          && incoming().diff(existing()).affectedKeys().hasOnly(['collectedBy', 'collectedByName', 'collectedAtMs']);
+
+        allow delete: if false;
+      }
+
+      // ---- Live Match Scores (/matches/{matchId}/scores/{playerId}) ----
+      match /scores/{playerId} {
+        allow get: if isSignedIn()
+          && isValidId(matchId) && isValidId(playerId)
+          && (request.auth.uid in get(/databases/$(database)/documents/matches/$(matchId)).data.playerIds);
+
+        allow list: if isSignedIn()
+          && (request.auth.uid in get(/databases/$(database)/documents/matches/$(matchId)).data.playerIds);
+
+        // Host initializes all players' score docs at zero when creating match
+        allow create: if isSignedIn()
+          && isValidId(matchId) && isValidId(playerId)
+          && isValidBattleScore(incoming(), playerId)
+          && incoming().score == 0
+          && incoming().treasuresCollected == 0
+          && incoming().comboCount == 0
+          && incoming().bestCombo == 0
+          && incoming().comboBonusTotal == 0
+          && incoming().lastCollectAtMs == 0
+          && getAfter(/databases/$(database)/documents/matches/$(matchId)).data.hostId == request.auth.uid;
+
+        // Player updates strictly their own score or presence heartbeat
+        allow update: if isSignedIn()
+          && isValidId(matchId) && isValidId(playerId)
+          && request.auth.uid == playerId
+          && isValidBattleScore(incoming(), playerId)
+          && (request.auth.uid in get(/databases/$(database)/documents/matches/$(matchId)).data.playerIds)
+          && incoming().uid == existing().uid
+          && (
+            // Action A: Presence heartbeat only
+            incoming().diff(existing()).affectedKeys().hasOnly(['online', 'updatedAt'])
+            ||
+            // Action B: Atomic treasure collection score increment (max 150 = 100 chest + 50 combo bonus)
+            (
+              get(/databases/$(database)/documents/matches/$(matchId)).data.status == 'active'
+              && incoming().treasuresCollected == existing().treasuresCollected + 1
+              && incoming().score > existing().score
+              && incoming().score - existing().score <= 150
+              && incoming().comboBonusTotal >= existing().comboBonusTotal
+              && incoming().comboBonusTotal - existing().comboBonusTotal <= 50
+              && incoming().bestCombo >= existing().bestCombo
+              && incoming().lastCollectAtMs >= existing().lastCollectAtMs
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'score', 'treasuresCollected', 'comboCount', 'bestCombo',
+                'comboBonusTotal', 'lastCollectAtMs', 'online', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if false;
+      }
+    }
+  }
+}

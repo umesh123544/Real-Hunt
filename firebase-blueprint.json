@@ -1,0 +1,175 @@
+{
+  "entities": {
+    "PlayerProfileDoc": {
+      "title": "PlayerProfileDoc",
+      "description": "Minimal authenticated player profile synced to Firestore (no PII stored).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 18 },
+        "avatarId": { "type": "string", "enum": ["explorer", "phantom", "vanguard", "seeker"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "avatarId", "updatedAt"]
+    },
+    "PlayerStatsDoc": {
+      "title": "PlayerStatsDoc",
+      "description": "Cumulative Friend Battle statistics per player.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "totalMatches": { "type": "integer" },
+        "totalWins": { "type": "integer" },
+        "totalTreasures": { "type": "integer" },
+        "highestScore": { "type": "integer" },
+        "bestCombo": { "type": "integer" },
+        "totalPoints": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "totalMatches", "totalWins", "totalTreasures", "highestScore", "bestCombo", "totalPoints", "updatedAt"]
+    },
+    "MultiplayerRoom": {
+      "title": "MultiplayerRoom",
+      "description": "A synchronized multiplayer room identified by a unique 6-character code.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 6, "maxLength": 6, "pattern": "^[A-Z0-9]{6}$" },
+        "hostId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hostName": { "type": "string", "minLength": 2, "maxLength": 18 },
+        "mode": { "type": "string", "enum": ["friend_battle", "hide_seek"] },
+        "difficulty": { "type": "string", "enum": ["casual", "standard", "intense"] },
+        "status": { "type": "string", "enum": ["waiting", "starting", "playing", "ended"] },
+        "maxPlayers": { "type": "integer" },
+        "playerIds": { "type": "array" },
+        "playerCount": { "type": "integer" },
+        "selectedTreasure": { "type": "string", "enum": ["coin", "diamond", "key", "chest"] },
+        "clueText": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "startAtMs": { "type": "integer" },
+        "currentMatchId": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "code", "hostId", "hostName", "mode", "difficulty", "status",
+        "maxPlayers", "playerIds", "playerCount", "selectedTreasure",
+        "clueText", "startAtMs", "createdAt", "updatedAt", "expiresAt"
+      ]
+    },
+    "RoomPlayer": {
+      "title": "RoomPlayer",
+      "description": "A single connected player inside a multiplayer room with readiness and heartbeat presence.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 18 },
+        "avatarId": { "type": "string", "enum": ["explorer", "phantom", "vanguard", "seeker"] },
+        "isHost": { "type": "boolean" },
+        "isReady": { "type": "boolean" },
+        "online": { "type": "boolean" },
+        "score": { "type": "integer" },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "lastSeen": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "avatarId", "isHost", "isReady", "online", "score", "joinedAt", "lastSeen"]
+    },
+    "BattleMatch": {
+      "title": "BattleMatch",
+      "description": "A synchronized 120-second Friend Battle match session.",
+      "type": "object",
+      "properties": {
+        "matchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "roomCode": { "type": "string", "minLength": 6, "maxLength": 6, "pattern": "^[A-Z0-9]{6}$" },
+        "hostId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "status": { "type": "string", "enum": ["active", "ended"] },
+        "durationSec": { "type": "integer" },
+        "startAtMs": { "type": "integer" },
+        "endAtMs": { "type": "integer" },
+        "treasureSeed": { "type": "integer" },
+        "totalTreasures": { "type": "integer" },
+        "playerIds": { "type": "array" },
+        "winnerIds": { "type": "array" },
+        "rematchVotes": { "type": "array" },
+        "nextMatchId": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "matchId", "roomCode", "hostId", "status", "durationSec",
+        "startAtMs", "endAtMs", "treasureSeed", "totalTreasures",
+        "playerIds", "winnerIds", "rematchVotes", "nextMatchId",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "BattleTreasure": {
+      "title": "BattleTreasure",
+      "description": "Single shared treasure spawn inside a Friend Battle match.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "kind": { "type": "string", "enum": ["coin", "diamond", "key", "chest"] },
+        "points": { "type": "integer" },
+        "azimuth": { "type": "number" },
+        "elevation": { "type": "number" },
+        "distance": { "type": "number" },
+        "collectedBy": { "type": "string" },
+        "collectedByName": { "type": "string" },
+        "collectedAtMs": { "type": "integer" }
+      },
+      "required": ["id", "kind", "points", "azimuth", "elevation", "distance", "collectedBy", "collectedByName", "collectedAtMs"]
+    },
+    "BattleScore": {
+      "title": "BattleScore",
+      "description": "Per-player live score, combo count, and presence inside a Friend Battle match.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "username": { "type": "string", "minLength": 2, "maxLength": 18 },
+        "avatarId": { "type": "string", "enum": ["explorer", "phantom", "vanguard", "seeker"] },
+        "score": { "type": "integer" },
+        "treasuresCollected": { "type": "integer" },
+        "comboCount": { "type": "integer" },
+        "bestCombo": { "type": "integer" },
+        "comboBonusTotal": { "type": "integer" },
+        "lastCollectAtMs": { "type": "integer" },
+        "online": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid", "username", "avatarId", "score", "treasuresCollected",
+        "comboCount", "bestCombo", "comboBonusTotal", "lastCollectAtMs",
+        "online", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/players/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerProfileDoc" },
+      "description": "Private minimal authenticated player profiles keyed by Firebase Auth UID."
+    },
+    "/playerStats/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerStatsDoc" },
+      "description": "Cumulative Friend Battle career statistics keyed by player UID."
+    },
+    "/rooms/{roomCode}": {
+      "schema": { "$ref": "#/entities/MultiplayerRoom" },
+      "description": "Active multiplayer lobby rooms keyed by unique 6-character alphanumeric room codes."
+    },
+    "/rooms/{roomCode}/players/{playerId}": {
+      "schema": { "$ref": "#/entities/RoomPlayer" },
+      "description": "Subcollection of players inside each room tracking readiness and heartbeat presence."
+    },
+    "/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/BattleMatch" },
+      "description": "Synchronized 120-second Friend Battle match documents."
+    },
+    "/matches/{matchId}/treasures/{treasureId}": {
+      "schema": { "$ref": "#/entities/BattleTreasure" },
+      "description": "Shared atomic treasure spawns ensuring first-player-wins collection."
+    },
+    "/matches/{matchId}/scores/{playerId}": {
+      "schema": { "$ref": "#/entities/BattleScore" },
+      "description": "Live per-player scores, combos, and rank inputs for a Friend Battle match."
+    }
+  }
+}
