@@ -64,16 +64,32 @@ interface HideSeekScreenProps {
   onExit: () => void;
 }
 
-const QUICK_OBJECTS = [
-  'chair',
-  'bottle',
-  'cup',
-  'book',
-  'laptop',
-  'bed',
-  'couch',
-  'backpack',
-];
+interface LiveHiderObject {
+  className: string;
+  label: string;
+  score: number;
+  lastSeenMs: number;
+  liveNow: boolean;
+}
+
+const RECENT_DETECT_TTL_MS = 6000;
+
+function formatFriendlyError(err: unknown, fallback: string): string {
+  const raw = err instanceof Error ? err.message : String(err || '');
+  if (!raw) return fallback;
+  if (raw.startsWith('{') && raw.includes('"error"')) {
+    try {
+      const parsed = JSON.parse(raw) as { error?: string };
+      if (parsed.error?.toLowerCase().includes('insufficient permissions')) {
+        return 'Permission denied while syncing match. Please retry or rejoin the room.';
+      }
+      if (parsed.error) return parsed.error;
+    } catch {
+      // fall through
+    }
+  }
+  return raw;
+}
 
 const QUICK_HINTS = [
   'Getting warmer!',
@@ -118,10 +134,12 @@ export const HideSeekScreen: React.FC<HideSeekScreenProps> = ({
   const [chosenClass, setChosenClass] = useState<string>('');
   const [chosenTreasure, setChosenTreasure] = useState<TreasureKind>(TreasureKind.Chest);
   const [clueDraft, setClueDraft] = useState<string>('');
+  const [manualObjectDraft, setManualObjectDraft] = useState<string>('');
   const [locking, setLocking] = useState(false);
 
-  // Seeker live state
+  // Seeker & Hider live detection state
   const [mappedDetections, setMappedDetections] = useState<MappedDetection[]>([]);
+  const [detectedHiderObjects, setDetectedHiderObjects] = useState<LiveHiderObject[]>([]);
   const [searchedClasses, setSearchedClasses] = useState<string[]>([]);
   const [scanProgress, setScanProgress] = useState(0);
   const [revealSpawns, setRevealSpawns] = useState<ActiveTreasureSpawn[]>([]);
@@ -129,6 +147,7 @@ export const HideSeekScreen: React.FC<HideSeekScreenProps> = ({
   const [timeLeft, setTimeLeft] = useState(60);
   const [switchingRound, setSwitchingRound] = useState(false);
 
+  const seenHiderObjectsRef = useRef<Map<string, LiveHiderObject>>(new Map());
   const lastToastRef = useRef<number | null>(null);
   const lastReportRef = useRef<number>(0);
   const timeoutSentRef = useRef(false);
@@ -185,6 +204,9 @@ export const HideSeekScreen: React.FC<HideSeekScreenProps> = ({
     setSearchedClasses([]);
     setScanProgress(0);
     setChosenClass('');
+    setManualObjectDraft('');
+    seenHiderObjectsRef.current.clear();
+    setDetectedHiderObjects([]);
     setSyncError(null);
 
     return subscribeHideSeekMatch(
@@ -276,7 +298,7 @@ export const HideSeekScreen: React.FC<HideSeekScreenProps> = ({
       running = true;
       try {
         const video = videoRef.current;
-        const found = await detectRealObjects(modelRef.current, video, 0.35);
+        const found = await detectRealObjects(modelRef.current, video, 0.28);
         const vw = window.innerWidth;
         const vh = window.innerHeight;
         const mirrored = facingMode === 'user';
@@ -312,6 +334,44 @@ export const HideSeekScreen: React.FC<HideSeekScreenProps> = ({
 
         setMappedDetections(mapped);
 
+        // Update deduplicated live camera object list for Hider (only real detected objects)
+        if (match.phase === 'hiding' && isHider) {
+          const nowMs = Date.now();
+          const map = seenHiderObjectsRef.current;
+          const liveSet = new Set<string>();
+
+          found.forEach((obj) => {
+            liveSet.add(obj.className);
+            const existing = map.get(obj.className);
+            map.set(obj.className, {
+              className: obj.className,
+              label: obj.label,
+              score: existing ? Math.max(obj.score, existing.score * 0.9) : obj.score,
+              lastSeenMs: nowMs,
+              liveNow: true,
+            });
+          });
+
+          for (const [key, item] of map.entries()) {
+            const isLive = liveSet.has(key);
+            if (!isLive && key !== chosenClass && nowMs - item.lastSeenMs > RECENT_DETECT_TTL_MS) {
+              map.delete(key);
+            } else if (!isLive) {
+              map.set(key, { ...item, liveNow: false });
+            }
+          }
+
+          const list = Array.from(map.values())
+            .sort((a, b) => {
+              if (a.className === chosenClass) return -1;
+              if (b.className === chosenClass) return 1;
+              if (a.liveNow !== b.liveNow) return a.liveNow ? -1 : 1;
+              return b.score - a.score;
+            })
+            .slice(0, 8);
+          setDetectedHiderObjects(list);
+        }
+
         // Throttled live warm/cold update to Hider while Seeker scans
         if (match.phase === 'seeking' && isSeeker && found.length > 0) {
           const sawTarget = found.some((f) => f.className === match.hiddenObjectClass);
@@ -331,7 +391,7 @@ export const HideSeekScreen: React.FC<HideSeekScreenProps> = ({
       } finally {
         running = false;
       }
-    }, 640);
+    }, 420);
 
     return () => window.clearInterval(interval);
   }, [
@@ -412,7 +472,7 @@ export const HideSeekScreen: React.FC<HideSeekScreenProps> = ({
         clueText: clueDraft.trim() || `Look closely around the room for a hidden treasure!`,
       });
     } catch (err) {
-      setSyncError(err instanceof Error ? err.message : 'Could not lock hiding spot.');
+      setSyncError(formatFriendlyError(err, 'Could not lock hiding spot.'));
     } finally {
       setLocking(false);
     }
@@ -775,6 +835,7 @@ export const HideSeekScreen: React.FC<HideSeekScreenProps> = ({
         }
         scanProgress={scanProgress}
         activePhase={isSeekingView ? 'chest' : 'key'}
+        hidePickerMode={!isSeekingView}
         onTapObject={handleTapDetectedObject}
       />
 
@@ -896,28 +957,71 @@ export const HideSeekScreen: React.FC<HideSeekScreenProps> = ({
           </div>
         </div>
 
-        {/* Bottom Dock: Hider Picker OR Seeker Search Controls */}
+        {/* Bottom Dock: Hider Live Camera Object Picker OR Seeker Search Controls */}
         {!isSeekingView ? (
           <div className="pointer-events-auto flex flex-col gap-2 rounded-2xl border border-white/14 bg-[#0B0D16]/92 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {QUICK_OBJECTS.map((obj) => (
-                  <button
-                    key={obj}
-                    type="button"
-                    onClick={() => {
-                      soundEngine.playTap();
-                      setChosenClass(obj);
+              <div className="flex flex-1 flex-wrap items-center gap-1.5 min-w-[200px]">
+                {cameraState === 'live' && scannerStatus === 'ready' ? (
+                  detectedHiderObjects.length > 0 ? (
+                    detectedHiderObjects.map((obj) => {
+                      const selected = chosenClass === obj.className;
+                      return (
+                        <button
+                          key={obj.className}
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playTap();
+                            setChosenClass(obj.className);
+                            showToast(`Selected ${obj.label} as hiding spot!`);
+                          }}
+                          className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[10px] font-semibold transition-colors ${
+                            selected
+                              ? 'bg-[#F5B942] text-[#08090F]'
+                              : 'border border-white/12 bg-[#161B2D] text-[#E5E7EB] hover:border-[#60A5FA]/60'
+                          }`}
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              selected
+                                ? 'bg-[#08090F]'
+                                : obj.liveNow
+                                ? 'bg-[#34D399]'
+                                : 'bg-[#64748B]'
+                            }`}
+                          />
+                          <span>{obj.label}</span>
+                          <span className="opacity-70 tabular-nums">
+                            {Math.round(obj.score * 100)}%
+                          </span>
+                        </button>
+                      );
+                    })
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#60A5FA]/30 bg-[#121626] px-2.5 py-1 text-[10px] font-medium text-[#CBD2E6]">
+                      <Search className="h-3 w-3 text-[#60A5FA] animate-pulse" />
+                      Move camera around — detected objects will appear here to tap
+                    </span>
+                  )
+                ) : scannerStatus === 'loading' && cameraState === 'live' ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#121626] px-2.5 py-1 text-[10px] font-medium text-[#CBD2E6]">
+                    <Search className="h-3 w-3 text-[#A78BFA] animate-pulse" />
+                    Loading live object scanner...
+                  </span>
+                ) : (
+                  <input
+                    type="text"
+                    value={manualObjectDraft}
+                    maxLength={40}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setManualObjectDraft(val);
+                      setChosenClass(val.trim().toLowerCase());
                     }}
-                    className={`rounded-lg px-2 py-1 text-[10px] font-semibold ${
-                      chosenClass === obj
-                        ? 'bg-[#F5B942] text-[#08090F]'
-                        : 'border border-white/12 bg-[#161B2D] text-[#CBD2E6]'
-                    }`}
-                  >
-                    {formatObjectLabel(obj)}
-                  </button>
-                ))}
+                    placeholder="Camera scanner unavailable — type an object name"
+                    className="min-h-[32px] w-full max-w-xs rounded-lg border border-white/12 bg-[#121626] px-2.5 text-[11px] text-white placeholder-[#6B7280] outline-none focus:border-[#F5B942]"
+                  />
+                )}
               </div>
               <div className="flex items-center gap-1">
                 {TREASURE_CHOICES.map((kind) => (
@@ -952,7 +1056,13 @@ export const HideSeekScreen: React.FC<HideSeekScreenProps> = ({
                 className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#F5B942] px-4 text-xs font-bold text-[#08090F] disabled:opacity-50 whitespace-nowrap"
               >
                 <Lock className="h-3.5 w-3.5" />
-                <span>{locking ? 'Locking...' : 'Lock Spot'}</span>
+                <span>
+                  {locking
+                    ? 'Locking...'
+                    : chosenClass
+                    ? `Lock ${formatObjectLabel(chosenClass)}`
+                    : 'Pick Object'}
+                </span>
               </button>
             </div>
             {syncError && <p className="text-[11px] text-[#FCA5A5]">{syncError}</p>}

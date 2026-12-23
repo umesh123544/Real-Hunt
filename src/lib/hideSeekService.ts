@@ -147,20 +147,41 @@ export async function lockHideSeekSpot(
     clueText: string;
   }
 ): Promise<void> {
-  const now = Date.now();
-  const seekStartAtMs = now;
-  const seekEndAtMs = now + SEEK_PHASE_SEC * 1000;
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Please sign in first.');
 
+  const seekStartAtMs = Math.floor(Date.now());
+  const seekEndAtMs = seekStartAtMs + SEEK_PHASE_SEC * 1000;
+  const cleanedClass = params.objectClass.trim().toLowerCase().slice(0, 40);
+  const cleanedLabel = params.objectLabel.trim().slice(0, 40);
+  const cleanedClue = params.clueText.trim().slice(0, 120);
+
+  if (!cleanedClass || !cleanedLabel) {
+    throw new Error('Select a detected object from the camera first.');
+  }
+
+  const ref = doc(db, 'hideSeek', matchId);
   try {
-    await updateDoc(doc(db, 'hideSeek', matchId), {
-      phase: 'seeking',
-      treasureKind: params.treasureKind,
-      hiddenObjectClass: params.objectClass.trim().toLowerCase().slice(0, 40),
-      hiddenObjectLabel: params.objectLabel.trim().slice(0, 40),
-      clueText: params.clueText.trim().slice(0, 120),
-      seekStartAtMs,
-      seekEndAtMs,
-      updatedAt: serverTimestamp(),
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) {
+        throw new Error('Match not found. Please return to the lobby.');
+      }
+      const m = snap.data() as HideSeekMatchDoc;
+      if (m.phase !== 'hiding') return;
+      if (m.hiderId !== uid) {
+        throw new Error('Only the Hider can lock the hiding spot.');
+      }
+      tx.update(ref, {
+        phase: 'seeking',
+        treasureKind: params.treasureKind,
+        hiddenObjectClass: cleanedClass,
+        hiddenObjectLabel: cleanedLabel,
+        clueText: cleanedClue,
+        seekStartAtMs,
+        seekEndAtMs,
+        updatedAt: serverTimestamp(),
+      });
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `hideSeek/${matchId}`);

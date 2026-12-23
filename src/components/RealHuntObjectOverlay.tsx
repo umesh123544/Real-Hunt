@@ -14,6 +14,7 @@ interface RealHuntObjectOverlayProps {
   activeTargetClass: string | null;
   scanProgress: number; // 0..1 while scanning/unlocking an aimed object
   activePhase: 'key' | 'chest' | 'done';
+  hidePickerMode?: boolean;
   onTapObject: (item: MappedDetection) => void;
 }
 
@@ -26,6 +27,7 @@ export const RealHuntObjectOverlay: React.FC<RealHuntObjectOverlayProps> = ({
   activeTargetClass,
   scanProgress,
   activePhase,
+  hidePickerMode = false,
   onTapObject,
 }) => {
   return (
@@ -46,16 +48,19 @@ export const RealHuntObjectOverlay: React.FC<RealHuntObjectOverlayProps> = ({
             ? '#64748B'
             : '#60A5FA';
 
-        const badgeText =
-          role === 'key'
-            ? `${object.label} · Key Signal!`
-            : role === 'chest_ready'
-            ? `${object.label} · Treasure Box!`
-            : role === 'chest_locked'
-            ? `${object.label} · Locked Box`
-            : role === 'searched'
-            ? `${object.label} · Empty`
-            : `${object.label}`;
+        const badgeText = hidePickerMode
+          ? role === 'chest_ready'
+            ? `${object.label} · Selected Spot`
+            : `${object.label} · Tap to hide`
+          : role === 'key'
+          ? `${object.label} · Key Signal!`
+          : role === 'chest_ready'
+          ? `${object.label} · Treasure Box!`
+          : role === 'chest_locked'
+          ? `${object.label} · Locked Box`
+          : role === 'searched'
+          ? `${object.label} · Empty`
+          : `${object.label}`;
 
         const badgeIcon =
           role === 'key' ? (
