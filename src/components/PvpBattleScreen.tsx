@@ -14,7 +14,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
-import { GAME_IMAGES, GameSettings, TreasureKind } from '../types/game';
+import { GAME_IMAGES, GameSettings } from '../types/game';
 import {
   ScreenRect,
   detectPeople,
@@ -26,13 +26,29 @@ import {
   PvpMatchDoc,
   activatePvpDodge,
   activatePvpShield,
-  finalizePvpTimeout,
   firePvpShot,
   launchPvpRematch,
+  selectPvpWeapon,
   subscribePvpMatch,
   syncPvpPosition,
   votePvpRematch,
 } from '../lib/pvpBattleService';
+import {
+  PVP_WEAPONS,
+  PvpWeaponId,
+  isValidPvpWeaponId,
+} from '../lib/pvpWeapons';
+import { FirstPersonWeapon, WeaponIconSvg } from './PvpWeaponGraphics';
+import {
+  BloodBurst,
+  BloodSplatterLayer,
+  BulletTracersLayer,
+  SelfBloodOverlay,
+  ShellEject,
+  SparkBurst,
+  TracerBurst,
+  WeaponArmoryModal,
+} from './PvpCombatVfx';
 import { MovementJoystick, MovementVector } from './LandscapeControls';
 import { LandscapeFullscreenButton } from './LandscapeGuard';
 import { AvatarBadge } from './AvatarBadge';
@@ -49,8 +65,7 @@ interface PvpBattleScreenProps {
   onExit: () => void;
 }
 
-const MAX_AMMO = 6;
-const RELOAD_MS = 1400;
+const WEAPON_STORAGE_KEY = 'real_hunt_pvp_weapon_v1';
 const SHIELD_COOLDOWN_MS = 7000;
 const DODGE_COOLDOWN_MS = 3200;
 
@@ -58,6 +73,16 @@ interface DamagePop {
   id: number;
   text: string;
   color: string;
+}
+
+function loadSavedWeapon(): PvpWeaponId {
+  try {
+    const raw = window.localStorage.getItem(WEAPON_STORAGE_KEY);
+    if (isValidPvpWeaponId(raw)) return raw;
+  } catch {
+    // ignore storage errors
+  }
+  return 'rifle';
 }
 
 export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
@@ -82,20 +107,33 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   const [cameraState, setCameraState] = useState<'live' | 'fallback'>('fallback');
   const [scannerReady, setScannerReady] = useState(false);
 
+  // Weapon selection & armory state
+  const [selectedWeapon, setSelectedWeapon] = useState<PvpWeaponId>(loadSavedWeapon);
+  const [armoryOpen, setArmoryOpen] = useState(false);
+  const activeWeapon = PVP_WEAPONS[selectedWeapon];
+
   // Live combat state
   const [localPosX, setLocalPosX] = useState(0);
-  const [ammo, setAmmo] = useState(MAX_AMMO);
+  const [ammo, setAmmo] = useState(() => PVP_WEAPONS[loadSavedWeapon()].magSize);
   const [reloading, setReloading] = useState(false);
   const [shieldReadyAt, setShieldReadyAt] = useState(0);
   const [dodgeReadyAt, setDodgeReadyAt] = useState(0);
-  const [laserFlash, setLaserFlash] = useState(false);
-  const [hitFlash, setHitFlash] = useState(false);
+  const [muzzleFlash, setMuzzleFlash] = useState(false);
+  const [hitFlash, setHitFlash] = useState(0);
+  const [shakeTick, setShakeTick] = useState(0);
+  const [hitmarker, setHitmarker] = useState<'none' | 'normal' | 'crit' | 'blocked'>('none');
   const [recoil, setRecoil] = useState(false);
+  const [swayX, setSwayX] = useState(0);
   const [pops, setPops] = useState<DamagePop[]>([]);
+  const [bloodBursts, setBloodBursts] = useState<BloodBurst[]>([]);
+  const [sparkBursts, setSparkBursts] = useState<SparkBurst[]>([]);
+  const [tracers, setTracers] = useState<TracerBurst[]>([]);
+  const [shells, setShells] = useState<ShellEject[]>([]);
   const [personRect, setPersonRect] = useState<ScreenRect | null>(null);
+  const [targetMode, setTargetMode] = useState<'camera' | 'remote'>('camera');
+  const [oppDamagedFlash, setOppDamagedFlash] = useState(false);
 
   const [preCountdown, setPreCountdown] = useState<number | null>(null);
-  const [timeLeft, setTimeLeft] = useState(90);
   const [voting, setVoting] = useState(false);
   const [launching, setLaunching] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -104,9 +142,41 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   const lastSyncPosRef = useRef(0);
   const lastSyncAtRef = useRef(0);
   const prevHitAtRef = useRef(0);
-  const timeoutSentRef = useRef(false);
+  const prevOppHitAtRef = useRef(0);
+  const prevOppShotAtRef = useRef(0);
+  const lastPersonSeenMsRef = useRef(0);
+  const lastFireMsRef = useRef(0);
+  const ammoRef = useRef(ammo);
+  const reloadingRef = useRef(false);
+  const reloadTimerRef = useRef<number | null>(null);
+  const autoFireTimerRef = useRef<number | null>(null);
+  const firingHeldRef = useRef(false);
   const popIdRef = useRef(1);
+  const vfxIdRef = useRef(1);
   const keysRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    ammoRef.current = ammo;
+  }, [ammo]);
+
+  useEffect(() => {
+    reloadingRef.current = reloading;
+  }, [reloading]);
+
+  const clearReloadTimer = useCallback(() => {
+    if (reloadTimerRef.current !== null) {
+      window.clearTimeout(reloadTimerRef.current);
+      reloadTimerRef.current = null;
+    }
+  }, []);
+
+  const stopAutoFire = useCallback(() => {
+    firingHeldRef.current = false;
+    if (autoFireTimerRef.current !== null) {
+      window.clearInterval(autoFireTimerRef.current);
+      autoFireTimerRef.current = null;
+    }
+  }, []);
 
   const pushPop = useCallback((text: string, color: string) => {
     const id = popIdRef.current++;
@@ -115,6 +185,72 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       setPops((p) => p.filter((x) => x.id !== id));
     }, 850);
   }, []);
+
+  const spawnBloodBurst = useCallback(
+    (xPct: number, yPct: number, crit: boolean) => {
+      const id = vfxIdRef.current++;
+      const burst: BloodBurst = {
+        id,
+        xPct,
+        yPct,
+        crit,
+        scale: 0.92 + Math.random() * 0.34,
+        rotation: Math.floor(Math.random() * 360),
+      };
+      setBloodBursts((prev) => [...prev.slice(-4), burst]);
+      window.setTimeout(() => {
+        setBloodBursts((prev) => prev.filter((b) => b.id !== id));
+      }, 860);
+    },
+    []
+  );
+
+  const spawnSparkBurst = useCallback((xPct: number, yPct: number) => {
+    const id = vfxIdRef.current++;
+    setSparkBursts((prev) => [...prev.slice(-3), { id, xPct, yPct }]);
+    window.setTimeout(() => {
+      setSparkBursts((prev) => prev.filter((s) => s.id !== id));
+    }, 520);
+  }, []);
+
+  const spawnShotVfx = useCallback(
+    (weaponId: PvpWeaponId) => {
+      const spec = PVP_WEAPONS[weaponId];
+      const id = vfxIdRef.current++;
+      const baseAngle = -14; // aims from bottom-right gun barrel up to center crosshair
+      const angles = Array.from({ length: spec.pellets }, () => {
+        const spreadDeg = (spec.spreadPx / 46) * 14;
+        return baseAngle + (Math.random() - 0.5) * spreadDeg * 2;
+      });
+      setTracers((prev) => [
+        ...prev.slice(-4),
+        {
+          id,
+          angles,
+          color: spec.tracerColor,
+          glow: spec.tracerGlow,
+          widthPx: spec.tracerWidthPx,
+        },
+      ]);
+      window.setTimeout(() => {
+        setTracers((prev) => prev.filter((t) => t.id !== id));
+      }, 130);
+
+      const shellId = vfxIdRef.current++;
+      setShells((prev) => [
+        ...prev.slice(-5),
+        {
+          id: shellId,
+          color: spec.shellColor,
+          isShotgun: weaponId === 'shotgun',
+        },
+      ]);
+      window.setTimeout(() => {
+        setShells((prev) => prev.filter((s) => s.id !== shellId));
+      }, 540);
+    },
+    []
+  );
 
   const stopCamera = useCallback(() => {
     if (streamRef.current) {
@@ -171,6 +307,8 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     })();
     return () => {
       cancelled = true;
+      stopAutoFire();
+      clearReloadTimer();
       stopCamera();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -178,9 +316,14 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
 
   // Subscribe to PvP match
   useEffect(() => {
-    timeoutSentRef.current = false;
     prevHitAtRef.current = 0;
-    setAmmo(MAX_AMMO);
+    prevOppHitAtRef.current = 0;
+    prevOppShotAtRef.current = 0;
+    clearReloadTimer();
+    stopAutoFire();
+    const initialWeapon = loadSavedWeapon();
+    setSelectedWeapon(initialWeapon);
+    setAmmo(PVP_WEAPONS[initialWeapon].magSize);
     setReloading(false);
     setSyncError(null);
     return subscribePvpMatch(
@@ -193,25 +336,67 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       },
       (msg) => setSyncError(msg)
     );
-  }, [matchId, onSwitchMatch]);
+  }, [clearReloadTimer, matchId, onSwitchMatch, stopAutoFire]);
 
-  // Trigger red damage flash & vibration when we get hit
+  // Sync initial preferred weapon to Firestore once match loads
+  useEffect(() => {
+    if (!match || match.status !== 'active') return;
+    const me = match.players[authUser.uid];
+    if (me && me.weaponId !== selectedWeapon) {
+      void selectPvpWeapon(match.matchId, selectedWeapon);
+    }
+    // Only on initial match join
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [match?.matchId]);
+
+  // Trigger blood vignette, shake, pain audio & vibration when WE get hit
   useEffect(() => {
     if (!match) return;
     const me = match.players[authUser.uid];
     if (!me) return;
     if (prevHitAtRef.current > 0 && me.lastHitAtMs > prevHitAtRef.current) {
-      setHitFlash(true);
-      soundEngine.playRoundEnd();
+      setHitFlash((n) => n + 1);
+      setShakeTick((n) => n + 1);
+      soundEngine.playPlayerHitPain();
       if (settings.vibrationEnabled && navigator.vibrate) {
-        navigator.vibrate([60, 30, 40]);
+        navigator.vibrate(me.lastHitCrit ? [95, 35, 70] : [55, 25, 35]);
       }
-      window.setTimeout(() => setHitFlash(false), 260);
+      if (me.lastHitDamage > 0) {
+        pushPop(
+          me.lastHitCrit ? `-${me.lastHitDamage} HIT!` : `-${me.lastHitDamage}`,
+          '#EF4444'
+        );
+      }
+      window.setTimeout(() => setHitFlash(0), 520);
     }
     prevHitAtRef.current = me.lastHitAtMs;
-  }, [match, authUser.uid, settings.vibrationEnabled]);
+  }, [match, authUser.uid, pushPop, settings.vibrationEnabled]);
 
-  // Match countdown & timer
+  // Play opponent's distinct weapon gunfire sound & flash their HP bar when damaged
+  useEffect(() => {
+    if (!match) return;
+    const enemyId = match.playerIds.find((id) => id !== authUser.uid);
+    const enemy = enemyId ? match.players[enemyId] : undefined;
+    if (!enemy) return;
+
+    if (prevOppShotAtRef.current > 0 && enemy.lastShotAtMs > prevOppShotAtRef.current) {
+      const oppGun: PvpWeaponId = isValidPvpWeaponId(enemy.lastShotWeapon)
+        ? enemy.lastShotWeapon
+        : isValidPvpWeaponId(enemy.weaponId)
+        ? enemy.weaponId
+        : 'rifle';
+      soundEngine.playGunshot(oppGun);
+    }
+    prevOppShotAtRef.current = enemy.lastShotAtMs;
+
+    if (prevOppHitAtRef.current > 0 && enemy.lastHitAtMs > prevOppHitAtRef.current) {
+      setOppDamagedFlash(true);
+      window.setTimeout(() => setOppDamagedFlash(false), 300);
+    }
+    prevOppHitAtRef.current = enemy.lastHitAtMs;
+  }, [match, authUser.uid]);
+
+  // Pre-match 3-2-1 countdown & active clock (NO match time limit — last standing wins!)
   useEffect(() => {
     if (!match) return;
     const id = window.setInterval(() => {
@@ -219,21 +404,14 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       setNowMs(now);
       if (now < match.startAtMs) {
         setPreCountdown(Math.max(1, Math.ceil((match.startAtMs - now) / 1000)));
-        setTimeLeft(match.durationSec);
         return;
       }
       setPreCountdown(null);
-      const rem = Math.max(0, Math.ceil((match.endAtMs - now) / 1000));
-      setTimeLeft(rem);
-      if (rem <= 0 && match.status === 'active' && !timeoutSentRef.current) {
-        timeoutSentRef.current = true;
-        void finalizePvpTimeout(match.matchId);
-      }
     }, 200);
     return () => window.clearInterval(id);
   }, [match]);
 
-  // Optional live camera person-lock detection (same-room PvP bonus!)
+  // Fast live camera person detection (shows health bar right beside detected person!)
   useEffect(() => {
     if (cameraState !== 'live' || !scannerReady || !match || match.status !== 'active') {
       setPersonRect(null);
@@ -244,8 +422,9 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       if (running || !modelRef.current || !videoRef.current) return;
       running = true;
       try {
-        const people = await detectPeople(modelRef.current, videoRef.current, 0.45);
+        const people = await detectPeople(modelRef.current, videoRef.current, 0.35);
         if (people.length > 0) {
+          lastPersonSeenMsRef.current = Date.now();
           setPersonRect(
             mapBboxToCoverScreen(
               people[0].bbox,
@@ -256,7 +435,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
               facingMode === 'user'
             )
           );
-        } else {
+        } else if (Date.now() - lastPersonSeenMsRef.current > 900) {
           setPersonRect(null);
         }
       } catch {
@@ -264,11 +443,11 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       } finally {
         running = false;
       }
-    }, 550);
+    }, 300);
     return () => window.clearInterval(id);
   }, [cameraState, facingMode, match, scannerReady]);
 
-  // Strafe movement loop (joystick + keyboard) synced cleanly to Firestore
+  // Strafe movement loop (joystick + keyboard) + subtle gun sway
   useEffect(() => {
     if (!match || match.status !== 'active') return;
     const id = window.setInterval(() => {
@@ -276,6 +455,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       if (keysRef.current.has('a') || keysRef.current.has('arrowleft')) mx -= 1;
       if (keysRef.current.has('d') || keysRef.current.has('arrowright')) mx += 1;
       mx = Math.max(-1, Math.min(1, mx));
+      setSwayX(mx);
 
       if (Math.abs(mx) > 0.08) {
         const next = Math.max(-1, Math.min(1, localPosRef.current + mx * 0.075));
@@ -293,81 +473,192 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     return () => window.clearInterval(id);
   }, [match]);
 
-  const triggerReload = useCallback(() => {
-    if (reloading || ammo >= MAX_AMMO) return;
-    setReloading(true);
-    soundEngine.playTap();
-    window.setTimeout(() => {
-      setAmmo(MAX_AMMO);
+  const handleSelectWeapon = useCallback(
+    (weaponId: PvpWeaponId) => {
+      if (weaponId === selectedWeapon) return;
+      stopAutoFire();
+      clearReloadTimer();
+      setSelectedWeapon(weaponId);
+      setAmmo(PVP_WEAPONS[weaponId].magSize);
       setReloading(false);
-    }, RELOAD_MS);
-  }, [ammo, reloading]);
+      lastFireMsRef.current = 0;
+      try {
+        window.localStorage.setItem(WEAPON_STORAGE_KEY, weaponId);
+      } catch {
+        // ignore storage errors
+      }
+      if (match && match.status === 'active') {
+        void selectPvpWeapon(match.matchId, weaponId);
+      }
+    },
+    [clearReloadTimer, match, selectedWeapon, stopAutoFire]
+  );
+
+  const triggerReload = useCallback(
+    (forceWeaponId?: PvpWeaponId) => {
+      const w = PVP_WEAPONS[forceWeaponId ?? selectedWeapon];
+      if (reloadingRef.current || ammoRef.current >= w.magSize) return;
+      reloadingRef.current = true;
+      setReloading(true);
+      soundEngine.playReload(w.id);
+      clearReloadTimer();
+      reloadTimerRef.current = window.setTimeout(() => {
+        setAmmo(w.magSize);
+        ammoRef.current = w.magSize;
+        reloadingRef.current = false;
+        setReloading(false);
+        reloadTimerRef.current = null;
+      }, w.reloadMs);
+    },
+    [clearReloadTimer, selectedWeapon]
+  );
 
   const oppId = match?.playerIds.find((id) => id !== authUser.uid) ?? '';
   const me = match?.players[authUser.uid];
   const opp = oppId ? match?.players[oppId] : undefined;
 
-  // Hologram rival screen position (shifts opposite our strafe so strafing feels real!)
+  const useCameraPersonTargeting =
+    targetMode === 'camera' && cameraState === 'live' && scannerReady;
+
   const oppScreenOffsetPct = opp
     ? Math.max(-40, Math.min(40, (opp.posX - localPosX * 0.72) * 38))
     : 0;
-  const hologramLocked = Math.abs(oppScreenOffsetPct) <= 13;
+  const hologramLocked =
+    !useCameraPersonTargeting && Math.abs(oppScreenOffsetPct) <= activeWeapon.holoLockPct;
   const personLocked =
     personRect !== null &&
-    isRectAimedAtCenter(personRect, window.innerWidth, window.innerHeight, 36);
+    isRectAimedAtCenter(
+      personRect,
+      window.innerWidth,
+      window.innerHeight,
+      activeWeapon.aimTolerancePx
+    );
   const isLocked = personLocked || hologramLocked;
 
+  const getImpactPointPct = useCallback((): { xPct: number; yPct: number } => {
+    if (personRect) {
+      const cx = ((personRect.left + personRect.width / 2) / window.innerWidth) * 100;
+      const cy = ((personRect.top + personRect.height * 0.4) / window.innerHeight) * 100;
+      return {
+        xPct: Math.max(15, Math.min(85, cx + (Math.random() - 0.5) * 6)),
+        yPct: Math.max(18, Math.min(78, cy + (Math.random() - 0.5) * 8)),
+      };
+    }
+    return {
+      xPct: Math.max(15, Math.min(85, 50 + oppScreenOffsetPct + (Math.random() - 0.5) * 5)),
+      yPct: 48 + (Math.random() - 0.5) * 8,
+    };
+  }, [oppScreenOffsetPct, personRect]);
+
   const handleFire = useCallback(async () => {
-    if (!match || match.status !== 'active' || preCountdown !== null) return;
-    if (reloading) return;
-    if (ammo <= 0) {
+    if (!match || match.status !== 'active' || preCountdown !== null || armoryOpen) return;
+    if (reloadingRef.current) return;
+
+    const now = Date.now();
+    if (now - lastFireMsRef.current < activeWeapon.fireIntervalMs) return;
+
+    if (ammoRef.current <= 0) {
+      soundEngine.playEmptyClick();
       triggerReload();
       return;
     }
 
-    const nextAmmo = ammo - 1;
+    lastFireMsRef.current = now;
+    const nextAmmo = ammoRef.current - 1;
+    ammoRef.current = nextAmmo;
     setAmmo(nextAmmo);
-    setLaserFlash(true);
+
+    // Distinct gunfire audio, muzzle flash, flying tracer, shell casing & recoil!
+    soundEngine.playGunshot(activeWeapon.id);
+    spawnShotVfx(activeWeapon.id);
+    setMuzzleFlash(true);
     setRecoil(true);
-    soundEngine.playTap();
-    window.setTimeout(() => setLaserFlash(false), 110);
-    window.setTimeout(() => setRecoil(false), 130);
+    if (activeWeapon.shakeIntensity >= 5) {
+      setShakeTick((n) => n + 1);
+    }
+    window.setTimeout(() => setMuzzleFlash(false), 90);
+    window.setTimeout(() => setRecoil(false), Math.min(180, activeWeapon.fireIntervalMs * 0.85));
 
-    if (settings.vibrationEnabled && navigator.vibrate) navigator.vibrate(20);
-
-    if (nextAmmo <= 0) {
-      setReloading(true);
-      window.setTimeout(() => {
-        setAmmo(MAX_AMMO);
-        setReloading(false);
-      }, RELOAD_MS);
+    if (settings.vibrationEnabled && navigator.vibrate) {
+      navigator.vibrate(
+        activeWeapon.id === 'sniper' || activeWeapon.id === 'shotgun' ? 45 : 18
+      );
     }
 
-    const crit = personLocked || Math.abs(oppScreenOffsetPct) <= 5.5;
-    const res = await firePvpShot(match.matchId, isLocked, crit);
+    if (nextAmmo <= 0) {
+      triggerReload();
+    }
+
+    const crit =
+      personLocked ||
+      (!useCameraPersonTargeting &&
+        Math.abs(oppScreenOffsetPct) <= activeWeapon.holoCritPct);
+
+    const res = await firePvpShot(match.matchId, isLocked, crit, activeWeapon.id);
+
     if (res.dodged) {
       pushPop('DODGED!', '#60A5FA');
     } else if (res.hit) {
-      soundEngine.playCollect(crit ? TreasureKind.Chest : TreasureKind.Diamond, crit ? 3 : 1);
-      pushPop(
-        res.blocked ? `-${res.damage} BLOCKED` : crit ? `-${res.damage} CRIT!` : `-${res.damage}`,
-        res.blocked ? '#60A5FA' : crit ? '#FFD066' : '#F87171'
-      );
+      const impact = getImpactPointPct();
+      if (res.blocked) {
+        soundEngine.playShieldDeflect();
+        spawnSparkBurst(impact.xPct, impact.yPct);
+        setHitmarker('blocked');
+        pushPop(`-${res.damage} BLOCKED`, '#60A5FA');
+      } else {
+        // Real crimson blood splatter & fleshy hitmarker sound!
+        soundEngine.playBloodImpact(res.crit);
+        spawnBloodBurst(impact.xPct, impact.yPct, res.crit);
+        if (res.crit) {
+          spawnBloodBurst(
+            impact.xPct + (Math.random() - 0.5) * 6,
+            impact.yPct + (Math.random() - 0.5) * 6,
+            false
+          );
+        }
+        setHitmarker(res.crit ? 'crit' : 'normal');
+        pushPop(
+          res.crit ? `-${res.damage} CRIT!` : `-${res.damage}`,
+          res.crit ? '#FFD066' : '#F87171'
+        );
+      }
+      window.setTimeout(() => setHitmarker('none'), 170);
+    } else if (useCameraPersonTargeting && !personRect) {
+      pushPop('NO TARGET', '#9CA3AF');
     } else {
       pushPop('MISS', '#9CA3AF');
     }
   }, [
-    ammo,
+    activeWeapon,
+    armoryOpen,
+    getImpactPointPct,
     isLocked,
     match,
     oppScreenOffsetPct,
     personLocked,
+    personRect,
     preCountdown,
     pushPop,
-    reloading,
     settings.vibrationEnabled,
+    spawnBloodBurst,
+    spawnShotVfx,
+    spawnSparkBurst,
     triggerReload,
+    useCameraPersonTargeting,
   ]);
+
+  const startFirePress = useCallback(() => {
+    void handleFire();
+    if (!activeWeapon.auto || firingHeldRef.current) return;
+    firingHeldRef.current = true;
+    autoFireTimerRef.current = window.setInterval(() => {
+      if (!firingHeldRef.current) {
+        stopAutoFire();
+        return;
+      }
+      void handleFire();
+    }, activeWeapon.fireIntervalMs + 8);
+  }, [activeWeapon.auto, activeWeapon.fireIntervalMs, handleFire, stopAutoFire]);
 
   const handleShield = useCallback(() => {
     if (!match || match.status !== 'active' || preCountdown !== null) return;
@@ -391,7 +682,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     void activatePvpDodge(match.matchId, jumped);
   }, [dodgeReadyAt, match, preCountdown, pushPop]);
 
-  // Desktop keyboard shortcuts
+  // Desktop keyboard shortcuts (1-5 switch guns, Space fire, R reload, E shield, Shift dash)
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
@@ -405,7 +696,11 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         handleDash();
       } else if (k === 'r') {
         triggerReload();
-      }
+      } else if (k === '1') handleSelectWeapon('pistol');
+      else if (k === '2') handleSelectWeapon('rifle');
+      else if (k === '3') handleSelectWeapon('shotgun');
+      else if (k === '4') handleSelectWeapon('smg');
+      else if (k === '5') handleSelectWeapon('sniper');
     };
     const up = (e: KeyboardEvent) => keysRef.current.delete(e.key.toLowerCase());
     window.addEventListener('keydown', down);
@@ -414,14 +709,19 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
     };
-  }, [handleDash, handleFire, handleShield, triggerReload]);
+  }, [handleDash, handleFire, handleSelectWeapon, handleShield, triggerReload]);
 
   const myShieldActive = Boolean(me && me.shieldUntilMs > nowMs);
   const oppShieldActive = Boolean(opp && opp.shieldUntilMs > nowMs);
   const oppDodging = Boolean(opp && opp.dodgeUntilMs > nowMs);
   const shieldCdSec = Math.max(0, Math.ceil((shieldReadyAt - nowMs) / 1000));
   const dodgeCdSec = Math.max(0, Math.ceil((dodgeReadyAt - nowMs) / 1000));
-  const formattedTime = `${Math.floor(timeLeft / 60)}:${String(timeLeft % 60).padStart(2, '0')}`;
+  const oppHpPct = opp ? Math.max(0, Math.min(100, (opp.hp / opp.maxHp) * 100)) : 0;
+  const oppHpColor =
+    oppHpPct > 55 ? '#34D399' : oppHpPct > 25 ? '#F59E0B' : '#EF4444';
+  const oppWeaponName = opp?.weaponId && isValidPvpWeaponId(opp.weaponId)
+    ? PVP_WEAPONS[opp.weaponId].shortName
+    : 'AK-47';
 
   if (!match || !me || !opp) {
     return (
@@ -458,13 +758,13 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
                 </div>
                 <div>
                   <p className="text-xs font-semibold text-[#FFD066]">
-                    {isTie ? 'Draw!' : iWon ? 'Victory · KO!' : 'Defeat'}
+                    {isTie ? 'Draw!' : iWon ? 'Last Standing · KO Victory!' : 'Eliminated · Defeat'}
                   </p>
                   <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white">
-                    {isTie ? 'Evenly Matched' : iWon ? me.username : opp.username}
+                    {isTie ? 'Evenly Matched' : iWon ? `${me.username} Wins!` : `${opp.username} Wins!`}
                   </h1>
                   <p className="text-xs text-[#9CA6C2]">
-                    Room {roomCode} · 1v1 PvP Virtual Shooter
+                    Room {roomCode} · Unlimited Time · Last Survivor Wins
                   </p>
                 </div>
               </div>
@@ -490,12 +790,17 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
                             {p.uid === authUser.uid ? ' (You)' : ''}
                           </div>
                           <div className="text-[11px] text-[#9CA6C2]">
-                            {p.damageDealt} dmg · {p.shotsHit}/{p.shotsFired} hits
+                            {p.damageDealt} dmg · {p.shotsHit}/{p.shotsFired} hits ·{' '}
+                            {isValidPvpWeaponId(p.weaponId) ? PVP_WEAPONS[p.weaponId].shortName : 'AK-47'}
                           </div>
                         </div>
                       </div>
-                      <div className="font-mono text-lg font-bold text-[#34D399] tabular-nums">
-                        {p.hp} HP
+                      <div
+                        className={`font-mono text-lg font-bold tabular-nums ${
+                          p.hp <= 0 ? 'text-[#F87171]' : 'text-[#34D399]'
+                        }`}
+                      >
+                        {p.hp <= 0 ? 'KO' : `${p.hp} HP`}
                       </div>
                     </div>
                   ))}
@@ -584,7 +889,12 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   }
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-[#08090F] select-none">
+    <div
+      key={shakeTick > 0 ? `arena-${shakeTick % 2}` : 'arena'}
+      className={`fixed inset-0 z-50 overflow-hidden bg-[#08090F] select-none ${
+        shakeTick > 0 ? 'animate-pvp-shake' : ''
+      }`}
+    >
       {/* Live Rear Camera Backdrop */}
       <video
         ref={videoRef}
@@ -608,137 +918,264 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         </div>
       )}
 
-      {/* Shield / Hit Screen Edge Flash */}
+      {/* Shield Screen Border */}
       {myShieldActive && (
         <div className="pointer-events-none absolute inset-0 z-10 border-[6px] border-[#60A5FA]/65 shadow-[inset_0_0_55px_rgba(96,165,250,0.35)]" />
       )}
-      {hitFlash && (
-        <div className="pointer-events-none absolute inset-0 z-10 bg-[#EF4444]/30" />
-      )}
 
-      {/* Real-Camera Person Lock Bracket (same-room bonus!) */}
-      {personRect && (
-        <div
-          style={{
-            left: Math.max(8, personRect.left),
-            top: Math.max(8, personRect.top),
-            width: Math.max(56, personRect.width),
-            height: Math.max(80, personRect.height),
-          }}
-          className={`pointer-events-none absolute z-20 rounded-2xl border-2 transition-colors ${
-            personLocked
-              ? 'border-[#EF4444] shadow-[0_0_24px_rgba(239,68,68,0.65)]'
-              : 'border-[#F5B942]/75'
-          }`}
-        >
-          <span className="absolute -top-6 left-1 rounded-md bg-[#0B0D16]/90 px-2 py-0.5 text-[10px] font-bold text-[#FCA5A5]">
-            {personLocked ? 'LOCKED · ' : ''}
-            {opp.username}
-          </span>
+      {/* Full-Screen Blood Damage Vignette + Corner Drips (when WE get hit or low HP) */}
+      <SelfBloodOverlay hitIntensity={hitFlash} hpRatio={me.hp / me.maxHp} />
+
+      {/* Bullet Tracers + Shotgun Spread + Ejecting Shell Casings */}
+      <BulletTracersLayer tracers={tracers} shells={shells} />
+
+      {/* Directional Blood Splatters on Hit Opponent / Blue Shield Sparks */}
+      <BloodSplatterLayer bursts={bloodBursts} sparks={sparkBursts} />
+
+      {/* Real-Camera Person Detection Bracket + Vertical Health Bar RIGHT BESIDE the Person */}
+      {personRect && (() => {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const boxLeft = Math.max(12, Math.min(vw - 68, personRect.left));
+        const boxTop = Math.max(64, Math.min(vh - 104, personRect.top));
+        const boxWidth = Math.max(58, Math.min(vw - boxLeft - 12, personRect.width));
+        const boxHeight = Math.max(92, Math.min(vh - boxTop - 28, personRect.height));
+        const placeOnRight = boxLeft + boxWidth + 64 < vw;
+        const barHeight = Math.max(88, Math.min(180, boxHeight));
+
+        return (
+          <div
+            style={{
+              left: boxLeft,
+              top: boxTop,
+              width: boxWidth,
+              height: boxHeight,
+            }}
+            className={`pointer-events-none absolute z-20 rounded-2xl border-2 transition-colors ${
+              oppDamagedFlash
+                ? 'border-[#DC2626] bg-[#991B1B]/35 shadow-[0_0_32px_rgba(220,38,38,0.9)]'
+                : personLocked
+                ? 'border-[#EF4444] shadow-[0_0_24px_rgba(239,68,68,0.65)]'
+                : oppShieldActive
+                ? 'border-[#60A5FA] shadow-[0_0_22px_rgba(96,165,250,0.55)]'
+                : 'border-[#F5B942]/85'
+            }`}
+          >
+            {/* Top label tag with opponent's chosen weapon */}
+            <span
+              className={`absolute -top-6 left-0 inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${
+                personLocked
+                  ? 'bg-[#EF4444] text-white'
+                  : 'bg-[#0B0D16]/90 text-[#FFD066]'
+              }`}
+            >
+              {oppShieldActive && <Shield className="h-3 w-3 text-[#60A5FA]" />}
+              {personLocked ? 'LOCKED · ' : ''}
+              {opp.username} · {oppWeaponName}
+            </span>
+
+            {/* Vertical Health Bar attached RIGHT BESIDE the detected person */}
+            <div
+              style={{
+                height: barHeight,
+                ...(placeOnRight
+                  ? { left: boxWidth + 8, top: Math.max(0, (boxHeight - barHeight) / 2) }
+                  : { right: boxWidth + 8, top: Math.max(0, (boxHeight - barHeight) / 2) }),
+              }}
+              className="absolute flex flex-col items-center justify-between rounded-xl border border-white/20 bg-[#0B0D16]/90 px-1.5 py-1.5 shadow-[0_4px_18px_rgba(0,0,0,0.55)]"
+            >
+              <span
+                style={{ color: opp.hp <= 0 ? '#F87171' : oppHpColor }}
+                className="font-mono text-[10px] font-extrabold leading-none tabular-nums"
+              >
+                {opp.hp <= 0 ? 'KO' : opp.hp}
+              </span>
+              <div className="my-1.5 flex w-3.5 flex-1 items-end overflow-hidden rounded-full bg-white/15">
+                <div
+                  style={{
+                    height: `${oppHpPct}%`,
+                    backgroundColor: oppDamagedFlash ? '#EF4444' : oppHpColor,
+                  }}
+                  className="w-full rounded-full transition-all duration-150"
+                />
+              </div>
+              <span className="text-[8px] font-bold uppercase tracking-wider text-[#CBD2E6]">
+                HP
+              </span>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Camera Scanning Hint when in Camera mode and no person detected yet */}
+      {useCameraPersonTargeting && !personRect && (
+        <div className="pointer-events-none absolute inset-x-0 top-16 sm:top-20 z-20 flex justify-center px-4">
+          <div className="rounded-xl border border-[#F5B942]/45 bg-[#0B0D16]/88 px-3.5 py-1.5 text-center text-[11px] font-semibold text-[#FFD066]">
+            Point camera at your opponent — health bar appears beside them!
+          </div>
         </div>
       )}
 
-      {/* Synchronized Rival Hologram Target (works everywhere, remote or close!) */}
-      {!personRect && (
-        <div
-          className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
-        >
+      {/* Synchronized Rival Hologram Target (Remote mode or camera fallback) */}
+      {!useCameraPersonTargeting && !personRect && (
+        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
           <div
             style={{
               transform: `translateX(${oppScreenOffsetPct}vw)`,
             }}
-            className={`flex flex-col items-center transition-transform duration-150 ${
+            className={`flex items-center gap-3 transition-transform duration-150 ${
               oppDodging ? 'opacity-45 scale-90' : 'opacity-100 scale-100'
             }`}
           >
-            <div className="mb-1.5 w-24 rounded-full bg-[#0B0D16]/90 p-0.5 border border-white/15">
+            <div className="flex flex-col items-center">
               <div
-                style={{ width: `${(opp.hp / opp.maxHp) * 100}%` }}
-                className="h-2 rounded-full bg-gradient-to-r from-[#EF4444] to-[#F59E0B] transition-all"
-              />
+                className={`relative flex h-24 w-24 sm:h-28 sm:w-28 items-center justify-center rounded-full border-2 transition-all ${
+                  oppDamagedFlash
+                    ? 'border-[#DC2626] bg-[#991B1B]/55'
+                    : oppShieldActive
+                    ? 'border-[#60A5FA] bg-[#3B82F6]/20 shadow-[0_0_32px_rgba(96,165,250,0.65)]'
+                    : hologramLocked
+                    ? 'border-[#EF4444] bg-[#EF4444]/18 shadow-[0_0_32px_rgba(239,68,68,0.6)]'
+                    : 'border-[#F5B942]/75 bg-[#0B0D16]/55'
+                }`}
+              >
+                <AvatarBadge avatarId={opp.avatarId} size="lg" />
+                {oppShieldActive && (
+                  <Shield className="absolute -bottom-2 -right-2 h-6 w-6 text-[#60A5FA] fill-[#0B0D16]" />
+                )}
+              </div>
+              <div className="mt-1.5 rounded-lg border border-white/15 bg-[#0B0D16]/88 px-2.5 py-0.5 text-[10px] font-bold text-white whitespace-nowrap">
+                {opp.username} · {oppWeaponName}
+              </div>
             </div>
-            <div
-              className={`relative flex h-24 w-24 sm:h-28 sm:w-28 items-center justify-center rounded-full border-2 transition-all ${
-                oppShieldActive
-                  ? 'border-[#60A5FA] bg-[#3B82F6]/20 shadow-[0_0_32px_rgba(96,165,250,0.65)]'
-                  : hologramLocked
-                  ? 'border-[#EF4444] bg-[#EF4444]/18 shadow-[0_0_32px_rgba(239,68,68,0.6)]'
-                  : 'border-[#F5B942]/75 bg-[#0B0D16]/55'
-              }`}
-            >
-              <AvatarBadge avatarId={opp.avatarId} size="lg" />
-              {oppShieldActive && (
-                <Shield className="absolute -bottom-2 -right-2 h-6 w-6 text-[#60A5FA] fill-[#0B0D16]" />
-              )}
-            </div>
-            <div className="mt-1.5 rounded-lg border border-white/15 bg-[#0B0D16]/88 px-2.5 py-0.5 text-[10px] font-bold text-white">
-              {opp.username} · {opp.hp} HP
+
+            {/* Vertical Health Bar beside hologram rival too */}
+            <div className="flex h-28 flex-col items-center justify-between rounded-xl border border-white/20 bg-[#0B0D16]/90 px-1.5 py-1.5">
+              <span
+                style={{ color: opp.hp <= 0 ? '#F87171' : oppHpColor }}
+                className="font-mono text-[10px] font-extrabold leading-none tabular-nums"
+              >
+                {opp.hp <= 0 ? 'KO' : opp.hp}
+              </span>
+              <div className="my-1.5 flex w-3.5 flex-1 items-end overflow-hidden rounded-full bg-white/15">
+                <div
+                  style={{
+                    height: `${oppHpPct}%`,
+                    backgroundColor: oppDamagedFlash ? '#EF4444' : oppHpColor,
+                  }}
+                  className="w-full rounded-full transition-all duration-150"
+                />
+              </div>
+              <span className="text-[8px] font-bold uppercase tracking-wider text-[#CBD2E6]">
+                HP
+              </span>
             </div>
           </div>
         </div>
       )}
 
-      {/* Laser Shot Tracer */}
-      {laserFlash && (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-end justify-center">
-          <div className="h-[54vh] w-1.5 rounded-full bg-gradient-to-t from-[#FFD066] via-[#F87171] to-white shadow-[0_0_18px_#EF4444]" />
-        </div>
-      )}
+      {/* First-Person Animated Weapon Viewmodel (bottom-center-right above controls) */}
+      <div className="pointer-events-none absolute bottom-12 right-[18%] sm:bottom-14 sm:right-[26%] z-20">
+        <FirstPersonWeapon
+          weaponId={activeWeapon.id}
+          recoilKickPx={activeWeapon.recoilKickPx}
+          recoilRotDeg={activeWeapon.recoilRotDeg}
+          firing={muzzleFlash}
+          reloading={reloading}
+          swayX={swayX}
+          muzzleColor={activeWeapon.muzzleColor}
+          muzzleScale={activeWeapon.muzzleScale}
+        />
+      </div>
 
-      {/* Pre-Match Countdown */}
-      {preCountdown !== null && (
+      {/* Pre-Match Countdown (with quick Gun selector access!) */}
+      {preCountdown !== null && !armoryOpen && (
         <div className="pointer-events-auto absolute inset-0 z-40 flex flex-col items-center justify-center bg-[#08090F]/78">
           <p className="text-xs font-semibold tracking-wider text-[#FFD066]">
             1v1 PvP Battle Starting
           </p>
-          <div className="mt-2 font-display text-8xl font-extrabold text-white tabular-nums">
+          <div className="mt-1 font-display text-7xl sm:text-8xl font-extrabold text-white tabular-nums">
             {preCountdown}
           </div>
+          <button
+            type="button"
+            onClick={() => setArmoryOpen(true)}
+            className="mt-3 inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[#FFD066]/60 bg-[#141826] px-4 text-xs font-bold text-[#FFD066]"
+          >
+            <WeaponIconSvg weaponId={activeWeapon.id} className="h-6 w-12" />
+            <span>{activeWeapon.shortName} · Change Gun</span>
+          </button>
         </div>
+      )}
+
+      {/* Armory Gun Selector Modal */}
+      {armoryOpen && (
+        <WeaponArmoryModal
+          selectedId={selectedWeapon}
+          onSelect={handleSelectWeapon}
+          onClose={() => setArmoryOpen(false)}
+        />
       )}
 
       {/* Landscape HUD */}
       <div className="pointer-events-none absolute inset-0 z-30 flex flex-col justify-between p-3 sm:p-4 pt-safe pb-safe px-safe">
-        {/* Top Row: My HP · Timer · Rival HP + Controls */}
+        {/* Top Row: My HP · Status · Rival Controls */}
         <div className="flex items-start justify-between gap-2">
           <div className="w-[155px] sm:w-[200px] rounded-2xl border border-white/12 bg-[#0B0D16]/90 px-3 py-1.5">
             <div className="flex items-center justify-between text-[10px] font-semibold">
               <span className="truncate text-white">{me.username}</span>
-              <span className="font-mono text-[#34D399] tabular-nums">{me.hp}</span>
+              <span
+                className={`font-mono tabular-nums ${
+                  me.hp <= 30 ? 'text-[#EF4444]' : 'text-[#34D399]'
+                }`}
+              >
+                {me.hp}
+              </span>
             </div>
             <div className="mt-1 h-2 w-full rounded-full bg-white/12">
               <div
                 style={{ width: `${(me.hp / me.maxHp) * 100}%` }}
-                className="h-2 rounded-full bg-[#34D399] transition-all"
+                className={`h-2 rounded-full transition-all ${
+                  me.hp <= 30
+                    ? 'bg-[#EF4444]'
+                    : me.hp <= 55
+                    ? 'bg-[#F59E0B]'
+                    : 'bg-[#34D399]'
+                }`}
               />
             </div>
           </div>
 
           <div className="rounded-2xl border border-white/12 bg-[#0B0D16]/90 px-3.5 py-1 text-center">
             <div className="text-[9px] font-semibold text-[#FCA5A5]">1v1 PvP</div>
-            <div className={`font-mono text-base sm:text-lg font-bold tabular-nums ${timeLeft <= 15 ? 'text-[#F87171]' : 'text-white'}`}>
-              {formattedTime}
+            <div className="font-display text-xs sm:text-sm font-bold text-[#FFD066] tracking-wide">
+              LAST STANDING
             </div>
           </div>
 
-          <div className="flex items-start gap-1.5">
-            <div className="hidden sm:block w-[160px] rounded-2xl border border-white/12 bg-[#0B0D16]/90 px-3 py-1.5">
-              <div className="flex items-center justify-between text-[10px] font-semibold">
-                <span className="truncate text-[#FCA5A5]">{opp.username}</span>
-                <span className="font-mono text-[#F87171] tabular-nums">{opp.hp}</span>
-              </div>
-              <div className="mt-1 h-2 w-full rounded-full bg-white/12">
-                <div
-                  style={{ width: `${(opp.hp / opp.maxHp) * 100}%` }}
-                  className="h-2 rounded-full bg-[#EF4444] transition-all"
-                />
-              </div>
-            </div>
-            <div className="pointer-events-auto flex items-center gap-1">
-              <LandscapeFullscreenButton className="!h-9 !w-9 !bg-[#0B0D16]/90" />
+          <div className="flex shrink-0 items-start gap-1.5">
+            {cameraState === 'live' && scannerReady && (
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playTap();
+                  setTargetMode((m) => (m === 'camera' ? 'remote' : 'camera'));
+                }}
+                className={`pointer-events-auto h-10 sm:h-11 shrink-0 rounded-xl border px-2.5 text-[10px] font-bold uppercase transition-colors whitespace-nowrap ${
+                  targetMode === 'camera'
+                    ? 'border-[#34D399]/55 bg-[#0B0D16]/90 text-[#6EE7B7]'
+                    : 'border-[#A78BFA]/55 bg-[#0B0D16]/90 text-[#C4B5FD]'
+                }`}
+              >
+                {targetMode === 'camera' ? 'Camera' : 'Remote'}
+              </button>
+            )}
+            <div className="pointer-events-auto flex shrink-0 items-center gap-1">
+              <LandscapeFullscreenButton className="!h-10 !w-10 sm:!h-11 sm:!w-11 !bg-[#0B0D16]/90" />
               <button
                 onClick={onToggleMute}
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-white"
+                aria-label={settings.sfxEnabled ? 'Mute sound' : 'Unmute sound'}
+                className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-white"
               >
                 {settings.sfxEnabled ? <Volume2 className="h-4 w-4 text-[#60A5FA]" /> : <VolumeX className="h-4 w-4 text-[#9CA3AF]" />}
               </button>
@@ -749,17 +1186,19 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
                   void startCamera(next);
                 }}
                 aria-label="Flip camera"
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-[#60A5FA]"
+                className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-[#60A5FA]"
               >
                 {cameraState === 'live' ? <FlipHorizontal2 className="h-4 w-4" /> : <Camera className="h-4 w-4" />}
               </button>
               <button
                 onClick={() => {
+                  stopAutoFire();
+                  clearReloadTimer();
                   stopCamera();
                   onExit();
                 }}
                 aria-label="Leave PvP"
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-white"
+                className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-white"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -767,14 +1206,14 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
           </div>
         </div>
 
-        {/* Center Crosshair + Floating Hit Popups */}
+        {/* Center Crosshair + Tactical Hitmarker + Floating Damage Popups */}
         <div className="relative flex flex-col items-center justify-center">
-          <div className="absolute -top-10 flex flex-col items-center gap-0.5">
+          <div className="absolute -top-11 flex flex-col items-center gap-0.5">
             {pops.map((p) => (
               <span
                 key={p.id}
                 style={{ color: p.color }}
-                className="font-display text-lg font-extrabold drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]"
+                className="font-display text-lg font-extrabold drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]"
               >
                 {p.text}
               </span>
@@ -782,7 +1221,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
           </div>
 
           <div
-            className={`flex items-center justify-center rounded-full border-2 transition-transform duration-100 ${
+            className={`relative flex items-center justify-center rounded-full border-2 transition-transform duration-100 ${
               recoil ? 'scale-125' : 'scale-100'
             } ${
               isLocked
@@ -791,45 +1230,80 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
             }`}
           >
             <Crosshair className={`h-5 w-5 ${isLocked ? 'text-[#EF4444]' : 'text-white/70'}`} />
+
+            {/* Crisp diagonal X hitmarker confirmation */}
+            {hitmarker !== 'none' && (
+              <svg viewBox="0 0 40 40" className="absolute -inset-2 h-16 w-16">
+                <path
+                  d="M6 6 L14 14 M34 6 L26 14 M6 34 L14 26 M34 34 L26 26"
+                  stroke={
+                    hitmarker === 'crit'
+                      ? '#FFD066'
+                      : hitmarker === 'blocked'
+                      ? '#60A5FA'
+                      : '#EF4444'
+                  }
+                  strokeWidth="3.2"
+                  strokeLinecap="round"
+                />
+              </svg>
+            )}
           </div>
         </div>
 
-        {/* Bottom Landscape Controls: Left Strafe Joystick + Dash · Right Ammo + Shield + FIRE */}
-        <div className="flex items-end justify-between gap-3">
-          <div className="flex items-end gap-2.5">
+        {/* Bottom Landscape Controls: Left Strafe Joystick + Dash + Gun Selector · Right Ammo + Shield + FIRE */}
+        <div className="flex items-end justify-between gap-2">
+          <div className="flex shrink-0 items-end gap-2">
             <MovementJoystick movementRef={movementRef} disabled={preCountdown !== null} />
             <button
               type="button"
               onClick={handleDash}
               disabled={dodgeCdSec > 0 || preCountdown !== null}
-              className="pointer-events-auto flex h-12 min-w-[54px] flex-col items-center justify-center rounded-2xl border border-[#A78BFA]/50 bg-[#0B0D16]/90 px-2.5 text-[#C4B5FD] disabled:opacity-45"
+              className="pointer-events-auto flex h-12 min-w-[52px] shrink-0 flex-col items-center justify-center rounded-2xl border border-[#A78BFA]/50 bg-[#0B0D16]/90 px-2 text-[#C4B5FD] disabled:opacity-45"
             >
               <Wind className="h-4 w-4" />
               <span className="text-[9px] font-bold uppercase">
                 {dodgeCdSec > 0 ? `${dodgeCdSec}s` : 'Dash'}
               </span>
             </button>
-          </div>
 
-          <div className="flex items-end gap-2">
-            {/* Ammo Strip */}
+            {/* Gun Armory Selector Pill */}
             <button
               type="button"
-              onClick={triggerReload}
-              className="pointer-events-auto flex flex-col items-center rounded-2xl border border-white/12 bg-[#0B0D16]/90 px-3 py-1.5"
+              onClick={() => {
+                soundEngine.playTap();
+                stopAutoFire();
+                setArmoryOpen(true);
+              }}
+              className="pointer-events-auto flex h-12 shrink-0 items-center gap-1.5 rounded-2xl border border-[#FFD066]/45 bg-[#0B0D16]/92 px-2.5 text-left"
             >
-              <div className="flex items-center gap-1">
-                {Array.from({ length: MAX_AMMO }).map((_, idx) => (
-                  <span
-                    key={idx}
-                    className={`h-3 w-1.5 rounded-full ${
-                      reloading ? 'bg-[#60A5FA]/50 animate-pulse' : idx < ammo ? 'bg-[#FFD066]' : 'bg-white/15'
-                    }`}
-                  />
-                ))}
+              <WeaponIconSvg weaponId={activeWeapon.id} className="h-7 w-12 shrink-0" />
+              <div className="leading-tight">
+                <div className="text-[10px] font-extrabold text-white whitespace-nowrap">
+                  {activeWeapon.shortName}
+                </div>
+                <div className="text-[8px] font-mono text-[#FFD066] uppercase">
+                  {activeWeapon.caliber} · Swap
+                </div>
               </div>
-              <span className="mt-0.5 text-[9px] font-bold uppercase text-[#CBD2E6]">
-                {reloading ? 'Reload...' : `${ammo}/${MAX_AMMO}`}
+            </button>
+          </div>
+
+          <div className="flex shrink-0 flex-nowrap items-end gap-1.5 sm:gap-2">
+            {/* Ammo / Reload Button */}
+            <button
+              type="button"
+              onClick={() => triggerReload()}
+              className="pointer-events-auto flex min-h-[44px] min-w-[66px] shrink-0 flex-col items-center justify-center rounded-2xl border border-white/15 bg-[#0B0D16]/90 px-2.5 py-1.5"
+            >
+              <span className="font-mono text-sm font-extrabold leading-none text-[#FFD066] tabular-nums">
+                {reloading ? '···' : ammo}
+                <span className="text-[10px] font-semibold text-[#9CA6C2]">
+                  /{activeWeapon.magSize}
+                </span>
+              </span>
+              <span className="mt-1 text-[8px] font-bold uppercase text-[#CBD2E6]">
+                {reloading ? 'Reload' : activeWeapon.auto ? 'Auto · R' : 'Reload'}
               </span>
             </button>
 
@@ -837,7 +1311,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
               type="button"
               onClick={handleShield}
               disabled={shieldCdSec > 0 || preCountdown !== null}
-              className={`pointer-events-auto flex h-14 w-14 flex-col items-center justify-center rounded-full border-2 text-[9px] font-bold uppercase disabled:opacity-45 ${
+              className={`pointer-events-auto flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-full border-2 text-[9px] font-bold uppercase disabled:opacity-45 ${
                 myShieldActive
                   ? 'border-[#93C5FD] bg-[#3B82F6] text-white'
                   : 'border-[#60A5FA]/60 bg-[#0B0D16]/90 text-[#60A5FA]'
@@ -849,11 +1323,17 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
 
             <button
               type="button"
-              onClick={() => void handleFire()}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                startFirePress();
+              }}
+              onPointerUp={stopAutoFire}
+              onPointerCancel={stopAutoFire}
+              onPointerLeave={stopAutoFire}
               disabled={preCountdown !== null}
-              className={`pointer-events-auto flex h-16 w-16 sm:h-[74px] sm:w-[74px] flex-col items-center justify-center rounded-full border-2 font-display transition-transform active:scale-90 ${
+              className={`pointer-events-auto flex h-16 w-16 sm:h-[74px] sm:w-[74px] shrink-0 touch-none flex-col items-center justify-center rounded-full border-2 font-display transition-transform active:scale-90 ${
                 isLocked
-                  ? 'border-[#FCA5A5] bg-[#EF4444] text-white shadow-[0_0_26px_rgba(239,68,68,0.65)]'
+                  ? 'border-[#FCA5A5] bg-[#EF4444] text-white shadow-[0_0_26px_rgba(239,68,68,0.7)]'
                   : 'border-[#FFD066]/70 bg-[#F5B942] text-[#08090F]'
               }`}
             >

@@ -791,12 +791,12 @@ export const RealHuntCameraScreen: React.FC<RealHuntCameraScreenProps> = ({
           </div>
 
           {/* Right: Controls */}
-          <div className="pointer-events-auto flex items-center gap-1.5">
-            <LandscapeFullscreenButton className="!h-9 !w-9 sm:!h-10 sm:!w-10 !bg-[#0B0D16]/90" />
+          <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
+            <LandscapeFullscreenButton className="!h-10 !w-10 sm:!h-11 sm:!w-11 !bg-[#0B0D16]/90" />
             <button
               onClick={onToggleMute}
               aria-label={settings.sfxEnabled ? 'Mute sound' : 'Unmute sound'}
-              className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-white"
+              className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-white"
             >
               {settings.sfxEnabled ? (
                 <Volume2 className="h-4 w-4 text-[#60A5FA]" />
@@ -810,7 +810,7 @@ export const RealHuntCameraScreen: React.FC<RealHuntCameraScreenProps> = ({
                 setIsPaused((p) => !p);
               }}
               aria-label={isPaused ? 'Resume hunt' : 'Pause hunt'}
-              className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-white"
+              className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-white"
             >
               {isPaused ? (
                 <Play className="h-4 w-4 text-[#FFD066]" />
@@ -867,10 +867,10 @@ export const RealHuntCameraScreen: React.FC<RealHuntCameraScreenProps> = ({
 
           <div className="flex items-end justify-between gap-3">
             {/* Bottom-Left: Active Clue & Camera Scanner Status */}
-            <div className="pointer-events-auto max-w-[300px] sm:max-w-sm rounded-2xl border border-white/14 bg-[#0B0D16]/90 px-3.5 py-2">
+            <div className="pointer-events-auto min-w-0 flex-1 max-w-[260px] sm:max-w-sm rounded-2xl border border-white/14 bg-[#0B0D16]/90 px-3 py-2">
               <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide">
                 <Radar
-                  className={`h-3.5 w-3.5 ${
+                  className={`h-3.5 w-3.5 shrink-0 ${
                     scannerStatus === 'ready'
                       ? 'text-[#34D399]'
                       : scannerStatus === 'loading'
@@ -879,13 +879,13 @@ export const RealHuntCameraScreen: React.FC<RealHuntCameraScreenProps> = ({
                   }`}
                 />
                 <span
-                  className={
+                  className={`truncate ${
                     scannerStatus === 'ready'
                       ? 'text-[#34D399]'
                       : scannerStatus === 'loading'
                       ? 'text-[#FFD066]'
                       : 'text-[#FCA5A5]'
-                  }
+                  }`}
                 >
                   {scannerStatus === 'ready'
                     ? `Scanning live · ${mappedDetections.length} object${
@@ -896,21 +896,21 @@ export const RealHuntCameraScreen: React.FC<RealHuntCameraScreenProps> = ({
                     : 'Manual scan mode'}
                 </span>
               </div>
-              <div className="mt-0.5 font-display text-xs sm:text-sm font-bold text-white">
+              <div className="mt-0.5 truncate font-display text-xs sm:text-sm font-bold text-white">
                 {clueHeadline}
               </div>
             </div>
 
             {/* Bottom-Right: Utility Actions + Primary Search / Unlock Button */}
-            <div className="flex items-end gap-2">
-              <div className="pointer-events-auto flex items-center gap-1.5">
+            <div className="flex shrink-0 items-end gap-2">
+              <div className="pointer-events-auto flex flex-nowrap items-center gap-1.5">
                 <button
                   onClick={() => {
                     soundEngine.playTap();
                     stopCameraStream();
                     onSwitchToClassic3D();
                   }}
-                  className="flex h-10 items-center gap-1.5 rounded-xl border border-white/14 bg-[#0B0D16]/90 px-2.5 text-[11px] font-semibold text-[#CBD2E6] hover:text-white whitespace-nowrap"
+                  className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-white/14 bg-[#0B0D16]/90 px-2.5 text-[11px] font-semibold text-[#CBD2E6] hover:text-white whitespace-nowrap"
                 >
                   <Sparkles className="h-3.5 w-3.5 text-[#FFD066]" />
                   <span className="hidden sm:inline">3D Sweep</span>
@@ -925,7 +925,7 @@ export const RealHuntCameraScreen: React.FC<RealHuntCameraScreenProps> = ({
                       void startCamera(next);
                     }}
                     aria-label="Switch front or rear camera"
-                    className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-[#60A5FA]"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-[#60A5FA]"
                   >
                     <FlipHorizontal2 className="h-4 w-4" />
                   </button>
@@ -933,7 +933,7 @@ export const RealHuntCameraScreen: React.FC<RealHuntCameraScreenProps> = ({
                   <button
                     onClick={() => void startCamera(facingMode)}
                     aria-label="Enable live camera"
-                    className="flex h-10 items-center gap-1 rounded-xl border border-[#3B82F6]/60 bg-[#0B0D16]/90 px-2.5 text-xs font-semibold text-[#60A5FA]"
+                    className="flex h-10 shrink-0 items-center gap-1 rounded-xl border border-[#3B82F6]/60 bg-[#0B0D16]/90 px-2.5 text-xs font-semibold text-[#60A5FA]"
                   >
                     <Camera className="h-4 w-4" />
                     <span className="hidden sm:inline">Camera</span>
@@ -947,7 +947,7 @@ export const RealHuntCameraScreen: React.FC<RealHuntCameraScreenProps> = ({
                     onExit();
                   }}
                   aria-label="Exit Real Hunt"
-                  className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-white"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-white"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -958,7 +958,7 @@ export const RealHuntCameraScreen: React.FC<RealHuntCameraScreenProps> = ({
                 type="button"
                 disabled={isPaused || boxUnlocked}
                 onClick={handleManualSearchAction}
-                className={`pointer-events-auto flex h-16 w-16 sm:h-[72px] sm:w-[72px] flex-col items-center justify-center rounded-full border-2 font-display transition-all active:scale-95 ${
+                className={`pointer-events-auto flex h-16 w-16 sm:h-[72px] sm:w-[72px] shrink-0 flex-col items-center justify-center rounded-full border-2 font-display transition-all active:scale-95 ${
                   aimedTarget?.role === 'chest_ready'
                     ? 'border-[#FFD066] bg-[#F5B942] text-[#08090F] shadow-[0_0_26px_rgba(245,185,66,0.55)]'
                     : aimedTarget?.role === 'key'
@@ -1021,7 +1021,7 @@ export const RealHuntCameraScreen: React.FC<RealHuntCameraScreenProps> = ({
                 stopCameraStream();
                 onExit();
               }}
-              className="mt-2 min-h-[40px] w-full rounded-xl text-xs sm:text-sm font-medium text-[#A8B0C8] hover:text-white"
+              className="mt-2 min-h-[44px] w-full rounded-xl text-xs sm:text-sm font-medium text-[#A8B0C8] hover:text-white"
             >
               Exit to Dashboard
             </button>

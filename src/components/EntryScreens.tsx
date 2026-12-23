@@ -10,7 +10,7 @@ import { requestLandscapeFullscreen } from '../lib/orientation';
 /* 1. Splash Screen */
 export const SplashScreen: React.FC<{ onDone: () => void }> = ({ onDone }) => {
   useEffect(() => {
-    const timer = window.setTimeout(onDone, 1450);
+    const timer = window.setTimeout(onDone, 950);
     return () => window.clearTimeout(timer);
   }, [onDone]);
 
@@ -39,7 +39,7 @@ export const WelcomeScreen: React.FC<{
   onOpenGuide: () => void;
 }> = ({ hasProfile, onStart, onOpenGuide }) => {
   return (
-    <div className="relative flex min-h-dvh w-full flex-col justify-between overflow-hidden bg-[#08090F]">
+    <div className="relative flex min-h-dvh w-full flex-col justify-between overflow-x-hidden overflow-y-auto bg-[#08090F]">
       {/* Full-bleed twilight plaza key art backdrop */}
       <GameArtwork
         src={GAME_IMAGES.hero}
@@ -59,7 +59,7 @@ export const WelcomeScreen: React.FC<{
             soundEngine.playTap();
             onOpenGuide();
           }}
-          className="min-h-[40px] px-3 text-xs font-semibold text-[#D1D5DB] transition-colors hover:text-white whitespace-nowrap shrink-0"
+          className="min-h-[44px] px-3 text-xs font-semibold text-[#D1D5DB] transition-colors hover:text-white whitespace-nowrap shrink-0"
         >
           Setup Guide
         </button>

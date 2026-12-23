@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Compass, Home, Trophy, User } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import { User as FirebaseUser } from 'firebase/auth';
 import {
   AppScreen,
@@ -21,7 +20,6 @@ import {
   saveSettings,
 } from './lib/storage';
 import { soundEngine } from './lib/audio';
-import { getFirebaseStatus } from './lib/firebaseConfig';
 import { doc, getDoc } from 'firebase/firestore';
 import { db, subscribeAuth, testFirestoreConnection } from './lib/firebase';
 import { MultiplayerRoomDoc } from './lib/multiplayerService';
@@ -75,12 +73,8 @@ function loadActiveSession(): { roomCode: string; matchId: string | null } | nul
 import {
   PlayerSetupScreen,
   SplashScreen,
-  WelcomeScreen,
 } from './components/EntryScreens';
-import {
-  DashboardScreen,
-  ModeSelectionScreen,
-} from './components/DashboardScreens';
+import { GameLauncherScreen } from './components/GameLauncherScreen';
 import {
   LiveCreateRoomScreen,
   LiveJoinRoomScreen,
@@ -100,14 +94,6 @@ import { FriendBattleScreen } from './components/FriendBattleScreen';
 import { HideSeekScreen } from './components/HideSeekScreen';
 import { PvpBattleScreen } from './components/PvpBattleScreen';
 import { LandscapeGuard } from './components/LandscapeGuard';
-
-const BOTTOM_NAV_SCREENS = new Set<AppScreen>([
-  AppScreen.Dashboard,
-  AppScreen.Modes,
-  AppScreen.Scoreboard,
-  AppScreen.Profile,
-  AppScreen.Settings,
-]);
 
 export default function App() {
   const [screen, setScreen] = useState<AppScreen>(AppScreen.Splash);
@@ -131,8 +117,6 @@ export default function App() {
   const [lastResult, setLastResult] = useState<MatchResult | null>(null);
   const [isNewBest, setIsNewBest] = useState(false);
 
-  const firebaseStatus = useMemo(() => getFirebaseStatus(), []);
-
   useEffect(() => {
     void testFirestoreConnection();
     return subscribeAuth((user) => {
@@ -147,7 +131,7 @@ export default function App() {
       const timer = window.setTimeout(() => {
         setSessionRestoreDone(true);
         setScreen((curr) =>
-          curr === AppScreen.Splash ? (profile ? AppScreen.Dashboard : AppScreen.Welcome) : curr
+          curr === AppScreen.Splash ? AppScreen.Dashboard : curr
         );
       }, 2500);
       return () => window.clearTimeout(timer);
@@ -170,7 +154,7 @@ export default function App() {
         if (!roomSnap.exists()) {
           clearActiveSession();
           setScreen((curr) =>
-            curr === AppScreen.Splash ? (profile ? AppScreen.Dashboard : AppScreen.Welcome) : curr
+            curr === AppScreen.Splash ? AppScreen.Dashboard : curr
           );
           return;
         }
@@ -178,7 +162,7 @@ export default function App() {
         if (!roomData.playerIds.includes(authUser.uid) || roomData.status === 'ended') {
           clearActiveSession();
           setScreen((curr) =>
-            curr === AppScreen.Splash ? (profile ? AppScreen.Dashboard : AppScreen.Welcome) : curr
+            curr === AppScreen.Splash ? AppScreen.Dashboard : curr
           );
           return;
         }
@@ -202,7 +186,7 @@ export default function App() {
         console.error('[REAL HUNT] Failed to restore session on refresh:', err);
         if (!cancelled) {
           setScreen((curr) =>
-            curr === AppScreen.Splash ? (profile ? AppScreen.Dashboard : AppScreen.Welcome) : curr
+            curr === AppScreen.Splash ? AppScreen.Dashboard : curr
           );
         }
       } finally {
@@ -245,8 +229,8 @@ export default function App() {
 
   const handleSaveProfile = useCallback(
     (username: string, avatarId: AvatarId) => {
-      if (!profile) return;
-      const updated: PlayerProfile = { ...profile, username, avatarId };
+      const base = profile ?? createDefaultProfile(username);
+      const updated: PlayerProfile = { ...base, username, avatarId };
       setProfile(updated);
       saveProfile(updated);
     },
@@ -298,11 +282,10 @@ export default function App() {
     setHistory([]);
     setLastResult(null);
     setActiveRoom(null);
-    setScreen(AppScreen.Welcome);
+    setScreen(AppScreen.Dashboard);
   }, []);
 
   const activeProfile = profile ?? createDefaultProfile('Hunter');
-  const showBottomNav = BOTTOM_NAV_SCREENS.has(screen) && Boolean(profile);
 
   return (
     <div className="min-h-dvh w-full bg-[#08090F] text-[#F4F5F8]">
@@ -311,18 +294,8 @@ export default function App() {
         <SplashScreen
           onDone={() => {
             if (hasSavedSession && !sessionRestoreDone) return;
-            setScreen(AppScreen.Welcome);
+            setScreen(AppScreen.Dashboard);
           }}
-        />
-      )}
-
-      {screen === AppScreen.Welcome && (
-        <WelcomeScreen
-          hasProfile={Boolean(profile)}
-          onStart={() =>
-            setScreen(profile ? AppScreen.Dashboard : AppScreen.Setup)
-          }
-          onOpenGuide={() => setScreen(AppScreen.FirebaseGuide)}
         />
       )}
 
@@ -334,40 +307,27 @@ export default function App() {
         />
       )}
 
-      {screen === AppScreen.Dashboard && (
-        <DashboardScreen
+      {(screen === AppScreen.Dashboard ||
+        screen === AppScreen.Welcome ||
+        screen === AppScreen.Modes) && (
+        <GameLauncherScreen
           profile={activeProfile}
-          firebaseLabel={firebaseStatus.modeLabel}
-          onPlayNow={(mode) => {
-            setSelectedMode(mode);
-            setScreen(AppScreen.CameraPermission);
-          }}
-          onOpenModes={() => setScreen(AppScreen.Modes)}
-          onOpenScoreboard={() => setScreen(AppScreen.Scoreboard)}
-          onOpenSettings={() => setScreen(AppScreen.Settings)}
-          onOpenProfile={() => setScreen(AppScreen.Profile)}
-          onOpenCreateRoom={(mode) => {
-            setSelectedMode(mode);
-            setScreen(AppScreen.CreateRoom);
-          }}
-          onOpenJoinRoom={() => setScreen(AppScreen.JoinRoom)}
-          onOpenGuide={() => setScreen(AppScreen.FirebaseGuide)}
-        />
-      )}
-
-      {screen === AppScreen.Modes && (
-        <ModeSelectionScreen
+          settings={settings}
           selectedDifficulty={selectedDifficulty}
           onSelectDifficulty={setSelectedDifficulty}
-          onStartRealHunt={() => {
-            setSelectedMode(GameMode.RealHunt);
+          onPlaySolo={(mode) => {
+            setSelectedMode(mode);
             setScreen(AppScreen.CameraPermission);
           }}
-          onOpenCreateRoom={(mode) => {
+          onCreateRoom={(mode) => {
             setSelectedMode(mode);
             setScreen(AppScreen.CreateRoom);
           }}
-          onBack={() => setScreen(AppScreen.Dashboard)}
+          onJoinRoom={() => setScreen(AppScreen.JoinRoom)}
+          onOpenScoreboard={() => setScreen(AppScreen.Scoreboard)}
+          onOpenProfile={() => setScreen(AppScreen.Profile)}
+          onOpenSettings={() => setScreen(AppScreen.Settings)}
+          onToggleMute={handleToggleMute}
         />
       )}
 
@@ -577,42 +537,8 @@ export default function App() {
 
       {screen === AppScreen.FirebaseGuide && (
         <FirebaseGuideScreen
-          onBack={() => setScreen(profile ? AppScreen.Dashboard : AppScreen.Welcome)}
+          onBack={() => setScreen(AppScreen.Dashboard)}
         />
-      )}
-
-      {/* Mobile-Only Fixed Bottom Tab Bar (compact landscape-safe height) */}
-      {showBottomNav && (
-        <nav
-          aria-label="Primary mobile navigation"
-          className="fixed bottom-0 left-0 right-0 z-40 border-t border-white/10 bg-[#0B0D16]/95 pb-safe px-safe sm:hidden"
-        >
-          <div className="grid h-12 grid-cols-4 items-center">
-            {[
-              { id: AppScreen.Dashboard, label: 'Home', Icon: Home },
-              { id: AppScreen.Modes, label: 'Modes', Icon: Compass },
-              { id: AppScreen.Scoreboard, label: 'Ranks', Icon: Trophy },
-              { id: AppScreen.Profile, label: 'Profile', Icon: User },
-            ].map(({ id, label, Icon }) => {
-              const active = screen === id;
-              return (
-                <button
-                  key={id}
-                  onClick={() => {
-                    soundEngine.playTap();
-                    setScreen(id);
-                  }}
-                  className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
-                    active ? 'text-[#FFD066]' : 'text-[#8B93AC]'
-                  }`}
-                >
-                  <Icon className="h-4 w-4" />
-                  <span>{label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </nav>
       )}
     </div>
   );

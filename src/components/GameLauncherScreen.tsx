@@ -1,0 +1,453 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Coins,
+  Play,
+  Settings,
+  Swords,
+  Trophy,
+  Users,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import {
+  DIFFICULTY_CONFIGS,
+  DifficultyLevel,
+  GAME_IMAGES,
+  GameMode,
+  GameSettings,
+  PlayerProfile,
+} from '../types/game';
+import { RealHuntLogo } from './RealHuntLogo';
+import { GameArtwork } from './GameArtwork';
+import { AvatarBadge } from './AvatarBadge';
+import { LandscapeFullscreenButton } from './LandscapeGuard';
+import { soundEngine } from '../lib/audio';
+import { requestLandscapeFullscreen } from '../lib/orientation';
+
+interface GameSlideConfig {
+  id: GameMode;
+  railLabel: string;
+  kicker: string;
+  title: string;
+  meta: string;
+  tagline: string;
+  image: string;
+  accent: string;
+  ctaBg: string;
+  ctaText: string;
+  primaryLabel: string;
+  isMultiplayer: boolean;
+}
+
+const GAME_SLIDES: GameSlideConfig[] = [
+  {
+    id: GameMode.PvpBattle,
+    railLabel: '1v1 PvP',
+    kicker: '1v1 Camera Shooter',
+    title: 'PvP Gun Battle',
+    meta: '5 Real Guns · Blood FX · Last Standing',
+    tagline: 'Spot your rival on camera, choose your weapon, and survive until the final shot.',
+    image: GAME_IMAGES.modePvpBattle,
+    accent: '#EF4444',
+    ctaBg: '#EF4444',
+    ctaText: '#FFFFFF',
+    primaryLabel: 'Create 1v1',
+    isMultiplayer: true,
+  },
+  {
+    id: GameMode.RealHunt,
+    railLabel: 'Real Hunt',
+    kicker: 'Solo Camera Hunt',
+    title: 'Real Hunt',
+    meta: 'Live Object Scan · Hidden Keys · Royal Chest',
+    tagline: 'Sweep real objects around you to uncover secret keys and unlock the treasure box.',
+    image: GAME_IMAGES.modeRealHunt,
+    accent: '#F5B942',
+    ctaBg: '#F5B942',
+    ctaText: '#08090F',
+    primaryLabel: 'Play Now',
+    isMultiplayer: false,
+  },
+  {
+    id: GameMode.HideSeek,
+    railLabel: 'Hide & Seek',
+    kicker: '1v1 Real Objects',
+    title: 'Hide & Seek',
+    meta: 'Live Detection · Clues · Role Swap',
+    tagline: 'Hide treasure inside a real object seen by your camera while your friend hunts it down.',
+    image: GAME_IMAGES.modeHideSeek,
+    accent: '#A78BFA',
+    ctaBg: '#8B5CF6',
+    ctaText: '#FFFFFF',
+    primaryLabel: 'Create Room',
+    isMultiplayer: true,
+  },
+  {
+    id: GameMode.FriendBattle,
+    railLabel: 'Treasure Race',
+    kicker: '2–4 Player Race',
+    title: 'Treasure Race',
+    meta: 'Shared World · Live Leaderboard · 120s',
+    tagline: 'Join friends in one synced match and race to collect every floating treasure first.',
+    image: GAME_IMAGES.modeFriendBattle,
+    accent: '#60A5FA',
+    ctaBg: '#3B82F6',
+    ctaText: '#FFFFFF',
+    primaryLabel: 'Create Room',
+    isMultiplayer: true,
+  },
+];
+
+interface GameLauncherScreenProps {
+  profile: PlayerProfile;
+  settings: GameSettings;
+  selectedDifficulty: DifficultyLevel;
+  onSelectDifficulty: (diff: DifficultyLevel) => void;
+  onPlaySolo: (mode: GameMode) => void;
+  onCreateRoom: (mode: GameMode) => void;
+  onJoinRoom: () => void;
+  onOpenScoreboard: () => void;
+  onOpenProfile: () => void;
+  onOpenSettings: () => void;
+  onToggleMute: () => void;
+}
+
+export const GameLauncherScreen: React.FC<GameLauncherScreenProps> = ({
+  profile,
+  settings,
+  selectedDifficulty,
+  onSelectDifficulty,
+  onPlaySolo,
+  onCreateRoom,
+  onJoinRoom,
+  onOpenScoreboard,
+  onOpenProfile,
+  onOpenSettings,
+  onToggleMute,
+}) => {
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  const goToSlide = useCallback((nextIndex: number) => {
+    const clamped = Math.max(0, Math.min(GAME_SLIDES.length - 1, nextIndex));
+    setActiveIndex(clamped);
+    soundEngine.playTap();
+    if (trackRef.current) {
+      trackRef.current.scrollTo({
+        left: clamped * trackRef.current.clientWidth,
+        behavior: 'smooth',
+      });
+    }
+  }, []);
+
+  const handleScroll = useCallback(() => {
+    const el = trackRef.current;
+    if (!el || el.clientWidth <= 0) return;
+    const idx = Math.round(el.scrollLeft / el.clientWidth);
+    const clamped = Math.max(0, Math.min(GAME_SLIDES.length - 1, idx));
+    setActiveIndex((prev) => (prev !== clamped ? clamped : prev));
+  }, []);
+
+  // Keyboard navigation (Left/Right slide, Enter launches active game)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight') {
+        goToSlide(activeIndex + 1);
+      } else if (e.key === 'ArrowLeft') {
+        goToSlide(activeIndex - 1);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeIndex, goToSlide]);
+
+  // Keep slide aligned on orientation/resize
+  useEffect(() => {
+    const onResize = () => {
+      if (trackRef.current) {
+        trackRef.current.scrollTo({
+          left: activeIndex * trackRef.current.clientWidth,
+          behavior: 'auto',
+        });
+      }
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [activeIndex]);
+
+  const currentSlide = GAME_SLIDES[activeIndex];
+
+  return (
+    <div className="fixed inset-0 h-dvh w-screen overflow-hidden bg-[#08090F] select-none">
+      {/* FULL-SCREEN SWIPEABLE HORIZONTAL CAROUSEL */}
+      <div
+        ref={trackRef}
+        onScroll={handleScroll}
+        className="no-scrollbar flex h-full w-full snap-x snap-mandatory overflow-x-auto overflow-y-hidden scroll-smooth"
+      >
+        {GAME_SLIDES.map((slide, index) => {
+          const isActive = index === activeIndex;
+          return (
+            <section
+              key={slide.id}
+              aria-label={slide.title}
+              className="relative h-full w-screen shrink-0 snap-center snap-always overflow-hidden"
+            >
+              {/* Full-bleed AAA Key Art Backdrop */}
+              <GameArtwork
+                src={slide.image}
+                alt={slide.title}
+                className={`absolute inset-0 h-full w-full object-cover object-center transition-transform duration-700 ${
+                  isActive ? 'scale-[1.03]' : 'scale-100'
+                }`}
+                fallbackTitle={slide.title}
+              />
+
+              {/* Cinematic directional readability vignettes */}
+              <div className="absolute inset-0 bg-gradient-to-t from-[#08090F] via-[#08090F]/28 to-[#08090F]/68" />
+              <div className="absolute inset-0 bg-gradient-to-r from-[#08090F]/92 via-[#08090F]/40 to-[#08090F]/25" />
+
+              {/* Subtle bottom ambient accent glow matching game mode */}
+              <div
+                style={{
+                  background: `radial-gradient(60% 40% at 24% 88%, ${slide.accent}24 0%, transparent 72%)`,
+                }}
+                className="pointer-events-none absolute inset-0"
+              />
+
+              {/* Slide Content Anchored Bottom-Left & Action Right */}
+              <div className="relative z-10 flex h-full w-full flex-col justify-end px-5 pb-16 pt-16 sm:px-14 sm:pb-20 pt-safe px-safe">
+                <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                  <div className="max-w-xl">
+                    <p
+                      style={{ color: slide.accent }}
+                      className="text-xs font-extrabold uppercase tracking-[0.14em]"
+                    >
+                      {slide.kicker}
+                    </p>
+                    <h1 className="mt-1 font-display text-4xl font-extrabold leading-[1.0] tracking-tight text-white drop-shadow-[0_6px_24px_rgba(0,0,0,0.85)] sm:text-6xl">
+                      {slide.title}
+                    </h1>
+                    <p className="mt-2 text-xs font-semibold text-[#E5E7EB]/90 sm:text-sm">
+                      {slide.meta}
+                    </p>
+                    <p className="mt-1 hidden max-w-md text-xs leading-relaxed text-[#CBD2E6]/85 sm:block">
+                      {slide.tagline}
+                    </p>
+
+                    {/* Clean segmented difficulty selector directly inside Real Hunt slide */}
+                    {slide.id === GameMode.RealHunt && (
+                      <div className="mt-3 inline-flex items-center gap-1 rounded-xl bg-[#08090F]/72 p-1">
+                        {[
+                          DifficultyLevel.Casual,
+                          DifficultyLevel.Standard,
+                          DifficultyLevel.Intense,
+                        ].map((level) => {
+                          const active = selectedDifficulty === level;
+                          return (
+                            <button
+                              key={level}
+                              type="button"
+                              onClick={() => {
+                                soundEngine.playTap();
+                                onSelectDifficulty(level);
+                              }}
+                              className={`min-h-[34px] rounded-lg px-3 text-[11px] font-bold transition-colors ${
+                                active
+                                  ? 'bg-[#F5B942] text-[#08090F]'
+                                  : 'text-[#CBD2E6] hover:text-white'
+                              }`}
+                            >
+                              {DIFFICULTY_CONFIGS[level].label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Primary Launch Actions */}
+                  <div className="flex shrink-0 items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.unlock();
+                        soundEngine.playTap();
+                        void requestLandscapeFullscreen();
+                        if (slide.isMultiplayer) {
+                          onCreateRoom(slide.id);
+                        } else {
+                          onPlaySolo(slide.id);
+                        }
+                      }}
+                      style={{
+                        backgroundColor: slide.ctaBg,
+                        color: slide.ctaText,
+                        boxShadow: `0 10px 30px ${slide.accent}48`,
+                      }}
+                      className="inline-flex min-h-[50px] min-w-[148px] items-center justify-center gap-2 rounded-2xl px-7 font-display text-base font-extrabold uppercase tracking-wide transition-transform active:scale-95 whitespace-nowrap"
+                    >
+                      {slide.id === GameMode.PvpBattle ? (
+                        <Swords className="h-5 w-5" />
+                      ) : (
+                        <Play className="h-5 w-5 fill-current" />
+                      )}
+                      <span>{slide.primaryLabel}</span>
+                    </button>
+
+                    {slide.isMultiplayer && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.unlock();
+                          soundEngine.playTap();
+                          void requestLandscapeFullscreen();
+                          onJoinRoom();
+                        }}
+                        className="inline-flex min-h-[50px] items-center justify-center gap-2 rounded-2xl border border-white/25 bg-[#0B0D16]/75 px-5 font-display text-sm font-bold uppercase tracking-wide text-white transition-colors hover:border-white/50 active:scale-95 whitespace-nowrap"
+                      >
+                        <Users className="h-4 w-4 text-[#93C5FD]" />
+                        <span>Join</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </section>
+          );
+        })}
+      </div>
+
+      {/* FLOATING TOP GAME BAR (Minimal, Unboxed, Pure Game App Feel) */}
+      <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-between gap-2 px-4 py-2.5 pt-safe px-safe sm:px-6">
+        <div className="pointer-events-auto flex items-center gap-2.5">
+          <RealHuntLogo size="sm" />
+          <span className="hidden h-4 w-px bg-white/15 sm:inline-block" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playTap();
+              onOpenProfile();
+            }}
+            className="flex min-h-[38px] items-center gap-2 rounded-xl pr-2 text-left transition-opacity hover:opacity-85"
+          >
+            <AvatarBadge avatarId={profile.avatarId} size="sm" className="!h-8 !w-8 shrink-0" />
+            <span className="max-w-[100px] truncate text-xs font-bold text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)] sm:max-w-[140px]">
+              {profile.username}
+            </span>
+          </button>
+        </div>
+
+        <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+          {/* Unboxed inline stats — no website pill cards */}
+          <div className="hidden items-center gap-2.5 text-xs font-bold text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)] md:flex">
+            <span className="inline-flex items-center gap-1 tabular-nums text-[#FFD066]">
+              <Coins className="h-3.5 w-3.5" />
+              {profile.totalCoins.toLocaleString()}
+            </span>
+            <span className="text-white/30" aria-hidden="true">·</span>
+            <span className="tabular-nums text-[#E5E7EB]">
+              {profile.victories} Wins
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playTap();
+              onOpenScoreboard();
+            }}
+            aria-label="Rankings"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#08090F]/65 text-[#FFD066] transition-colors hover:bg-[#08090F]/90"
+          >
+            <Trophy className="h-4 w-4" />
+          </button>
+          <LandscapeFullscreenButton className="!h-10 !w-10 !border-0 !bg-[#08090F]/65 hover:!bg-[#08090F]/90" />
+          <button
+            type="button"
+            onClick={onToggleMute}
+            aria-label={settings.sfxEnabled ? 'Mute sound' : 'Unmute sound'}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#08090F]/65 text-white transition-colors hover:bg-[#08090F]/90"
+          >
+            {settings.sfxEnabled ? (
+              <Volume2 className="h-4 w-4 text-[#60A5FA]" />
+            ) : (
+              <VolumeX className="h-4 w-4 text-[#9CA3AF]" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playTap();
+              onOpenSettings();
+            }}
+            aria-label="Settings"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#08090F]/65 text-white transition-colors hover:bg-[#08090F]/90"
+          >
+            <Settings className="h-4 w-4" />
+          </button>
+        </div>
+      </header>
+
+      {/* FLOATING LEFT / RIGHT SLIDE ARROWS */}
+      {activeIndex > 0 && (
+        <button
+          type="button"
+          onClick={() => goToSlide(activeIndex - 1)}
+          aria-label="Previous game"
+          className="fixed left-2.5 top-1/2 z-30 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-[#08090F]/60 text-white transition-all hover:bg-[#08090F]/90 active:scale-90 sm:left-4 pl-safe"
+        >
+          <ChevronLeft className="h-6 w-6" />
+        </button>
+      )}
+      {activeIndex < GAME_SLIDES.length - 1 && (
+        <button
+          type="button"
+          onClick={() => goToSlide(activeIndex + 1)}
+          aria-label="Next game"
+          className="fixed right-2.5 top-1/2 z-30 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-[#08090F]/60 text-white transition-all hover:bg-[#08090F]/90 active:scale-90 sm:right-4 pr-safe"
+        >
+          <ChevronRight className="h-6 w-6" />
+        </button>
+      )}
+
+      {/* FLOATING BOTTOM GAME SWITCHER RAIL (Swipe hint + quick jump) */}
+      <nav
+        aria-label="Choose game mode"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex items-center justify-center pb-3 pb-safe px-safe"
+      >
+        <div className="no-scrollbar pointer-events-auto flex max-w-full flex-nowrap items-center gap-4 overflow-x-auto px-4 sm:gap-7">
+          {GAME_SLIDES.map((slide, idx) => {
+            const active = idx === activeIndex;
+            return (
+              <button
+                key={slide.id}
+                type="button"
+                onClick={() => goToSlide(idx)}
+                className="relative flex min-h-[38px] shrink-0 flex-col items-center justify-center whitespace-nowrap transition-colors"
+              >
+                <span
+                  className={`font-display text-xs font-extrabold uppercase tracking-wider transition-colors sm:text-sm ${
+                    active ? 'text-white' : 'text-white/45 hover:text-white/80'
+                  }`}
+                >
+                  {slide.railLabel}
+                </span>
+                <span
+                  style={{
+                    backgroundColor: active ? currentSlide.accent : 'transparent',
+                  }}
+                  className={`mt-1 h-[3px] rounded-full transition-all duration-300 ${
+                    active ? 'w-10 opacity-100' : 'w-2 opacity-0'
+                  }`}
+                />
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+};

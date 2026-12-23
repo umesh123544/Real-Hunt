@@ -1,0 +1,393 @@
+import React from 'react';
+import { Volume2, X, Check } from 'lucide-react';
+import { PVP_WEAPONS, PVP_WEAPON_ORDER, PvpWeaponId } from '../lib/pvpWeapons';
+import { WeaponIconSvg } from './PvpWeaponGraphics';
+import { soundEngine } from '../lib/audio';
+
+export interface BloodBurst {
+  id: number;
+  xPct: number;
+  yPct: number;
+  crit: boolean;
+  scale: number;
+  rotation: number;
+}
+
+export interface TracerBurst {
+  id: number;
+  angles: number[];
+  color: string;
+  glow: string;
+  widthPx: number;
+}
+
+export interface ShellEject {
+  id: number;
+  color: string;
+  isShotgun: boolean;
+}
+
+export interface SparkBurst {
+  id: number;
+  xPct: number;
+  yPct: number;
+}
+
+interface BloodSplatterLayerProps {
+  bursts: BloodBurst[];
+  sparks: SparkBurst[];
+}
+
+/**
+ * Renders directional crimson blood splatter bursts right on the hit enemy
+ * (or blue metallic sparks when blocked by an active shield).
+ */
+export const BloodSplatterLayer: React.FC<BloodSplatterLayerProps> = ({
+  bursts,
+  sparks,
+}) => (
+  <div className="pointer-events-none absolute inset-0 z-[25] overflow-hidden">
+    {bursts.map((b) => (
+      <div
+        key={b.id}
+        style={{
+          left: `${b.xPct}%`,
+          top: `${b.yPct}%`,
+        }}
+        className="animate-blood-splash absolute h-36 w-36 sm:h-44 sm:w-44"
+      >
+        <svg
+          viewBox="0 0 180 180"
+          style={{
+            transform: `rotate(${b.rotation}deg) scale(${b.scale * (b.crit ? 1.32 : 1)})`,
+            filter: b.crit
+              ? 'drop-shadow(0 0 14px rgba(220,38,38,0.85))'
+              : 'drop-shadow(0 0 8px rgba(153,27,27,0.75))',
+          }}
+          className="h-full w-full"
+        >
+          {/* Dark arterial core splash */}
+          <path
+            d="M90 62 C102 48 118 52 114 70 C130 66 138 82 122 92 C136 104 128 122 110 112 C106 132 88 134 82 114 C64 126 48 112 62 96 C46 86 52 68 70 72 C68 54 80 50 90 62 Z"
+            fill="#7F1D1D"
+            opacity="0.92"
+          />
+          {/* Vivid fresh crimson spray */}
+          <path
+            d="M92 70 C100 58 112 64 108 76 C122 76 124 88 112 94 C122 106 112 116 100 106 C96 122 84 120 82 106 C68 112 60 100 72 90 C60 80 68 70 80 74 Z"
+            fill="#DC2626"
+          />
+          <circle cx="90" cy="88" r={b.crit ? 16 : 11} fill="#EF4444" opacity="0.88" />
+          {/* Flying blood droplets radiating outward */}
+          <circle cx="42" cy="48" r="5" fill="#991B1B" />
+          <circle cx="28" cy="72" r="3.5" fill="#DC2626" />
+          <circle cx="136" cy="42" r="6" fill="#B91C1C" />
+          <circle cx="154" cy="74" r="3.8" fill="#EF4444" />
+          <circle cx="144" cy="126" r="5.5" fill="#991B1B" />
+          <circle cx="118" cy="150" r="4" fill="#DC2626" />
+          <circle cx="56" cy="142" r="6.2" fill="#7F1D1D" />
+          <circle cx="34" cy="116" r="3.6" fill="#DC2626" />
+          <circle cx="94" cy="28" r="4.8" fill="#B91C1C" />
+          <circle cx="72" cy="158" r="3" fill="#991B1B" />
+          {/* Streak droplets */}
+          <ellipse cx="142" cy="96" rx="12" ry="3.5" transform="rotate(14 142 96)" fill="#B91C1C" />
+          <ellipse cx="44" cy="94" rx="11" ry="3" transform="rotate(-18 44 94)" fill="#991B1B" />
+          <ellipse cx="88" cy="146" rx="3.5" ry="13" fill="#991B1B" />
+          {b.crit && (
+            <>
+              <circle cx="22" cy="36" r="4.2" fill="#EF4444" />
+              <circle cx="158" cy="32" r="5" fill="#DC2626" />
+              <circle cx="164" cy="114" r="4.5" fill="#991B1B" />
+              <circle cx="20" cy="138" r="4.5" fill="#B91C1C" />
+            </>
+          )}
+        </svg>
+      </div>
+    ))}
+
+    {/* Blue shield ricochet sparks */}
+    {sparks.map((s) => (
+      <div
+        key={s.id}
+        style={{ left: `${s.xPct}%`, top: `${s.yPct}%` }}
+        className="animate-collect-ring absolute h-20 w-20 rounded-full border-2 border-[#60A5FA] shadow-[0_0_24px_rgba(96,165,250,0.85)]"
+      />
+    ))}
+  </div>
+);
+
+interface SelfBloodOverlayProps {
+  hitIntensity: number; // 0 = off, >0 = active flash
+  hpRatio: number; // 0..1
+}
+
+/**
+ * Full-screen crimson blood vignette & corner splatters when YOU take gunfire
+ * or drop to critical health.
+ */
+export const SelfBloodOverlay: React.FC<SelfBloodOverlayProps> = ({
+  hitIntensity,
+  hpRatio,
+}) => {
+  const lowHpAlpha = hpRatio < 0.45 ? Math.min(0.68, (0.45 - hpRatio) * 1.4) : 0;
+  const showFlash = hitIntensity > 0;
+  if (!showFlash && lowHpAlpha <= 0) return null;
+
+  return (
+    <div className="pointer-events-none fixed inset-0 z-[25] overflow-hidden">
+      {/* Radial crimson vignette */}
+      <div
+        style={{
+          opacity: Math.max(showFlash ? 0.92 : 0, lowHpAlpha),
+          background:
+            'radial-gradient(circle at 50% 50%, rgba(127,29,29,0) 34%, rgba(153,27,27,0.52) 72%, rgba(127,29,29,0.92) 100%)',
+        }}
+        className={`absolute inset-0 transition-opacity duration-200 ${
+          !showFlash && hpRatio < 0.3 ? 'animate-pulse' : ''
+        }`}
+      />
+
+      {/* Corner & edge blood splatter drips when actually hit */}
+      {showFlash && (
+        <svg
+          viewBox="0 0 800 400"
+          preserveAspectRatio="none"
+          className="animate-blood-drip absolute inset-0 h-full w-full"
+        >
+          {/* Top-left blood splash */}
+          <path
+            d="M0 0 H180 C150 28 122 18 106 54 C94 82 82 40 62 72 C42 104 34 62 0 120 Z"
+            fill="#991B1B"
+            opacity="0.82"
+          />
+          <circle cx="136" cy="56" r="10" fill="#DC2626" opacity="0.85" />
+          <circle cx="188" cy="24" r="6" fill="#7F1D1D" opacity="0.8" />
+          {/* Top-right blood splash */}
+          <path
+            d="M800 0 H610 C642 30 676 18 696 64 C710 96 728 48 748 92 C764 128 778 86 800 132 Z"
+            fill="#7F1D1D"
+            opacity="0.84"
+          />
+          <circle cx="654" cy="48" r="8" fill="#DC2626" opacity="0.82" />
+          {/* Bottom-left blood pool */}
+          <path
+            d="M0 400 V290 C28 310 52 332 76 346 C108 364 136 350 176 400 Z"
+            fill="#991B1B"
+            opacity="0.72"
+          />
+          {/* Bottom-right blood pool */}
+          <path
+            d="M800 400 V284 C770 318 742 334 714 352 C684 370 650 360 618 400 Z"
+            fill="#7F1D1D"
+            opacity="0.76"
+          />
+          {/* Fresh side drips */}
+          <rect x="66" y="0" width="8" height="92" rx="4" fill="#DC2626" opacity="0.72" />
+          <rect x="718" y="0" width="10" height="108" rx="5" fill="#DC2626" opacity="0.74" />
+          <rect x="380" y="0" width="6" height="58" rx="3" fill="#B91C1C" opacity="0.65" />
+        </svg>
+      )}
+    </div>
+  );
+};
+
+interface BulletTracersProps {
+  tracers: TracerBurst[];
+  shells: ShellEject[];
+}
+
+export const BulletTracersLayer: React.FC<BulletTracersProps> = ({
+  tracers,
+  shells,
+}) => (
+  <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+    {tracers.map((t) =>
+      t.angles.map((angleDeg, idx) => (
+        <div
+          key={`${t.id}-${idx}`}
+          style={{
+            left: '60%',
+            bottom: '18%',
+            width: `${t.widthPx}px`,
+            background: `linear-gradient(to top, ${t.color} 0%, ${t.glow} 60%, rgba(255,255,255,0) 100%)`,
+            boxShadow: `0 0 14px ${t.glow}`,
+            transformOrigin: 'bottom center',
+            transform: `rotate(${angleDeg}deg)`,
+          }}
+          className="animate-tracer-fade absolute h-[42vh] rounded-full"
+        />
+      ))
+    )}
+
+    {/* Ejecting brass / shotgun shell casings */}
+    {shells.map((s) => (
+      <div
+        key={s.id}
+        style={{
+          backgroundColor: s.color,
+          boxShadow: '0 0 6px rgba(0,0,0,0.65)',
+        }}
+        className={`animate-shell-eject absolute bottom-[22%] right-[24%] rounded-[2px] border border-white/40 ${
+          s.isShotgun ? 'h-2.5 w-4' : 'h-1.5 w-3.5'
+        }`}
+      />
+    ))}
+  </div>
+);
+
+interface WeaponArmoryModalProps {
+  selectedId: PvpWeaponId;
+  onSelect: (id: PvpWeaponId) => void;
+  onClose: () => void;
+}
+
+const StatBar: React.FC<{ label: string; value: number; color: string }> = ({
+  label,
+  value,
+  color,
+}) => (
+  <div className="flex items-center gap-2">
+    <span className="w-12 text-[9px] font-bold uppercase tracking-wide text-[#9CA6C2]">
+      {label}
+    </span>
+    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
+      <div
+        style={{ width: `${value}%`, backgroundColor: color }}
+        className="h-full rounded-full transition-all duration-200"
+      />
+    </div>
+  </div>
+);
+
+export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
+  selectedId,
+  onSelect,
+  onClose,
+}) => (
+  <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#08090F]/82 p-3 pt-safe pb-safe px-safe">
+    <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-white/15 bg-[#0F1320] shadow-2xl">
+      {/* Header */}
+      <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5 sm:px-5">
+        <div>
+          <h2 className="font-display text-base sm:text-lg font-extrabold text-white">
+            Choose Your Weapon
+          </h2>
+          <p className="text-[11px] text-[#9CA6C2]">
+            Each gun has unique sound, bullet spread, reload & damage.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close armory"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-[#161B2D] text-white"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* Horizontal / Grid weapon cards */}
+      <div className="no-scrollbar flex gap-2.5 overflow-x-auto p-3 sm:grid sm:grid-cols-5 sm:gap-2.5 sm:overflow-visible sm:p-4">
+        {PVP_WEAPON_ORDER.map((id) => {
+          const w = PVP_WEAPONS[id];
+          const active = id === selectedId;
+          return (
+            <div
+              key={id}
+              onClick={() => {
+                soundEngine.playGunshot(id);
+                onSelect(id);
+              }}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  soundEngine.playGunshot(id);
+                  onSelect(id);
+                }
+              }}
+              className={`relative flex w-[188px] shrink-0 cursor-pointer flex-col justify-between rounded-2xl border p-3 transition-all sm:w-auto ${
+                active
+                  ? 'border-[#FFD066] bg-[#182036] shadow-[0_0_22px_rgba(245,185,66,0.25)]'
+                  : 'border-white/10 bg-[#0B0D16] hover:border-white/25'
+              }`}
+            >
+              <div>
+                <div className="flex items-start justify-between gap-1">
+                  <div>
+                    <p className="text-[9px] font-bold uppercase tracking-wider text-[#9CA6C2]">
+                      {w.category}
+                    </p>
+                    <h3 className="font-display text-sm font-bold text-white leading-tight">
+                      {w.shortName}
+                    </h3>
+                  </div>
+                  {active && (
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FFD066] text-[#08090F]">
+                      <Check className="h-3 w-3 stroke-[3]" />
+                    </span>
+                  )}
+                </div>
+
+                <div className="my-2 flex h-12 items-center justify-center rounded-xl bg-white/[0.04] px-2">
+                  <WeaponIconSvg weaponId={id} className="h-10 w-full" />
+                </div>
+
+                <div className="mb-2 flex items-center justify-between text-[10px] font-mono text-[#CBD2E6]">
+                  <span>{w.caliber}</span>
+                  <span style={{ color: w.accentColor }} className="font-bold">
+                    {w.damage}/{w.critDamage} DMG
+                  </span>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <StatBar label="DMG" value={w.statDamage} color="#EF4444" />
+                  <StatBar label="RATE" value={w.statFireRate} color="#F5B942" />
+                  <StatBar label="ACC" value={w.statAccuracy} color="#38BDF8" />
+                </div>
+
+                <p className="mt-2 text-[10px] leading-snug text-[#9CA6C2]">
+                  {w.description}
+                </p>
+              </div>
+
+              <div className="mt-2.5 flex items-center justify-between border-t border-white/8 pt-2 text-[10px]">
+                <span className="font-mono text-[#CBD2E6]">
+                  {w.magSize} rnd · {(w.reloadMs / 1000).toFixed(1)}s
+                </span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    soundEngine.playGunshot(id);
+                  }}
+                  aria-label={`Test ${w.shortName} sound`}
+                  className="inline-flex h-7 items-center gap-1 rounded-lg border border-white/15 bg-[#161B2D] px-2 text-[9px] font-bold text-[#FFD066]"
+                >
+                  <Volume2 className="h-3 w-3" />
+                  Sound
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Footer */}
+      <div className="flex items-center justify-between border-t border-white/10 px-4 py-2.5 sm:px-5">
+        <span className="text-[11px] text-[#9CA6C2]">
+          Equipped: <strong className="text-white">{PVP_WEAPONS[selectedId].name}</strong>
+          {PVP_WEAPONS[selectedId].auto ? ' · Full-Auto (Hold FIRE)' : ' · Semi-Auto'}
+        </span>
+        <button
+          type="button"
+          onClick={onClose}
+          className="min-h-[40px] rounded-xl bg-[#F5B942] px-5 text-xs font-extrabold text-[#08090F]"
+        >
+          Equip & Battle
+        </button>
+      </div>
+    </div>
+  </div>
+);

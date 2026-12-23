@@ -664,7 +664,7 @@ export const HideSeekScreen: React.FC<HideSeekScreenProps> = ({
                 stopCamera();
                 onExit();
               }}
-              className="mt-4 min-h-[38px] rounded-xl border border-white/12 px-4 text-xs font-semibold text-[#9CA6C2] hover:text-white"
+              className="mt-4 min-h-[44px] rounded-xl border border-white/12 px-4 text-xs font-semibold text-[#9CA6C2] hover:text-white"
             >
               Leave Room
             </button>
@@ -787,7 +787,7 @@ export const HideSeekScreen: React.FC<HideSeekScreenProps> = ({
                   stopCamera();
                   onExit();
                 }}
-                className="min-h-[38px] w-full rounded-xl border border-white/10 text-xs font-semibold text-[#9CA6C2] hover:text-white"
+                className="min-h-[44px] w-full rounded-xl border border-white/10 text-xs font-semibold text-[#9CA6C2] hover:text-white"
               >
                 Leave Room
               </button>
@@ -884,11 +884,11 @@ export const HideSeekScreen: React.FC<HideSeekScreenProps> = ({
             </div>
           </div>
 
-          <div className="pointer-events-auto flex items-center gap-1.5">
-            <LandscapeFullscreenButton className="!h-9 !w-9 sm:!h-10 sm:!w-10 !bg-[#0B0D16]/90" />
+          <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
+            <LandscapeFullscreenButton className="!h-10 !w-10 sm:!h-11 sm:!w-11 !bg-[#0B0D16]/90" />
             <button
               onClick={onToggleMute}
-              className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-white"
+              className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-white"
             >
               {settings.sfxEnabled ? (
                 <Volume2 className="h-4 w-4 text-[#60A5FA]" />
@@ -903,7 +903,7 @@ export const HideSeekScreen: React.FC<HideSeekScreenProps> = ({
                 void startCamera(next);
               }}
               aria-label="Flip camera"
-              className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-[#60A5FA]"
+              className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-[#60A5FA]"
             >
               {cameraState === 'live' ? (
                 <FlipHorizontal2 className="h-4 w-4" />
@@ -917,7 +917,7 @@ export const HideSeekScreen: React.FC<HideSeekScreenProps> = ({
                 onExit();
               }}
               aria-label="Leave Hide & Seek"
-              className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-white"
+              className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-white"
             >
               <X className="h-4 w-4" />
             </button>
@@ -959,9 +959,9 @@ export const HideSeekScreen: React.FC<HideSeekScreenProps> = ({
 
         {/* Bottom Dock: Hider Live Camera Object Picker OR Seeker Search Controls */}
         {!isSeekingView ? (
-          <div className="pointer-events-auto flex flex-col gap-2 rounded-2xl border border-white/14 bg-[#0B0D16]/92 p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-1 flex-wrap items-center gap-1.5 min-w-[200px]">
+          <div className="pointer-events-auto flex flex-col gap-2 rounded-2xl border border-white/14 bg-[#0B0D16]/92 p-2.5 sm:p-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="no-scrollbar flex flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto min-w-0">
                 {cameraState === 'live' && scannerStatus === 'ready' ? (
                   detectedHiderObjects.length > 0 ? (
                     detectedHiderObjects.map((obj) => {
@@ -975,7 +975,7 @@ export const HideSeekScreen: React.FC<HideSeekScreenProps> = ({
                             setChosenClass(obj.className);
                             showToast(`Selected ${obj.label} as hiding spot!`);
                           }}
-                          className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[10px] font-semibold transition-colors ${
+                          className={`inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                             selected
                               ? 'bg-[#F5B942] text-[#08090F]'
                               : 'border border-white/12 bg-[#161B2D] text-[#E5E7EB] hover:border-[#60A5FA]/60'
@@ -998,14 +998,14 @@ export const HideSeekScreen: React.FC<HideSeekScreenProps> = ({
                       );
                     })
                   ) : (
-                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#60A5FA]/30 bg-[#121626] px-2.5 py-1 text-[10px] font-medium text-[#CBD2E6]">
-                      <Search className="h-3 w-3 text-[#60A5FA] animate-pulse" />
-                      Move camera around — detected objects will appear here to tap
+                    <span className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#60A5FA]/30 bg-[#121626] px-2.5 py-1 text-[11px] font-medium text-[#CBD2E6] whitespace-nowrap">
+                      <Search className="h-3.5 w-3.5 shrink-0 text-[#60A5FA] animate-pulse" />
+                      Move camera — detected objects appear here
                     </span>
                   )
                 ) : scannerStatus === 'loading' && cameraState === 'live' ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#121626] px-2.5 py-1 text-[10px] font-medium text-[#CBD2E6]">
-                    <Search className="h-3 w-3 text-[#A78BFA] animate-pulse" />
+                  <span className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-white/10 bg-[#121626] px-2.5 py-1 text-[11px] font-medium text-[#CBD2E6] whitespace-nowrap">
+                    <Search className="h-3.5 w-3.5 shrink-0 text-[#A78BFA] animate-pulse" />
                     Loading live object scanner...
                   </span>
                 ) : (
@@ -1018,18 +1018,18 @@ export const HideSeekScreen: React.FC<HideSeekScreenProps> = ({
                       setManualObjectDraft(val);
                       setChosenClass(val.trim().toLowerCase());
                     }}
-                    placeholder="Camera scanner unavailable — type an object name"
-                    className="min-h-[32px] w-full max-w-xs rounded-lg border border-white/12 bg-[#121626] px-2.5 text-[11px] text-white placeholder-[#6B7280] outline-none focus:border-[#F5B942]"
+                    placeholder="Camera unavailable — type an object name"
+                    className="min-h-[36px] w-full max-w-xs rounded-lg border border-white/12 bg-[#121626] px-2.5 text-xs text-white placeholder-[#6B7280] outline-none focus:border-[#F5B942]"
                   />
                 )}
               </div>
-              <div className="flex items-center gap-1">
+              <div className="no-scrollbar flex shrink-0 items-center gap-1 overflow-x-auto">
                 {TREASURE_CHOICES.map((kind) => (
                   <button
                     key={kind}
                     type="button"
                     onClick={() => setChosenTreasure(kind)}
-                    className={`rounded-lg px-2 py-1 text-[10px] font-semibold ${
+                    className={`min-h-[34px] shrink-0 rounded-lg px-2 py-1 text-[10px] font-semibold whitespace-nowrap ${
                       chosenTreasure === kind
                         ? 'bg-[#A78BFA] text-[#08090F]'
                         : 'bg-[#161B2D] text-[#9CA6C2]'
@@ -1047,13 +1047,13 @@ export const HideSeekScreen: React.FC<HideSeekScreenProps> = ({
                 maxLength={100}
                 onChange={(e) => setClueDraft(e.target.value)}
                 placeholder="Write a clue (e.g. near the study corner)..."
-                className="min-h-[40px] flex-1 rounded-xl border border-white/12 bg-[#121626] px-3 text-xs text-white placeholder-[#6B7280] outline-none focus:border-[#A78BFA]"
+                className="min-h-[42px] min-w-0 flex-1 rounded-xl border border-white/12 bg-[#121626] px-3 text-xs text-white placeholder-[#6B7280] outline-none focus:border-[#A78BFA]"
               />
               <button
                 type="button"
                 disabled={!chosenClass || locking}
                 onClick={() => void handleLockHidingSpot()}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#F5B942] px-4 text-xs font-bold text-[#08090F] disabled:opacity-50 whitespace-nowrap"
+                className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl bg-[#F5B942] px-4 text-xs font-bold text-[#08090F] disabled:opacity-50 whitespace-nowrap"
               >
                 <Lock className="h-3.5 w-3.5" />
                 <span>

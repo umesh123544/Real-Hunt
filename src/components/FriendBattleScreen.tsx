@@ -765,12 +765,12 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
               </div>
             </div>
 
-            <div className="pointer-events-auto flex items-center gap-1.5">
-              <LandscapeFullscreenButton className="!h-9 !w-9 sm:!h-10 sm:!w-10 !bg-[#0B0D16]/90" />
+            <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
+              <LandscapeFullscreenButton className="!h-10 !w-10 sm:!h-11 sm:!w-11 !bg-[#0B0D16]/90" />
               <button
                 onClick={onToggleMute}
                 aria-label="Toggle sound"
-                className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-white"
+                className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-white"
               >
                 {settings.sfxEnabled ? (
                   <Volume2 className="h-4 w-4 text-[#60A5FA]" />
@@ -784,7 +784,7 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
                   setShowDebug((v) => !v);
                 }}
                 aria-label="Toggle multiplayer debug panel"
-                className={`flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl border bg-[#0B0D16]/90 ${
+                className={`flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl border bg-[#0B0D16]/90 ${
                   showDebug
                     ? 'border-[#34D399]/60 text-[#34D399]'
                     : 'border-white/12 text-[#9CA6C2]'
@@ -798,7 +798,7 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
                   setBoardExpanded((v) => !v);
                 }}
                 aria-label="Toggle live scoreboard"
-                className="flex h-9 sm:h-10 items-center gap-1 rounded-xl border border-white/12 bg-[#0B0D16]/90 px-2.5 text-[11px] font-semibold text-white"
+                className="flex h-10 sm:h-11 shrink-0 items-center gap-1 rounded-xl border border-white/12 bg-[#0B0D16]/90 px-2.5 text-[11px] font-semibold text-white whitespace-nowrap"
               >
                 <span>Board</span>
                 {boardExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
@@ -1023,14 +1023,14 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
               {cameraNotice}
             </div>
           )}
-          <div className="flex items-end justify-between gap-2.5">
+          <div className="flex items-end justify-between gap-2">
             {/* Left Thumb Zone: Virtual Joystick + Live Radar */}
-            <div className="flex items-end gap-2">
+            <div className="flex shrink-0 items-end gap-2">
               <MovementJoystick
                 movementRef={movementRef}
                 disabled={preCountdown !== null}
               />
-              <div className="flex flex-col items-center gap-1">
+              <div className="flex shrink-0 flex-col items-center gap-1">
                 <LiveRadar blips={radarBlips} />
                 <div className="rounded-xl border border-white/12 bg-[#0B0D16]/90 px-2.5 py-0.5 text-center">
                   <div className="font-display text-sm font-bold leading-tight text-white tabular-nums">
@@ -1041,13 +1041,13 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
             </div>
 
             {/* Right Thumb Zone: Utility Actions + Primary Grab Button */}
-            <div className="flex items-end gap-2">
-              <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
+            <div className="flex shrink-0 items-end gap-2">
+              <div className="pointer-events-auto flex flex-nowrap items-center gap-1.5">
                 <RecenterButton onPress={() => commandRef.current.recenter?.()} />
                 <button
                   onClick={() => void handleToggleGyro()}
                   aria-label="Toggle motion look"
-                  className={`flex h-10 min-w-[40px] items-center justify-center gap-1 rounded-xl border px-2.5 text-xs font-semibold ${
+                  className={`flex h-10 min-w-[40px] shrink-0 items-center justify-center gap-1 rounded-xl border px-2.5 text-xs font-semibold ${
                     useGyro
                       ? 'border-[#8B5CF6] bg-[#8B5CF6]/25 text-white'
                       : 'border-white/12 bg-[#0B0D16]/90 text-[#CBD2E6]'
@@ -1064,14 +1064,14 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
                       void startCamera(next);
                     }}
                     aria-label="Flip camera"
-                    className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-[#60A5FA]"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-[#60A5FA]"
                   >
                     <FlipHorizontal2 className="h-4 w-4" />
                   </button>
                 ) : (
                   <button
                     onClick={() => void startCamera(facingMode)}
-                    className="flex h-10 items-center gap-1 rounded-xl border border-[#3B82F6]/60 bg-[#0B0D16]/90 px-2.5 text-xs font-semibold text-[#60A5FA]"
+                    className="flex h-10 shrink-0 items-center gap-1 rounded-xl border border-[#3B82F6]/60 bg-[#0B0D16]/90 px-2.5 text-xs font-semibold text-[#60A5FA]"
                   >
                     <Camera className="h-4 w-4" />
                     <span className="hidden sm:inline">Camera</span>
@@ -1085,7 +1085,7 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
                     onExit();
                   }}
                   aria-label="Leave battle"
-                  className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-white"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-white"
                 >
                   <X className="h-4 w-4" />
                 </button>

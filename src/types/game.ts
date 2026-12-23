@@ -189,5 +189,6 @@ export const GAME_IMAGES = {
   modeRealHunt: '/src/assets/images/mode_real_hunt_1798006998215.jpg',
   modeHideSeek: '/src/assets/images/mode_hide_seek_1798007000084.jpg',
   modeFriendBattle: '/src/assets/images/mode_friend_battle_1798007000610.jpg',
+  modePvpBattle: '/src/assets/images/mode_pvp_battle_hero_1798022158070.jpg',
   avatarDefault: '/src/assets/images/avatar_explorer_default_1798007000756.jpg',
 } as const;

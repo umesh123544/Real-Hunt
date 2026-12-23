@@ -46,9 +46,9 @@ export const LandscapeGuard: React.FC = () => {
       role="dialog"
       aria-modal="true"
       aria-label="Rotate device to landscape"
-      className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#08090F]/96 px-6 text-center"
+      className="fixed inset-0 z-[100] flex flex-col items-center justify-center overflow-y-auto bg-[#08090F]/96 landscape-shell text-center"
     >
-      <div className="w-full max-w-sm rounded-3xl border border-[#F5B942]/35 bg-[#111420] p-7">
+      <div className="w-full max-w-sm rounded-3xl border border-[#F5B942]/35 bg-[#111420] p-6 sm:p-7">
         <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#F5B942]/15 text-[#FFD066]">
           <RotateCw className="h-8 w-8" />
         </div>
@@ -75,7 +75,7 @@ export const LandscapeGuard: React.FC = () => {
               soundEngine.playTap();
               setDismissed(true);
             }}
-            className="min-h-[42px] w-full rounded-xl border border-white/12 text-xs font-medium text-[#9CA6C2] hover:text-white"
+            className="min-h-[44px] w-full rounded-xl border border-white/12 text-xs font-medium text-[#9CA6C2] hover:text-white"
           >
             Continue in Portrait Anyway
           </button>
@@ -114,7 +114,7 @@ export const LandscapeFullscreenButton: React.FC<{ className?: string }> = ({
       onClick={() => void handleClick()}
       aria-label={isFs ? 'Exit fullscreen landscape' : 'Enter fullscreen landscape'}
       title={isFs ? 'Exit fullscreen' : 'Landscape fullscreen'}
-      className={`flex h-10 w-10 items-center justify-center rounded-xl border border-white/12 bg-[#121521] text-[#CBD2E6] hover:border-white/30 hover:text-white ${className}`}
+      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-[#121521] text-[#CBD2E6] hover:border-white/30 hover:text-white ${className}`}
     >
       <Maximize2 className="h-4 w-4" />
     </button>

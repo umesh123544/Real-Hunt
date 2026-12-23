@@ -267,7 +267,7 @@ export const LiveCreateRoomScreen: React.FC<{
 
           {mode === GameMode.PvpBattle ? (
             <div className="rounded-2xl border border-[#EF4444]/35 bg-[#EF4444]/10 p-3.5 text-xs leading-relaxed text-[#FECACA]">
-              <strong className="text-white">1v1 Virtual Shooter:</strong> 90s duel with 100 HP each, plasma ammo, Shield, Dash, and live camera person lock or synced hologram rival!
+              <strong className="text-white">1v1 PvP Shooter:</strong> No time limit — detect your opponent with the camera to reveal their side health bar, shoot to drain HP, and last player standing wins!
             </div>
           ) : mode === GameMode.FriendBattle ? (
             <div>
@@ -742,7 +742,7 @@ export const LiveLobbyScreen: React.FC<{
         <button
           onClick={() => void handleLeave()}
           disabled={leaving}
-          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-white/14 bg-[#141724] px-3.5 text-xs font-semibold text-[#FCA5A5] hover:border-[#EF4444]/40 whitespace-nowrap shrink-0"
+          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-white/14 bg-[#141724] px-3.5 text-xs font-semibold text-[#FCA5A5] hover:border-[#EF4444]/40 whitespace-nowrap shrink-0"
         >
           <LogOut className="h-4 w-4" />
           <span>{leaving ? 'Leaving...' : 'Leave'}</span>
@@ -765,7 +765,7 @@ export const LiveLobbyScreen: React.FC<{
               <button
                 type="button"
                 onClick={() => launchMatchOnce(room)}
-                className="inline-flex min-h-[40px] items-center justify-center rounded-xl bg-[#F5B942] px-4 text-xs font-bold text-[#08090F] hover:bg-[#FFD066]"
+                className="inline-flex min-h-[42px] items-center justify-center rounded-xl bg-[#F5B942] px-4 text-xs font-bold text-[#08090F] hover:bg-[#FFD066]"
               >
                 Enter Game Now
               </button>
@@ -785,14 +785,14 @@ export const LiveLobbyScreen: React.FC<{
             <div className="mt-3 flex items-center gap-2">
               <button
                 onClick={handleCopy}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-white/12 bg-[#141724] px-3 text-xs font-semibold text-white"
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-white/12 bg-[#141724] px-3 text-xs font-semibold text-white"
               >
                 {copied ? <Check className="h-3.5 w-3.5 text-[#34D399]" /> : <Copy className="h-3.5 w-3.5" />}
                 <span>{copied ? 'Copied' : 'Copy Code'}</span>
               </button>
               <button
                 onClick={() => void handleShare()}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#1D243A] px-3 text-xs font-semibold text-[#93C5FD]"
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#1D243A] px-3 text-xs font-semibold text-[#93C5FD]"
               >
                 <Share2 className="h-3.5 w-3.5" />
                 <span>{sharedNotice ? 'Copied' : 'Share'}</span>

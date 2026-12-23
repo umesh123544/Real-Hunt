@@ -542,7 +542,7 @@ export const CreateRoomScreen: React.FC<{
   };
 
   return (
-    <div className="mx-auto w-full max-w-xl px-4 pb-28 pt-safe sm:px-6 sm:pb-12 sm:pt-6 animate-screen-enter">
+    <div className="mx-auto w-full max-w-xl landscape-shell pb-safe-nav sm:pb-12 animate-screen-enter">
       <div className="flex items-center gap-3">
         <button
           onClick={() => {
@@ -697,7 +697,7 @@ export const JoinRoomScreen: React.FC<{
   };
 
   return (
-    <div className="mx-auto w-full max-w-md px-4 pb-28 pt-safe sm:px-6 sm:pb-12 sm:pt-6 animate-screen-enter">
+    <div className="mx-auto w-full max-w-md landscape-shell pb-safe-nav sm:pb-12 animate-screen-enter">
       <div className="flex items-center gap-3">
         <button
           onClick={() => {
@@ -776,7 +776,7 @@ export const LobbyScreen: React.FC<{
   };
 
   return (
-    <div className="mx-auto w-full max-w-xl px-4 pb-28 pt-safe sm:px-6 sm:pb-12 sm:pt-6 animate-screen-enter">
+    <div className="mx-auto w-full max-w-xl landscape-shell pb-safe-nav sm:pb-12 animate-screen-enter">
       <div className="flex items-center gap-3">
         <button
           onClick={() => {

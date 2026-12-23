@@ -727,9 +727,9 @@ service cloud.firestore {
         && isValidRoomCode(data.roomCode)
         && isValidId(data.hostId)
         && data.status in ['active', 'ended']
-        && data.durationSec is int && data.durationSec == 90
-        && data.startAtMs is int && data.startAtMs > 0
-        && data.endAtMs is int && data.endAtMs > data.startAtMs
+        && data.durationSec is number && (data.durationSec == 0 || data.durationSec == 90)
+        && data.startAtMs is number && data.startAtMs > 0
+        && data.endAtMs is number && (data.endAtMs == 0 || data.endAtMs > data.startAtMs)
         && data.playerIds is list && data.playerIds.size() == 2
         && data.players is map
         && data.winnerId is string && data.winnerId.size() <= 128
@@ -757,20 +757,16 @@ service cloud.firestore {
 
       allow update: if isSignedIn()
         && isValidId(matchId)
-        && isValidPvpMatch(incoming(), matchId)
         && (request.auth.uid in existing().playerIds)
-        && incoming().matchId == existing().matchId
-        && incoming().roomCode == existing().roomCode
-        && incoming().hostId == existing().hostId
-        && incoming().playerIds == existing().playerIds
-        && incoming().durationSec == existing().durationSec
-        && incoming().startAtMs == existing().startAtMs
-        && incoming().endAtMs == existing().endAtMs
-        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
         && (
           // Active combat updates (position, shield, dodge, shots, hits, KO ending)
           (
             existing().status == 'active'
+            && incoming().status in ['active', 'ended']
+            && incoming().winnerId is string
+            && incoming().winnerId.size() <= 128
+            && incoming().players is map
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'players', 'status', 'winnerId', 'updatedAt'
             ])
@@ -789,7 +785,9 @@ service cloud.firestore {
           (
             existing().status == 'ended'
             && existing().nextMatchId == ''
-            && incoming().nextMatchId != ''
+            && incoming().nextMatchId is string
+            && incoming().nextMatchId.size() >= 1
+            && incoming().nextMatchId.size() <= 128
             && incoming().diff(existing()).affectedKeys().hasOnly(['nextMatchId', 'updatedAt'])
             && existsAfter(/databases/$(database)/documents/pvpMatches/$(incoming().nextMatchId))
           )

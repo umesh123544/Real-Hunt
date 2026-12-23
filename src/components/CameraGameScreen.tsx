@@ -577,11 +577,11 @@ export const CameraGameScreen: React.FC<CameraGameScreenProps> = ({
             </div>
           )}
 
-          <div className="flex items-end justify-between gap-3">
+          <div className="flex items-end justify-between gap-2">
             {/* Left Thumb Zone: Virtual Movement Joystick + Compact Radar */}
-            <div className="flex items-end gap-2.5">
+            <div className="flex shrink-0 items-end gap-2">
               <MovementJoystick movementRef={movementRef} disabled={isPaused} />
-              <div className="flex flex-col items-center gap-1.5">
+              <div className="flex shrink-0 flex-col items-center gap-1.5">
                 <LiveRadar blips={radarBlips} />
                 <div className="rounded-xl border border-white/12 bg-[#0B0D16]/88 px-2.5 py-1 text-center">
                   <div className="font-display text-sm font-bold leading-none text-white tabular-nums">
@@ -597,8 +597,8 @@ export const CameraGameScreen: React.FC<CameraGameScreenProps> = ({
             </div>
 
             {/* Right Thumb Zone: Utility Row + Primary Grab Button */}
-            <div className="flex items-end gap-2.5">
-              <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
+            <div className="flex shrink-0 items-end gap-2">
+              <div className="pointer-events-auto flex flex-nowrap items-center gap-1.5">
                 <RecenterButton onPress={() => commandRef.current.recenter?.()} />
                 <button
                   onClick={() => void handleToggleGyro()}
@@ -685,7 +685,7 @@ export const CameraGameScreen: React.FC<CameraGameScreenProps> = ({
                 stopCameraStream();
                 onExit();
               }}
-              className="mt-2 min-h-[40px] w-full rounded-xl text-xs sm:text-sm font-medium text-[#A8B0C8] hover:text-white"
+              className="mt-2 min-h-[44px] w-full rounded-xl text-xs sm:text-sm font-medium text-[#A8B0C8] hover:text-white"
             >
               Exit to Dashboard
             </button>

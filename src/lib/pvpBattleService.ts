@@ -11,6 +11,8 @@ import { AvatarId } from '../types/game';
 import { OperationType, auth, db, handleFirestoreError } from './firebase';
 import { MultiplayerRoomDoc, RoomPlayerDoc } from './multiplayerService';
 
+import { PVP_WEAPONS, PvpWeaponId } from './pvpWeapons';
+
 export interface PvpPlayerState {
   uid: string;
   username: string;
@@ -18,6 +20,9 @@ export interface PvpPlayerState {
   hp: number;
   maxHp: number;
   posX: number; // -1..1 horizontal arena position
+  weaponId?: PvpWeaponId;
+  lastShotWeapon?: PvpWeaponId;
+  lastHitCrit?: boolean;
   shieldUntilMs: number;
   dodgeUntilMs: number;
   lastShotAtMs: number;
@@ -45,7 +50,7 @@ export interface PvpMatchDoc {
   updatedAt?: Timestamp | null;
 }
 
-export const PVP_DURATION_SEC = 90;
+export const PVP_DURATION_SEC = 0; // Unlimited time: last player standing wins!
 export const PVP_MAX_HP = 100;
 export const PVP_SHIELD_MS = 2200;
 export const PVP_DODGE_MS = 650;
@@ -67,6 +72,9 @@ function makeInitialPlayer(
     hp: PVP_MAX_HP,
     maxHp: PVP_MAX_HP,
     posX: 0,
+    weaponId: 'rifle',
+    lastShotWeapon: 'rifle',
+    lastHitCrit: false,
     shieldUntilMs: 0,
     dodgeUntilMs: 0,
     lastShotAtMs: 0,
@@ -106,10 +114,10 @@ export async function createPvpMatch(
   const p1 = players.find((p) => p.uid === room.hostId) ?? players[0];
   const p2 = players.find((p) => p.uid !== p1.uid) ?? players[1];
 
-  const now = Date.now();
+  const now = Math.floor(Date.now());
   const matchId = `pvp_${room.code}_${now.toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
   const startAtMs = now + 4000;
-  const endAtMs = startAtMs + PVP_DURATION_SEC * 1000;
+  const endAtMs = 0;
 
   const docData: PvpMatchDoc = {
     matchId,
@@ -217,36 +225,63 @@ export async function activatePvpDodge(matchId: string, nextPosX: number): Promi
   }
 }
 
+export async function selectPvpWeapon(
+  matchId: string,
+  weaponId: PvpWeaponId
+): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return;
+  const ref = doc(db, 'pvpMatches', matchId);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return;
+      const m = snap.data() as PvpMatchDoc;
+      if (m.status !== 'active' || !m.players[uid]) return;
+      tx.update(ref, {
+        [`players.${uid}.weaponId`]: weaponId,
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch {
+    // non-fatal weapon sync drop
+  }
+}
+
 export async function firePvpShot(
   matchId: string,
   landedHit: boolean,
-  isCritical = false
-): Promise<{ hit: boolean; damage: number; blocked: boolean; dodged: boolean }> {
+  isCritical = false,
+  weaponId: PvpWeaponId = 'rifle'
+): Promise<{ hit: boolean; damage: number; blocked: boolean; dodged: boolean; crit: boolean }> {
   const uid = auth.currentUser?.uid;
-  if (!uid) return { hit: false, damage: 0, blocked: false, dodged: false };
+  if (!uid) return { hit: false, damage: 0, blocked: false, dodged: false, crit: false };
 
+  const spec = PVP_WEAPONS[weaponId] ?? PVP_WEAPONS.rifle;
   const ref = doc(db, 'pvpMatches', matchId);
   try {
     return await runTransaction(db, async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists()) {
-        return { hit: false, damage: 0, blocked: false, dodged: false };
+        return { hit: false, damage: 0, blocked: false, dodged: false, crit: false };
       }
       const m = snap.data() as PvpMatchDoc;
       const now = Date.now();
-      if (m.status !== 'active' || now < m.startAtMs - 500 || now > m.endAtMs + 1500) {
-        return { hit: false, damage: 0, blocked: false, dodged: false };
+      if (m.status !== 'active' || now < m.startAtMs - 500) {
+        return { hit: false, damage: 0, blocked: false, dodged: false, crit: false };
       }
 
       const oppId = m.playerIds.find((id) => id !== uid);
       const me = m.players[uid];
       const opp = oppId ? m.players[oppId] : undefined;
       if (!me || !opp || !oppId) {
-        return { hit: false, damage: 0, blocked: false, dodged: false };
+        return { hit: false, damage: 0, blocked: false, dodged: false, crit: false };
       }
 
       const nextMe: PvpPlayerState = {
         ...me,
+        weaponId: spec.id,
+        lastShotWeapon: spec.id,
         lastShotAtMs: now,
         shotsFired: me.shotsFired + 1,
       };
@@ -256,7 +291,7 @@ export async function firePvpShot(
           players: { ...m.players, [uid]: nextMe },
           updatedAt: serverTimestamp(),
         });
-        return { hit: false, damage: 0, blocked: false, dodged: false };
+        return { hit: false, damage: 0, blocked: false, dodged: false, crit: false };
       }
 
       const oppDodging = opp.dodgeUntilMs > now;
@@ -265,12 +300,12 @@ export async function firePvpShot(
           players: { ...m.players, [uid]: nextMe },
           updatedAt: serverTimestamp(),
         });
-        return { hit: false, damage: 0, blocked: false, dodged: true };
+        return { hit: false, damage: 0, blocked: false, dodged: true, crit: false };
       }
 
       const oppShielded = opp.shieldUntilMs > now;
-      const rawDamage = isCritical ? 28 : 18;
-      const damage = oppShielded ? 4 : rawDamage;
+      const rawDamage = isCritical ? spec.critDamage : spec.damage;
+      const damage = oppShielded ? Math.max(2, Math.round(rawDamage * 0.2)) : rawDamage;
       const nextOppHp = Math.max(0, opp.hp - damage);
 
       nextMe.shotsHit = me.shotsHit + 1;
@@ -281,6 +316,7 @@ export async function firePvpShot(
         hp: nextOppHp,
         lastHitAtMs: now,
         lastHitDamage: damage,
+        lastHitCrit: isCritical,
       };
 
       const ended = nextOppHp <= 0;
@@ -295,11 +331,11 @@ export async function firePvpShot(
         updatedAt: serverTimestamp(),
       });
 
-      return { hit: true, damage, blocked: oppShielded, dodged: false };
+      return { hit: true, damage, blocked: oppShielded, dodged: false, crit: isCritical };
     });
   } catch (error) {
     console.error('[PVP BATTLE] Shot transaction error:', error);
-    return { hit: false, damage: 0, blocked: false, dodged: false };
+    return { hit: false, damage: 0, blocked: false, dodged: false, crit: false };
   }
 }
 
@@ -352,10 +388,10 @@ export async function launchPvpRematch(prev: PvpMatchDoc): Promise<PvpMatchDoc> 
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('Please sign in first.');
 
-  const now = Date.now();
+  const now = Math.floor(Date.now());
   const nextMatchId = `pvp_${prev.roomCode}_${now.toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
   const startAtMs = now + 4000;
-  const endAtMs = startAtMs + PVP_DURATION_SEC * 1000;
+  const endAtMs = 0;
 
   const [idA, idB] = prev.playerIds;
   const pA = prev.players[idA];

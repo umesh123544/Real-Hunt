@@ -36,7 +36,6 @@ export const MovementJoystick: React.FC<MovementJoystickProps> = ({
   });
   const [active, setActive] = useState(false);
 
-  const MAX_RADIUS = 34;
   const DEADZONE = 0.1;
 
   const resetStick = useCallback(() => {
@@ -55,17 +54,18 @@ export const MovementJoystick: React.FC<MovementJoystickProps> = ({
       const cy = rect.top + rect.height / 2;
       let dx = clientX - cx;
       let dy = clientY - cy;
+      const maxRadius = Math.max(24, rect.width * 0.32);
       const dist = Math.hypot(dx, dy);
 
-      if (dist > MAX_RADIUS) {
-        dx = (dx / dist) * MAX_RADIUS;
-        dy = (dy / dist) * MAX_RADIUS;
+      if (dist > maxRadius) {
+        dx = (dx / dist) * maxRadius;
+        dy = (dy / dist) * maxRadius;
       }
 
       setKnobOffset({ x: dx, y: dy });
 
-      const nx = dx / MAX_RADIUS;
-      const ny = -dy / MAX_RADIUS; // screen up => forward (+y)
+      const nx = dx / maxRadius;
+      const ny = -dy / maxRadius; // screen up => forward (+y)
       const mag = Math.hypot(nx, ny);
       if (mag < DEADZONE) {
         movementRef.current = { x: 0, y: 0 };
@@ -107,7 +107,7 @@ export const MovementJoystick: React.FC<MovementJoystickProps> = ({
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
       style={{ touchAction: 'none' }}
-      className={`pointer-events-auto relative flex h-24 w-24 sm:h-28 sm:w-28 items-center justify-center rounded-full border bg-[#0B0D16]/70 select-none transition-colors ${
+      className={`pointer-events-auto relative flex h-[88px] w-[88px] sm:h-24 sm:w-24 md:h-28 md:w-28 shrink-0 items-center justify-center rounded-full border bg-[#0B0D16]/70 select-none transition-colors ${
         active
           ? 'border-[#F5B942]/70'
           : 'border-white/20 hover:border-white/35'
@@ -144,12 +144,12 @@ interface LiveRadarProps {
  * current heading and walked position.
  */
 export const LiveRadar: React.FC<LiveRadarProps> = ({ blips }) => {
-  const RADIUS = 34;
+  const RADIUS = 28;
 
   return (
     <div
       aria-label="Treasure radar"
-      className="pointer-events-none relative flex h-[80px] w-[80px] sm:h-[88px] sm:w-[88px] items-center justify-center rounded-full border border-white/18 bg-[#0B0D16]/85 overflow-hidden"
+      className="pointer-events-none relative flex h-[72px] w-[72px] sm:h-[82px] sm:w-[82px] shrink-0 items-center justify-center rounded-full border border-white/18 bg-[#0B0D16]/85 overflow-hidden"
     >
       {/* Range rings */}
       <div className="absolute inset-2.5 rounded-full border border-white/10" />
@@ -236,7 +236,7 @@ export const CenterCollectButton: React.FC<CenterCollectButtonProps> = ({
           ? `Collect ${meta.label}`
           : 'Aim crosshair at treasure to collect'
       }
-      className={`pointer-events-auto relative flex h-16 w-16 sm:h-[72px] sm:w-[72px] flex-col items-center justify-center rounded-full border-2 font-display transition-all active:scale-95 ${
+      className={`pointer-events-auto relative flex h-16 w-16 sm:h-[72px] sm:w-[72px] shrink-0 flex-col items-center justify-center rounded-full border-2 font-display transition-all active:scale-95 ${
         locked
           ? 'border-[#FFD066] bg-[#F5B942] text-[#08090F] shadow-[0_0_24px_rgba(245,185,66,0.5)]'
           : 'border-white/25 bg-[#0B0D16]/85 text-[#CBD2E6]'
@@ -264,7 +264,7 @@ export const RecenterButton: React.FC<RecenterButtonProps> = ({ onPress }) => (
     }}
     aria-label="Recenter camera view and position"
     title="Recenter view (R)"
-    className="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-[#0B0D16]/88 text-[#CBD2E6] hover:text-white active:scale-95"
+    className="pointer-events-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-[#0B0D16]/88 text-[#CBD2E6] hover:text-white active:scale-95"
   >
     <RotateCcw className="h-4 w-4" />
   </button>
