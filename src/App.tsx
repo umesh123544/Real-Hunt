@@ -98,6 +98,7 @@ import { CameraGameScreen } from './components/CameraGameScreen';
 import { RealHuntCameraScreen } from './components/RealHuntCameraScreen';
 import { FriendBattleScreen } from './components/FriendBattleScreen';
 import { HideSeekScreen } from './components/HideSeekScreen';
+import { PvpBattleScreen } from './components/PvpBattleScreen';
 import { LandscapeGuard } from './components/LandscapeGuard';
 
 const BOTTOM_NAV_SCREENS = new Set<AppScreen>([
@@ -190,7 +191,9 @@ export default function App() {
           setScreen(
             roomData.mode === GameMode.HideSeek
               ? AppScreen.HideSeek
-              : AppScreen.FriendBattle
+              : roomData.mode === GameMode.PvpBattle
+                ? AppScreen.PvpBattle
+                : AppScreen.FriendBattle
           );
         } else {
           setScreen(AppScreen.Lobby);
@@ -401,7 +404,9 @@ export default function App() {
               setScreen(
                 room.mode === GameMode.HideSeek
                   ? AppScreen.HideSeek
-                  : AppScreen.FriendBattle
+                  : room.mode === GameMode.PvpBattle
+                    ? AppScreen.PvpBattle
+                    : AppScreen.FriendBattle
               );
             } else {
               saveActiveSession(room.code, room.currentMatchId || null);
@@ -427,7 +432,9 @@ export default function App() {
               setScreen(
                 room.mode === GameMode.HideSeek
                   ? AppScreen.HideSeek
-                  : AppScreen.FriendBattle
+                  : room.mode === GameMode.PvpBattle
+                    ? AppScreen.PvpBattle
+                    : AppScreen.FriendBattle
               );
             }
           }}
@@ -464,6 +471,26 @@ export default function App() {
 
       {screen === AppScreen.HideSeek && activeRoom && activeBattleMatchId && authUser && (
         <HideSeekScreen
+          matchId={activeBattleMatchId}
+          roomCode={activeRoom.code}
+          authUser={authUser}
+          settings={settings}
+          onToggleMute={handleToggleMute}
+          onSwitchMatch={(nextMatchId) => {
+            setActiveBattleMatchId(nextMatchId);
+            saveActiveSession(activeRoom.code, nextMatchId);
+          }}
+          onExit={() => {
+            clearActiveSession();
+            setActiveBattleMatchId(null);
+            setActiveRoom(null);
+            setScreen(AppScreen.Dashboard);
+          }}
+        />
+      )}
+
+      {screen === AppScreen.PvpBattle && activeRoom && activeBattleMatchId && authUser && (
+        <PvpBattleScreen
           matchId={activeBattleMatchId}
           roomCode={activeRoom.code}
           authUser={authUser}

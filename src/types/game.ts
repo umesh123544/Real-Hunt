@@ -11,6 +11,7 @@ export enum AppScreen {
   CameraGame = 'camera-game',
   FriendBattle = 'friend-battle',
   HideSeek = 'hide-seek',
+  PvpBattle = 'pvp-battle',
   Scoreboard = 'scoreboard',
   Results = 'results',
   Profile = 'profile',
@@ -22,6 +23,7 @@ export enum GameMode {
   RealHunt = 'real_hunt',
   HideSeek = 'hide_seek',
   FriendBattle = 'friend_battle',
+  PvpBattle = 'pvp_battle',
 }
 
 export enum TreasureKind {

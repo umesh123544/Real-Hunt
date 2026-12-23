@@ -42,6 +42,7 @@ import {
 } from '../lib/multiplayerService';
 import { createBattleMatch } from '../lib/battleService';
 import { createHideSeekMatch } from '../lib/hideSeekService';
+import { createPvpMatch } from '../lib/pvpBattleService';
 import { AvatarBadge } from './AvatarBadge';
 import { soundEngine } from '../lib/audio';
 
@@ -159,8 +160,14 @@ export const LiveCreateRoomScreen: React.FC<{
   onOpenGuide,
   onBack,
 }) => {
-  const [mode, setMode] = useState<GameMode.FriendBattle | GameMode.HideSeek>(
-    initialMode === GameMode.HideSeek ? GameMode.HideSeek : GameMode.FriendBattle
+  const [mode, setMode] = useState<
+    GameMode.FriendBattle | GameMode.HideSeek | GameMode.PvpBattle
+  >(
+    initialMode === GameMode.HideSeek
+      ? GameMode.HideSeek
+      : initialMode === GameMode.PvpBattle
+      ? GameMode.PvpBattle
+      : GameMode.PvpBattle
   );
   const [maxPlayers, setMaxPlayers] = useState(4);
   const [selectedTreasure, setSelectedTreasure] = useState<TreasureKind>(
@@ -228,9 +235,10 @@ export const LiveCreateRoomScreen: React.FC<{
           <div className="flex flex-col gap-4">
           <div>
             <span className="text-xs font-semibold text-[#CBD2E6]">Multiplayer Mode</span>
-            <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+            <div className="mt-2.5 grid grid-cols-3 gap-2">
               {[
-                { id: GameMode.FriendBattle, label: 'Friend Battle' },
+                { id: GameMode.PvpBattle, label: '1v1 PvP' },
+                { id: GameMode.FriendBattle, label: 'Treasure Race' },
                 { id: GameMode.HideSeek, label: 'Hide & Seek' },
               ].map((opt) => (
                 <button
@@ -238,9 +246,14 @@ export const LiveCreateRoomScreen: React.FC<{
                   type="button"
                   onClick={() => {
                     soundEngine.playTap();
-                    setMode(opt.id as GameMode.FriendBattle | GameMode.HideSeek);
+                    setMode(
+                      opt.id as
+                        | GameMode.FriendBattle
+                        | GameMode.HideSeek
+                        | GameMode.PvpBattle
+                    );
                   }}
-                  className={`min-h-[46px] rounded-xl border text-sm font-semibold transition-colors ${
+                  className={`min-h-[46px] rounded-xl border px-2 text-xs font-semibold transition-colors ${
                     mode === opt.id
                       ? 'border-[#60A5FA] bg-[#3B82F6]/18 text-white'
                       : 'border-white/10 bg-[#0B0D16] text-[#A8B0C8]'
@@ -252,7 +265,11 @@ export const LiveCreateRoomScreen: React.FC<{
             </div>
           </div>
 
-          {mode === GameMode.FriendBattle ? (
+          {mode === GameMode.PvpBattle ? (
+            <div className="rounded-2xl border border-[#EF4444]/35 bg-[#EF4444]/10 p-3.5 text-xs leading-relaxed text-[#FECACA]">
+              <strong className="text-white">1v1 Virtual Shooter:</strong> 90s duel with 100 HP each, plasma ammo, Shield, Dash, and live camera person lock or synced hologram rival!
+            </div>
+          ) : mode === GameMode.FriendBattle ? (
             <div>
               <span className="text-xs font-semibold text-[#CBD2E6]">Max Players</span>
               <div className="mt-2.5 grid grid-cols-3 gap-2">
@@ -663,6 +680,14 @@ export const LiveLobbyScreen: React.FC<{
           startAtMs: hsMatch.hideEndAtMs - 60_000,
           currentMatchId: hsMatch.matchId,
         });
+      } else if (room.mode === GameMode.PvpBattle) {
+        const pvp = await createPvpMatch(room, players);
+        launchMatchOnce({
+          ...room,
+          status: 'starting',
+          startAtMs: pvp.startAtMs,
+          currentMatchId: pvp.matchId,
+        });
       } else {
         const createdMatch = await createBattleMatch(room, players);
         launchMatchOnce({
@@ -704,7 +729,11 @@ export const LiveLobbyScreen: React.FC<{
       <div className="flex items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-xl font-bold text-white sm:text-2xl">
-            {room.mode === GameMode.HideSeek ? 'Hide & Seek Lobby' : 'Friend Battle Lobby'}
+            {room.mode === GameMode.HideSeek
+              ? 'Hide & Seek Lobby'
+              : room.mode === GameMode.PvpBattle
+              ? '1v1 PvP Battle Lobby'
+              : 'Friend Battle Lobby'}
           </h1>
           <p className="text-[11px] text-[#60A5FA]">
             Host: {room.hostName} · Live Firestore sync

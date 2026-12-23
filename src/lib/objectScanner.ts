@@ -87,6 +87,32 @@ export async function detectRealObjects(
 }
 
 /**
+ * Detects people inside the live camera feed for 1v1 PvP camera targeting.
+ * Kept separate from detectRealObjects so Real Hunt & Hide & Seek hide strictly inside objects.
+ */
+export async function detectPeople(
+  model: CocoSsd.ObjectDetection,
+  video: HTMLVideoElement,
+  minScore = 0.42
+): Promise<DetectedRealObject[]> {
+  if (video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) {
+    return [];
+  }
+
+  const predictions = await model.detect(video, 5, minScore);
+  return predictions
+    .filter((pred) => pred.class.toLowerCase() === 'person' && pred.score >= minScore)
+    .map((pred, idx) => ({
+      id: `person_${idx}`,
+      className: 'person',
+      label: 'Rival',
+      score: pred.score,
+      bbox: pred.bbox as [number, number, number, number],
+    }))
+    .sort((a, b) => b.score - a.score);
+}
+
+/**
  * Maps a bounding box from native video pixel dimensions into screen coordinates
  * matching `<video className="object-cover" />` accurately on any aspect ratio.
  */

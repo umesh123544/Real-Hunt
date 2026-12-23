@@ -28,7 +28,7 @@ export interface MultiplayerRoomDoc {
   code: string;
   hostId: string;
   hostName: string;
-  mode: GameMode.FriendBattle | GameMode.HideSeek;
+  mode: GameMode.FriendBattle | GameMode.HideSeek | GameMode.PvpBattle;
   difficulty: DifficultyLevel;
   status: RoomStatus;
   maxPlayers: number;
@@ -94,7 +94,7 @@ export async function syncPlayerProfile(profile: PlayerProfile): Promise<void> {
 }
 
 export interface CreateRoomParams {
-  mode: GameMode.FriendBattle | GameMode.HideSeek;
+  mode: GameMode.FriendBattle | GameMode.HideSeek | GameMode.PvpBattle;
   difficulty: DifficultyLevel;
   maxPlayers: number;
   selectedTreasure: TreasureKind;
@@ -110,7 +110,7 @@ export async function createMultiplayerRoom(
 
   const hostName = safeUsername(params.profile.username);
   const clampedMax =
-    params.mode === GameMode.HideSeek
+    params.mode === GameMode.HideSeek || params.mode === GameMode.PvpBattle
       ? 2
       : Math.min(4, Math.max(2, params.maxPlayers));
   const clue = params.clueText.trim().slice(0, 120);

@@ -261,10 +261,10 @@ export const DashboardScreen: React.FC<{
                 <div className="flex flex-1 flex-col p-4">
                   <h3 className="font-display text-lg font-bold text-white">Friend Battle</h3>
                   <p className="mt-1 text-xs leading-relaxed text-[#A8B0C8]">
-                    Race 2–4 friends with room codes, synchronized timers, and live score rankings.
+                    Battle 1v1 in a camera PvP shooter or race 2–4 friends for treasures with live sync.
                   </p>
                   <span className="mt-3 text-xs font-semibold text-[#60A5FA]">
-                    Live lobby · Phase 3
+                    Live 1v1 PvP · 2–4p Race
                   </span>
                 </div>
               </button>

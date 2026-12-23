@@ -33,7 +33,7 @@ service cloud.firestore {
     }
 
     function isValidMode(mode) {
-      return mode in ['friend_battle', 'hide_seek'];
+      return mode in ['friend_battle', 'hide_seek', 'pvp_battle'];
     }
 
     function isValidDifficulty(diff) {
@@ -682,6 +682,93 @@ service cloud.firestore {
             && incoming().nextMatchId != ''
             && incoming().diff(existing()).affectedKeys().hasOnly(['nextMatchId', 'updatedAt'])
             && existsAfter(/databases/$(database)/documents/hideSeek/$(incoming().nextMatchId))
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // ---- 1v1 PvP Virtual Shooter Matches (/pvpMatches/{matchId}) ----
+    function isValidPvpMatch(data, matchId) {
+      return data.keys().hasAll([
+          'matchId', 'roomCode', 'hostId', 'status', 'durationSec',
+          'startAtMs', 'endAtMs', 'playerIds', 'players',
+          'winnerId', 'rematchVotes', 'nextMatchId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'matchId', 'roomCode', 'hostId', 'status', 'durationSec',
+          'startAtMs', 'endAtMs', 'playerIds', 'players',
+          'winnerId', 'rematchVotes', 'nextMatchId', 'createdAt', 'updatedAt'
+        ])
+        && data.matchId == matchId && isValidId(matchId)
+        && isValidRoomCode(data.roomCode)
+        && isValidId(data.hostId)
+        && data.status in ['active', 'ended']
+        && data.durationSec is int && data.durationSec == 90
+        && data.startAtMs is int && data.startAtMs > 0
+        && data.endAtMs is int && data.endAtMs > data.startAtMs
+        && data.playerIds is list && data.playerIds.size() == 2
+        && data.players is map
+        && data.winnerId is string && data.winnerId.size() <= 128
+        && data.rematchVotes is list && data.rematchVotes.size() <= 2
+        && data.nextMatchId is string && data.nextMatchId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    match /pvpMatches/{matchId} {
+      allow get: if isSignedIn()
+        && isValidId(matchId)
+        && (request.auth.uid in existing().playerIds);
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidId(matchId)
+        && isValidPvpMatch(incoming(), matchId)
+        && (request.auth.uid in incoming().playerIds)
+        && incoming().status == 'active'
+        && incoming().winnerId == ''
+        && incoming().rematchVotes.size() == 0
+        && incoming().nextMatchId == ''
+        && incoming().createdAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(matchId)
+        && isValidPvpMatch(incoming(), matchId)
+        && (request.auth.uid in existing().playerIds)
+        && incoming().matchId == existing().matchId
+        && incoming().roomCode == existing().roomCode
+        && incoming().hostId == existing().hostId
+        && incoming().playerIds == existing().playerIds
+        && incoming().durationSec == existing().durationSec
+        && incoming().startAtMs == existing().startAtMs
+        && incoming().endAtMs == existing().endAtMs
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Active combat updates (position, shield, dodge, shots, hits, KO ending)
+          (
+            existing().status == 'active'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'players', 'status', 'winnerId', 'updatedAt'
+            ])
+          )
+          ||
+          // Rematch vote
+          (
+            existing().status == 'ended'
+            && !(request.auth.uid in existing().rematchVotes)
+            && (request.auth.uid in incoming().rematchVotes)
+            && incoming().rematchVotes.size() == existing().rematchVotes.size() + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['rematchVotes', 'updatedAt'])
+          )
+          ||
+          // Launch next rematch
+          (
+            existing().status == 'ended'
+            && existing().nextMatchId == ''
+            && incoming().nextMatchId != ''
+            && incoming().diff(existing()).affectedKeys().hasOnly(['nextMatchId', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/pvpMatches/$(incoming().nextMatchId))
           )
         );
 
