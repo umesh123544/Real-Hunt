@@ -1,0 +1,167 @@
+import type * as CocoSsd from '@tensorflow-models/coco-ssd';
+
+export interface DetectedRealObject {
+  id: string;
+  className: string; // raw COCO-SSD label (e.g. "chair", "bottle")
+  label: string; // friendly display name (e.g. "Chair", "Bottle")
+  score: number; // confidence 0..1
+  bbox: [number, number, number, number]; // [x, y, width, height] in video pixel coords
+}
+
+export interface ScreenRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  centerX: number;
+  centerY: number;
+}
+
+// Classes we skip so keys/boxes hide inside physical objects, not people
+const IGNORED_CLASSES = new Set(['person']);
+
+let modelPromise: Promise<CocoSsd.ObjectDetection> | null = null;
+let loadedModel: CocoSsd.ObjectDetection | null = null;
+
+export function formatObjectLabel(className: string): string {
+  return className
+    .split(/[\s_]+/)
+    .map((word) => (word ? word[0].toUpperCase() + word.slice(1) : ''))
+    .join(' ');
+}
+
+/**
+ * Lazily loads TensorFlow.js + lightweight COCO-SSD (lite_mobilenet_v2) for
+ * fast on-device real-object detection inside Android Chrome.
+ */
+export async function loadObjectScanner(): Promise<CocoSsd.ObjectDetection> {
+  if (loadedModel) return loadedModel;
+  if (!modelPromise) {
+    modelPromise = (async () => {
+      const tf = await import('@tensorflow/tfjs');
+      await tf.ready();
+      const cocoSsd = await import('@tensorflow-models/coco-ssd');
+      const model = await cocoSsd.load({ base: 'lite_mobilenet_v2' });
+      loadedModel = model;
+      return model;
+    })().catch((err) => {
+      modelPromise = null;
+      throw err;
+    });
+  }
+  return modelPromise;
+}
+
+export async function detectRealObjects(
+  model: CocoSsd.ObjectDetection,
+  video: HTMLVideoElement,
+  minScore = 0.36
+): Promise<DetectedRealObject[]> {
+  if (video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) {
+    return [];
+  }
+
+  const predictions = await model.detect(video, 10, minScore);
+  const results: DetectedRealObject[] = [];
+
+  predictions.forEach((pred, idx) => {
+    const className = pred.class.toLowerCase();
+    if (IGNORED_CLASSES.has(className)) return;
+    if (pred.score < minScore) return;
+
+    const [x, y, w, h] = pred.bbox;
+    if (w < 24 || h < 24) return;
+
+    results.push({
+      id: `${className}_${idx}`,
+      className,
+      label: formatObjectLabel(className),
+      score: pred.score,
+      bbox: [x, y, w, h],
+    });
+  });
+
+  // Sort largest / highest confidence first for clean picking
+  results.sort((a, b) => b.score - a.score);
+  return results;
+}
+
+/**
+ * Maps a bounding box from native video pixel dimensions into screen coordinates
+ * matching `<video className="object-cover" />` accurately on any aspect ratio.
+ */
+export function mapBboxToCoverScreen(
+  bbox: [number, number, number, number],
+  videoWidth: number,
+  videoHeight: number,
+  viewportWidth: number,
+  viewportHeight: number,
+  mirrored = false
+): ScreenRect {
+  const [x, y, w, h] = bbox;
+  if (!videoWidth || !videoHeight) {
+    return {
+      left: 0,
+      top: 0,
+      width: 0,
+      height: 0,
+      centerX: viewportWidth / 2,
+      centerY: viewportHeight / 2,
+    };
+  }
+
+  const videoAspect = videoWidth / videoHeight;
+  const viewAspect = viewportWidth / Math.max(viewportHeight, 1);
+
+  let scale = 1;
+  let offsetX = 0;
+  let offsetY = 0;
+
+  if (viewAspect > videoAspect) {
+    // Video fills width; cropped vertically
+    scale = viewportWidth / videoWidth;
+    offsetY = (viewportHeight - videoHeight * scale) / 2;
+  } else {
+    // Video fills height; cropped horizontally
+    scale = viewportHeight / videoHeight;
+    offsetX = (viewportWidth - videoWidth * scale) / 2;
+  }
+
+  let left = x * scale + offsetX;
+  const top = y * scale + offsetY;
+  const width = w * scale;
+  const height = h * scale;
+
+  if (mirrored) {
+    left = viewportWidth - left - width;
+  }
+
+  return {
+    left,
+    top,
+    width,
+    height,
+    centerX: left + width / 2,
+    centerY: top + height / 2,
+  };
+}
+
+/**
+ * Returns true if the screen center crosshair (or a generous aim zone around it)
+ * overlaps the given object's screen rectangle.
+ */
+export function isRectAimedAtCenter(
+  rect: ScreenRect,
+  viewportWidth: number,
+  viewportHeight: number,
+  padding = 28
+): boolean {
+  const cx = viewportWidth / 2;
+  const cy = viewportHeight / 2;
+  return (
+    cx >= rect.left - padding &&
+    cx <= rect.left + rect.width + padding &&
+    cy >= rect.top - padding &&
+    cy <= rect.top + rect.height + padding
+  );
+}

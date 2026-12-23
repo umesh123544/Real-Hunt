@@ -207,10 +207,10 @@ export const DashboardScreen: React.FC<{
                 <div className="flex flex-1 flex-col p-4">
                   <h3 className="font-display text-lg font-bold text-white">Real Hunt</h3>
                   <p className="mt-1 text-xs leading-relaxed text-[#A8B0C8]">
-                    Solo camera overlay chase. Tap 3D coins, diamonds, keys, and chests before time runs out.
+                    Move your camera to scan real objects. Uncover hidden Keys first, then unlock the Treasure Box!
                   </p>
                   <span className="mt-3 text-xs font-semibold text-[#FFD066]">
-                    Playable now · Solo
+                    Live Camera Scan · Solo
                   </span>
                 </div>
               </button>

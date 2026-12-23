@@ -20,7 +20,13 @@ export interface RadarBlip {
   id: string;
   kind: TreasureKind;
   relAngleDeg: number; // -180 to 180 relative to view forward
+  distance?: number; // meters from current camera position
   inView: boolean;
+}
+
+export interface SceneControlCommands {
+  collectCenter?: () => void;
+  recenter?: () => void;
 }
 
 interface TreasureOverlaySceneProps {
@@ -34,6 +40,11 @@ interface TreasureOverlaySceneProps {
   onRadarUpdate: (blips: RadarBlip[]) => void;
   onContextError?: (message: string) => void;
   useGyro: boolean;
+  movementInputRef?: React.MutableRefObject<{ x: number; y: number }>;
+  controlCommandRef?: React.MutableRefObject<SceneControlCommands>;
+  onCenterTargetChange?: (
+    target: { id: string; kind: TreasureKind; distance: number } | null
+  ) => void;
 }
 
 // Pre-allocated math helpers (zero GC inside animation loop)
@@ -68,11 +79,17 @@ export const TreasureOverlayScene: React.FC<TreasureOverlaySceneProps> = ({
   onRadarUpdate,
   onContextError,
   useGyro,
+  movementInputRef,
+  controlCommandRef,
+  onCenterTargetChange,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const onCollectRef = useRef(onCollectTreasure);
   const onRadarRef = useRef(onRadarUpdate);
   const onContextErrorRef = useRef(onContextError);
+  const onCenterTargetRef = useRef(onCenterTargetChange);
+  const movementRef = useRef(movementInputRef);
+  const commandRef = useRef(controlCommandRef);
   const treasuresRef = useRef(treasures);
   const useGyroRef = useRef(useGyro);
   const reducedEffectsRef = useRef(reducedEffects);
@@ -80,6 +97,9 @@ export const TreasureOverlayScene: React.FC<TreasureOverlaySceneProps> = ({
   onCollectRef.current = onCollectTreasure;
   onRadarRef.current = onRadarUpdate;
   onContextErrorRef.current = onContextError;
+  onCenterTargetRef.current = onCenterTargetChange;
+  movementRef.current = movementInputRef;
+  commandRef.current = controlCommandRef;
   treasuresRef.current = treasures;
   useGyroRef.current = useGyro;
   reducedEffectsRef.current = reducedEffects;
@@ -290,58 +310,34 @@ export const TreasureOverlayScene: React.FC<TreasureOverlaySceneProps> = ({
       renderer.compile(scene, camera);
     }
 
-    // View orientation state (drag-to-look + optional gyro parallax)
+    // View orientation + XZ movement state (multi-touch drag-to-look + joystick + WASD + optional gyro)
     let yaw = 0;
     let targetYaw = 0;
     let pitch = 0;
     let targetPitch = 0;
+    let playerX = 0;
+    let playerZ = 0;
+    const ARENA_RADIUS = 4.6;
+    const MOVE_SPEED = 2.8;
+    const keysDown = new Set<string>();
+
     let isDragging = false;
+    let activeLookPointerId: number | null = null;
     let dragMoved = false;
     let pointerDownX = 0;
     let pointerDownY = 0;
     let lastPointerX = 0;
     let lastPointerY = 0;
     let shakeTime = 0;
+    let lastCenterTargetId: string | null = null;
 
-    const handlePointerDown = (e: PointerEvent) => {
-      isDragging = true;
-      dragMoved = false;
-      pointerDownX = e.clientX;
-      pointerDownY = e.clientY;
-      lastPointerX = e.clientX;
-      lastPointerY = e.clientY;
-    };
-
-    const handlePointerMove = (e: PointerEvent) => {
-      if (!isDragging) return;
-      const dx = e.clientX - lastPointerX;
-      const dy = e.clientY - lastPointerY;
-      lastPointerX = e.clientX;
-      lastPointerY = e.clientY;
-
-      if (Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY) > 10) {
-        dragMoved = true;
-      }
-
-      targetYaw += dx * 0.0045;
-      targetPitch = THREE.MathUtils.clamp(targetPitch + dy * 0.0032, -0.55, 0.55);
-    };
-
-    const attemptCollect = (clientX: number, clientY: number) => {
-      const rect = renderer.domElement.getBoundingClientRect();
-      _pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-      _pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-
-      _raycaster.setFromCamera(_pointer, camera);
-      const intersects = _raycaster.intersectObjects(hitMeshes, false);
-      if (intersects.length === 0) return;
-
-      const treasureId = intersects[0].object.userData.treasureId as string | undefined;
-      if (!treasureId) return;
-
-      const entry = runtimeMap.get(treasureId);
-      if (!entry || entry.collecting) return;
-
+    const triggerCollectEntry = (
+      entry: RuntimeTreasure,
+      clientX: number,
+      clientY: number
+    ) => {
+      if (entry.collecting) return;
+      const treasureId = entry.spawn.id;
       entry.collecting = true;
       entry.collectProgress = 0;
       hitMeshes = Array.from(runtimeMap.values())
@@ -374,11 +370,123 @@ export const TreasureOverlayScene: React.FC<TreasureOverlaySceneProps> = ({
       }
     };
 
+    const handlePointerDown = (e: PointerEvent) => {
+      if (activeLookPointerId !== null) return;
+      activeLookPointerId = e.pointerId;
+      isDragging = true;
+      dragMoved = false;
+      pointerDownX = e.clientX;
+      pointerDownY = e.clientY;
+      lastPointerX = e.clientX;
+      lastPointerY = e.clientY;
+    };
+
+    const handlePointerMove = (e: PointerEvent) => {
+      if (!isDragging || e.pointerId !== activeLookPointerId) return;
+      const dx = e.clientX - lastPointerX;
+      const dy = e.clientY - lastPointerY;
+      lastPointerX = e.clientX;
+      lastPointerY = e.clientY;
+
+      if (Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY) > 10) {
+        dragMoved = true;
+      }
+
+      targetYaw += dx * 0.0045;
+      targetPitch = THREE.MathUtils.clamp(targetPitch + dy * 0.0032, -0.55, 0.55);
+    };
+
+    const attemptCollect = (clientX: number, clientY: number) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      _pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      _pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+      _raycaster.setFromCamera(_pointer, camera);
+      const intersects = _raycaster.intersectObjects(hitMeshes, false);
+      if (intersects.length === 0) return;
+
+      const treasureId = intersects[0].object.userData.treasureId as string | undefined;
+      if (!treasureId) return;
+
+      const entry = runtimeMap.get(treasureId);
+      if (!entry || entry.collecting) return;
+
+      triggerCollectEntry(entry, clientX, clientY);
+    };
+
+    const collectCenterTarget = () => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+
+      _pointer.set(0, 0);
+      _raycaster.setFromCamera(_pointer, camera);
+      const intersects = _raycaster.intersectObjects(hitMeshes, false);
+      if (intersects.length > 0) {
+        const treasureId = intersects[0].object.userData.treasureId as string | undefined;
+        const entry = treasureId ? runtimeMap.get(treasureId) : undefined;
+        if (entry && !entry.collecting) {
+          triggerCollectEntry(entry, cx, cy);
+          return;
+        }
+      }
+
+      // Soft aim-assist fallback: grab the nearest treasure within a tight center cone
+      let best: RuntimeTreasure | null = null;
+      let bestDist = Infinity;
+      for (const entry of runtimeMap.values()) {
+        if (entry.collecting) continue;
+        _projVec.copy(entry.group.position).project(camera);
+        if (_projVec.z >= 1) continue;
+        const screenDist = Math.hypot(_projVec.x, _projVec.y);
+        if (screenDist < 0.28 && screenDist < bestDist) {
+          bestDist = screenDist;
+          best = entry;
+        }
+      }
+      if (best) {
+        triggerCollectEntry(best, cx, cy);
+      }
+    };
+
+    const recenterView = () => {
+      targetYaw = 0;
+      targetPitch = 0;
+      playerX = 0;
+      playerZ = 0;
+    };
+
+    if (commandRef.current) {
+      commandRef.current.current = {
+        collectCenter: collectCenterTarget,
+        recenter: recenterView,
+      };
+    }
+
     const handlePointerUp = (e: PointerEvent) => {
+      if (e.pointerId !== activeLookPointerId) return;
       if (isDragging && !dragMoved) {
         attemptCollect(e.clientX, e.clientY);
       }
       isDragging = false;
+      activeLookPointerId = null;
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const targetTag = (e.target as HTMLElement | null)?.tagName;
+      if (targetTag === 'INPUT' || targetTag === 'TEXTAREA') return;
+      const key = e.key.toLowerCase();
+      keysDown.add(key);
+      if (key === ' ' || key === 'e') {
+        e.preventDefault();
+        collectCenterTarget();
+      } else if (key === 'r') {
+        recenterView();
+      }
+    };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      keysDown.delete(e.key.toLowerCase());
     };
 
     const handleDeviceOrientation = (e: DeviceOrientationEvent) => {
@@ -398,6 +506,8 @@ export const TreasureOverlayScene: React.FC<TreasureOverlaySceneProps> = ({
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp);
     window.addEventListener('pointercancel', handlePointerUp);
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
     window.addEventListener('deviceorientation', handleDeviceOrientation);
 
     const handleContextLost = (e: Event) => {
@@ -454,6 +564,33 @@ export const TreasureOverlayScene: React.FC<TreasureOverlaySceneProps> = ({
       yaw = THREE.MathUtils.damp(yaw, targetYaw, 8, dt);
       pitch = THREE.MathUtils.damp(pitch, targetPitch, 8, dt);
 
+      // Apply joystick + desktop WASD/Arrow movement along camera facing XZ plane
+      let moveX = movementRef.current?.current.x ?? 0;
+      let moveY = movementRef.current?.current.y ?? 0;
+      if (keysDown.has('a') || keysDown.has('arrowleft')) moveX -= 1;
+      if (keysDown.has('d') || keysDown.has('arrowright')) moveX += 1;
+      if (keysDown.has('w') || keysDown.has('arrowup')) moveY += 1;
+      if (keysDown.has('s') || keysDown.has('arrowdown')) moveY -= 1;
+      const moveMag = Math.hypot(moveX, moveY);
+      if (moveMag > 0.01) {
+        if (moveMag > 1) {
+          moveX /= moveMag;
+          moveY /= moveMag;
+        }
+        const sinY = Math.sin(yaw);
+        const cosY = Math.cos(yaw);
+        // Forward vector in Three.js camera facing yaw is (-sinY, -cosY)
+        const worldDx = (-sinY * moveY + cosY * moveX) * MOVE_SPEED * dt;
+        const worldDz = (-cosY * moveY - sinY * moveX) * MOVE_SPEED * dt;
+        playerX += worldDx;
+        playerZ += worldDz;
+        const distFromOrigin = Math.hypot(playerX, playerZ);
+        if (distFromOrigin > ARENA_RADIUS) {
+          playerX = (playerX / distFromOrigin) * ARENA_RADIUS;
+          playerZ = (playerZ / distFromOrigin) * ARENA_RADIUS;
+        }
+      }
+
       let shakeX = 0;
       let shakeY = 0;
       if (shakeTime > 0 && !reducedEffectsRef.current) {
@@ -463,6 +600,7 @@ export const TreasureOverlayScene: React.FC<TreasureOverlaySceneProps> = ({
         shakeY = (Math.random() - 0.5) * amp;
       }
 
+      camera.position.set(playerX, 0, playerZ);
       camera.rotation.set(pitch + shakeY, yaw + shakeX, 0);
 
       // Animate treasures
@@ -512,15 +650,20 @@ export const TreasureOverlayScene: React.FC<TreasureOverlaySceneProps> = ({
         (p.mesh.material as THREE.MeshBasicMaterial).opacity = 1 - progress;
       }
 
-      // Throttled radar blip projection update (~12 Hz)
+      // Throttled radar blip projection & center crosshair target lock (~12 Hz)
       radarAccum += dt;
       if (radarAccum >= 0.085) {
         radarAccum = 0;
         const blips: RadarBlip[] = [];
+        let centerCandidate: { id: string; kind: TreasureKind; distance: number; score: number } | null = null;
+
         for (const entry of runtimeMap.values()) {
           if (entry.collecting) continue;
-          const worldAngle = entry.spawn.azimuth;
-          // Relative angle to current view yaw (-PI to PI)
+          const dx = entry.group.position.x - playerX;
+          const dz = entry.group.position.z - playerZ;
+          const distXZ = Math.hypot(dx, dz);
+          // Azimuth relative to -Z forward axis
+          const worldAngle = Math.atan2(dx, -dz);
           let rel = worldAngle + yaw;
           while (rel > Math.PI) rel -= Math.PI * 2;
           while (rel < -Math.PI) rel += Math.PI * 2;
@@ -533,14 +676,41 @@ export const TreasureOverlayScene: React.FC<TreasureOverlaySceneProps> = ({
             _projVec.y >= -0.95 &&
             _projVec.y <= 0.95;
 
+          if (_projVec.z < 1) {
+            const screenDist = Math.hypot(_projVec.x, _projVec.y);
+            if (screenDist < 0.25 && (!centerCandidate || screenDist < centerCandidate.score)) {
+              centerCandidate = {
+                id: entry.spawn.id,
+                kind: entry.spawn.kind,
+                distance: distXZ,
+                score: screenDist,
+              };
+            }
+          }
+
           blips.push({
             id: entry.spawn.id,
             kind: entry.spawn.kind,
             relAngleDeg: THREE.MathUtils.radToDeg(rel),
+            distance: distXZ,
             inView,
           });
         }
         onRadarRef.current(blips);
+
+        const nextCenterId = centerCandidate ? centerCandidate.id : null;
+        if (nextCenterId !== lastCenterTargetId) {
+          lastCenterTargetId = nextCenterId;
+          onCenterTargetRef.current?.(
+            centerCandidate
+              ? {
+                  id: centerCandidate.id,
+                  kind: centerCandidate.kind,
+                  distance: centerCandidate.distance,
+                }
+              : null
+          );
+        }
       }
 
       renderer.render(scene, camera);
@@ -562,10 +732,15 @@ export const TreasureOverlayScene: React.FC<TreasureOverlaySceneProps> = ({
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerUp);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('deviceorientation', handleDeviceOrientation);
       canvas.removeEventListener('webglcontextlost', handleContextLost);
       window.removeEventListener('resize', handleResize);
       syncTreasuresRef.current = null;
+      if (commandRef.current) {
+        commandRef.current.current = {};
+      }
 
       particlePool.forEach((p) => {
         (p.mesh.material as THREE.Material).dispose();

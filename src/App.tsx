@@ -95,6 +95,7 @@ import {
   SettingsScreen,
 } from './components/UtilityScreens';
 import { CameraGameScreen } from './components/CameraGameScreen';
+import { RealHuntCameraScreen } from './components/RealHuntCameraScreen';
 import { FriendBattleScreen } from './components/FriendBattleScreen';
 import { LandscapeGuard } from './components/LandscapeGuard';
 
@@ -117,6 +118,7 @@ export default function App() {
     DifficultyLevel.Casual
   );
   const [startWithCamera, setStartWithCamera] = useState(true);
+  const [useRealObjectScan, setUseRealObjectScan] = useState(true);
   const [activeRoom, setActiveRoom] = useState<MultiplayerRoomDoc | null>(null);
   const [activeBattleMatchId, setActiveBattleMatchId] = useState<string | null>(null);
   const [authUser, setAuthUser] = useState<FirebaseUser | null>(null);
@@ -245,6 +247,7 @@ export default function App() {
 
   const handleStartGame = useCallback((withCamera: boolean) => {
     setStartWithCamera(withCamera);
+    setUseRealObjectScan(withCamera);
     setScreen(AppScreen.CameraGame);
   }, []);
 
@@ -454,17 +457,28 @@ export default function App() {
         />
       )}
 
-      {screen === AppScreen.CameraGame && (
-        <CameraGameScreen
-          mode={selectedMode}
-          difficulty={selectedDifficulty}
-          settings={settings}
-          startWithCamera={startWithCamera}
-          onToggleMute={handleToggleMute}
-          onExit={() => setScreen(AppScreen.Dashboard)}
-          onComplete={handleMatchComplete}
-        />
-      )}
+      {screen === AppScreen.CameraGame &&
+        (selectedMode === GameMode.RealHunt && useRealObjectScan ? (
+          <RealHuntCameraScreen
+            difficulty={selectedDifficulty}
+            settings={settings}
+            startWithCamera={startWithCamera}
+            onToggleMute={handleToggleMute}
+            onSwitchToClassic3D={() => setUseRealObjectScan(false)}
+            onExit={() => setScreen(AppScreen.Dashboard)}
+            onComplete={handleMatchComplete}
+          />
+        ) : (
+          <CameraGameScreen
+            mode={selectedMode}
+            difficulty={selectedDifficulty}
+            settings={settings}
+            startWithCamera={startWithCamera}
+            onToggleMute={handleToggleMute}
+            onExit={() => setScreen(AppScreen.Dashboard)}
+            onComplete={handleMatchComplete}
+          />
+        ))}
 
       {screen === AppScreen.Results && lastResult && (
         <GameResultScreen

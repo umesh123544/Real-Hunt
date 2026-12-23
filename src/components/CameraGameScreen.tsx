@@ -25,11 +25,20 @@ import {
 import {
   ActiveTreasureSpawn,
   RadarBlip,
+  SceneControlCommands,
   TreasureOverlayScene,
 } from '../three/TreasureOverlayScene';
 import { soundEngine } from '../lib/audio';
 import { requestLandscapeFullscreen } from '../lib/orientation';
 import { LandscapeFullscreenButton } from './LandscapeGuard';
+import {
+  CenterCollectButton,
+  CenterTargetInfo,
+  LiveRadar,
+  MovementJoystick,
+  MovementVector,
+  RecenterButton,
+} from './LandscapeControls';
 
 interface CameraGameScreenProps {
   mode: GameMode;
@@ -136,6 +145,9 @@ export const CameraGameScreen: React.FC<CameraGameScreenProps> = ({
   });
   const [popups, setPopups] = useState<FloatingPopup[]>([]);
   const [radarBlips, setRadarBlips] = useState<RadarBlip[]>([]);
+  const [centerTarget, setCenterTarget] = useState<CenterTargetInfo | null>(null);
+  const movementRef = useRef<MovementVector>({ x: 0, y: 0 });
+  const commandRef = useRef<SceneControlCommands>({});
   const lastCollectTimeRef = useRef<number>(0);
   const popupIdRef = useRef<number>(1);
   const finishedRef = useRef<boolean>(false);
@@ -416,6 +428,9 @@ export const CameraGameScreen: React.FC<CameraGameScreenProps> = ({
           onRadarUpdate={setRadarBlips}
           onContextError={setWebglError}
           useGyro={useGyro}
+          movementInputRef={movementRef}
+          controlCommandRef={commandRef}
+          onCenterTargetChange={setCenterTarget}
         />
       ) : (
         <div className="absolute inset-0 z-20 flex items-center justify-center p-6">
@@ -512,7 +527,7 @@ export const CameraGameScreen: React.FC<CameraGameScreenProps> = ({
           </div>
         </div>
 
-        {/* Center Off-Screen Directional Indicators */}
+        {/* Center Off-Screen Directional Indicators & Target-Locking Reticle */}
         <div className="relative flex items-center justify-between px-1">
           <div
             className={`flex h-10 w-10 items-center justify-center rounded-full border border-[#60A5FA]/50 bg-[#0B0D16]/85 text-[#60A5FA] transition-opacity ${
@@ -523,8 +538,26 @@ export const CameraGameScreen: React.FC<CameraGameScreenProps> = ({
             <ChevronLeft className="h-6 w-6" />
           </div>
 
-          {/* Subtle center aiming crosshair */}
-          <div className="h-6 w-6 rounded-full border border-white/25" aria-hidden="true" />
+          <div className="flex flex-col items-center gap-1.5" aria-hidden="true">
+            <div
+              className={`flex items-center justify-center rounded-full border-2 transition-all duration-150 ${
+                centerTarget
+                  ? 'h-10 w-10 border-[#FFD066] shadow-[0_0_16px_rgba(245,185,66,0.55)]'
+                  : 'h-6 w-6 border-white/30'
+              }`}
+            >
+              <div
+                className={`rounded-full transition-all ${
+                  centerTarget ? 'h-2 w-2 bg-[#FFD066]' : 'h-1 w-1 bg-white/50'
+                }`}
+              />
+            </div>
+            {centerTarget && (
+              <div className="rounded-lg bg-[#0B0D16]/90 border border-[#FFD066]/45 px-2 py-0.5 text-[10px] font-semibold text-[#FFD066] whitespace-nowrap">
+                {TREASURE_META[centerTarget.kind].label} · {centerTarget.distance.toFixed(1)}m
+              </div>
+            )}
+          </div>
 
           <div
             className={`flex h-10 w-10 items-center justify-center rounded-full border border-[#60A5FA]/50 bg-[#0B0D16]/85 text-[#60A5FA] transition-opacity ${
@@ -536,72 +569,87 @@ export const CameraGameScreen: React.FC<CameraGameScreenProps> = ({
           </div>
         </div>
 
-        {/* Bottom Dock: Remaining · Mode Label · Camera Controls */}
+        {/* Bottom Landscape Controls: Left Joystick + Radar · Right Grab & Utility Dock */}
         <div className="flex flex-col gap-2">
           {cameraNotice && (
-            <div className="mx-auto max-w-md rounded-xl border border-[#F5B942]/35 bg-[#0B0D16]/92 px-3.5 py-2 text-center text-xs text-[#F4F5F8]">
+            <div className="mx-auto max-w-md rounded-xl border border-[#F5B942]/35 bg-[#0B0D16]/92 px-3.5 py-1.5 text-center text-[11px] text-[#F4F5F8]">
               {cameraNotice}
             </div>
           )}
 
-          <div className="flex items-end justify-between gap-2">
-            <div className="rounded-2xl border border-white/12 bg-[#0B0D16]/88 px-3.5 py-2">
-              <div className="text-[11px] font-medium text-[#A8B0C8]">
-                {cameraState === 'live' ? 'Camera Overlay' : 'Studio Preview'}
-              </div>
-              <div className="font-display text-lg font-bold text-white tabular-nums">
-                {remaining} <span className="text-xs font-normal text-[#A8B0C8]">left</span>
+          <div className="flex items-end justify-between gap-3">
+            {/* Left Thumb Zone: Virtual Movement Joystick + Compact Radar */}
+            <div className="flex items-end gap-2.5">
+              <MovementJoystick movementRef={movementRef} disabled={isPaused} />
+              <div className="flex flex-col items-center gap-1.5">
+                <LiveRadar blips={radarBlips} />
+                <div className="rounded-xl border border-white/12 bg-[#0B0D16]/88 px-2.5 py-1 text-center">
+                  <div className="font-display text-sm font-bold leading-none text-white tabular-nums">
+                    {remaining} <span className="text-[10px] font-normal text-[#A8B0C8]">left</span>
+                  </div>
+                </div>
               </div>
             </div>
 
-            <div className="hidden sm:block text-center text-xs font-medium text-white/80 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
-              Drag to look around · Tap glowing 3D treasures to collect
+            {/* Subtle Desktop / Hint Label */}
+            <div className="hidden lg:block pb-2 text-center text-xs font-medium text-white/75 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
+              WASD / Joystick to move · Drag to look · Tap or Space to grab
             </div>
 
-            <div className="pointer-events-auto flex items-center gap-1.5">
-              <button
-                onClick={() => void handleToggleGyro()}
-                aria-label="Toggle motion look"
-                className={`flex h-11 min-w-[44px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold whitespace-nowrap active:scale-95 ${
-                  useGyro
-                    ? 'border-[#8B5CF6] bg-[#8B5CF6]/25 text-white'
-                    : 'border-white/12 bg-[#0B0D16]/88 text-[#D1D5DB]'
-                }`}
-              >
-                <Compass className="h-4 w-4" />
-                <span className="hidden sm:inline">{useGyro ? 'Motion On' : 'Motion'}</span>
-              </button>
-
-              {cameraState === 'live' ? (
+            {/* Right Thumb Zone: Utility Row + Primary Grab Button */}
+            <div className="flex items-end gap-2.5">
+              <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
+                <RecenterButton onPress={() => commandRef.current.recenter?.()} />
                 <button
-                  onClick={handleFlipCamera}
-                  aria-label="Switch front or rear camera"
-                  className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/88 text-white active:scale-95"
+                  onClick={() => void handleToggleGyro()}
+                  aria-label="Toggle motion look"
+                  className={`flex h-10 min-w-[40px] items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold whitespace-nowrap active:scale-95 ${
+                    useGyro
+                      ? 'border-[#8B5CF6] bg-[#8B5CF6]/25 text-white'
+                      : 'border-white/12 bg-[#0B0D16]/88 text-[#D1D5DB]'
+                  }`}
                 >
-                  <FlipHorizontal2 className="h-5 w-5 text-[#60A5FA]" />
+                  <Compass className="h-4 w-4" />
+                  <span className="hidden sm:inline">{useGyro ? 'Motion On' : 'Motion'}</span>
                 </button>
-              ) : (
-                <button
-                  onClick={() => void startCamera(facingMode)}
-                  aria-label="Try enabling live camera"
-                  className="flex h-11 items-center gap-1.5 rounded-xl border border-[#3B82F6]/60 bg-[#0B0D16]/88 px-3 text-xs font-semibold text-[#60A5FA] whitespace-nowrap active:scale-95"
-                >
-                  <Camera className="h-4 w-4" />
-                  <span>Camera</span>
-                </button>
-              )}
 
-              <button
-                onClick={() => {
-                  soundEngine.playTap();
-                  stopCameraStream();
-                  onExit();
-                }}
-                aria-label="Exit hunt"
-                className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/88 text-white active:scale-95"
-              >
-                <X className="h-5 w-5" />
-              </button>
+                {cameraState === 'live' ? (
+                  <button
+                    onClick={handleFlipCamera}
+                    aria-label="Switch front or rear camera"
+                    className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/88 text-white active:scale-95"
+                  >
+                    <FlipHorizontal2 className="h-4 w-4 text-[#60A5FA]" />
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => void startCamera(facingMode)}
+                    aria-label="Try enabling live camera"
+                    className="flex h-10 items-center gap-1.5 rounded-xl border border-[#3B82F6]/60 bg-[#0B0D16]/88 px-2.5 text-xs font-semibold text-[#60A5FA] whitespace-nowrap active:scale-95"
+                  >
+                    <Camera className="h-4 w-4" />
+                    <span className="hidden sm:inline">Camera</span>
+                  </button>
+                )}
+
+                <button
+                  onClick={() => {
+                    soundEngine.playTap();
+                    stopCameraStream();
+                    onExit();
+                  }}
+                  aria-label="Exit hunt"
+                  className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/88 text-white active:scale-95"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <CenterCollectButton
+                target={centerTarget}
+                disabled={isPaused}
+                onPress={() => commandRef.current.collectCenter?.()}
+              />
             </div>
           </div>
         </div>

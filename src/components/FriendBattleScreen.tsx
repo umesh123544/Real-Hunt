@@ -30,6 +30,7 @@ import {
 import {
   ActiveTreasureSpawn,
   RadarBlip,
+  SceneControlCommands,
   TreasureOverlayScene,
 } from '../three/TreasureOverlayScene';
 import {
@@ -50,6 +51,14 @@ import { AvatarBadge } from './AvatarBadge';
 import { soundEngine } from '../lib/audio';
 import { requestLandscapeFullscreen } from '../lib/orientation';
 import { LandscapeFullscreenButton } from './LandscapeGuard';
+import {
+  CenterCollectButton,
+  CenterTargetInfo,
+  LiveRadar,
+  MovementJoystick,
+  MovementVector,
+  RecenterButton,
+} from './LandscapeControls';
 
 interface FriendBattleScreenProps {
   matchId: string;
@@ -108,6 +117,9 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
   const [preCountdown, setPreCountdown] = useState<number | null>(null);
   const [timeLeft, setTimeLeft] = useState(120);
   const [radarBlips, setRadarBlips] = useState<RadarBlip[]>([]);
+  const [centerTarget, setCenterTarget] = useState<CenterTargetInfo | null>(null);
+  const movementRef = useRef<MovementVector>({ x: 0, y: 0 });
+  const commandRef = useRef<SceneControlCommands>({});
   const [popups, setPopups] = useState<FloatingPopup[]>([]);
   const [toast, setToast] = useState<string | null>(null);
   const [debugCopied, setDebugCopied] = useState(false);
@@ -658,6 +670,9 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
           onRadarUpdate={setRadarBlips}
           onContextError={setWebglError}
           useGyro={useGyro}
+          movementInputRef={movementRef}
+          controlCommandRef={commandRef}
+          onCenterTargetChange={setCenterTarget}
         />
       ) : (
         <div className="absolute inset-0 z-20 flex items-center justify-center p-6">
@@ -791,160 +806,165 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
             </div>
           </div>
 
-          {/* Development Sync Debug Panel */}
-          {showDebug && (
-            <div className="pointer-events-auto mx-auto w-full max-w-md rounded-2xl border border-[#34D399]/30 bg-[#0B0D16]/94 px-3 py-2 font-mono text-[10px] leading-relaxed text-[#D1D5DB]">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span>
-                  room: <strong className="text-[#FFD066]">{roomCode}</strong>
-                </span>
-                <div className="flex items-center gap-2">
-                  <span>
-                    fb:{' '}
-                    <strong
-                      className={
-                        firebaseConnState === 'connected'
-                          ? 'text-[#34D399]'
-                          : firebaseConnState === 'error'
-                          ? 'text-[#F87171]'
-                          : 'text-[#FFD066]'
-                      }
-                    >
-                      {firebaseConnState}
-                    </strong>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const snapshot = JSON.stringify(
-                        {
-                          roomId: roomCode,
-                          matchId,
-                          playerId: authUser.uid,
-                          firebase: firebaseConnState,
-                          sharedCount: treasures.length,
-                          collectedCount,
-                          scoresCount: scores.length,
-                          scores: scores.map((s) => ({
-                            u: s.username,
-                            uid: s.uid.slice(0, 6),
-                            pts: s.score,
-                            found: s.treasuresCollected,
-                          })),
-                          startAtMs: match?.startAtMs ?? null,
-                          endAtMs: match?.endAtMs ?? null,
-                          clockOffsetMs: clockOffsetMsRef.current,
-                          samplePositions: treasures.slice(0, 3).map((t) => ({
-                            id: t.id,
-                            k: t.kind,
-                            az: t.azimuth,
-                            el: t.elevation,
-                            d: t.distance,
-                            by: t.collectedBy ? t.collectedBy.slice(0, 6) : '',
-                          })),
-                          error: syncError,
-                        },
-                        null,
-                        2
-                      );
-                      navigator.clipboard?.writeText(snapshot).catch(() => {});
-                      setDebugCopied(true);
-                      window.setTimeout(() => setDebugCopied(false), 1800);
-                    }}
-                    className="inline-flex items-center gap-1 rounded border border-white/15 bg-white/5 px-1.5 py-0.5 text-[9px] text-white"
-                  >
-                    {debugCopied ? <Check className="h-2.5 w-2.5 text-[#34D399]" /> : <Copy className="h-2.5 w-2.5" />}
-                    <span>{debugCopied ? 'Copied' : 'Copy'}</span>
-                  </button>
-                </div>
-              </div>
-              <div className="truncate">
-                match: <strong className="text-[#93C5FD]">{matchId}</strong>
-              </div>
-              <div className="truncate">
-                player: <strong className="text-white">{authUser.uid}</strong>
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-x-3">
-                <span>
-                  shared: <strong className="text-white">{treasures.length}</strong>
-                </span>
-                <span>
-                  collected: <strong className="text-[#FFD066]">{collectedCount}</strong>
-                </span>
-                <span>
-                  scores: <strong className="text-white">{scores.length}</strong>
-                </span>
-                <span>
-                  cam: <strong className="text-white">{cameraState === 'live' ? 'live' : 'backdrop'}</strong>
-                </span>
-              </div>
-              {match && (
-                <div className="truncate text-[9px] text-[#9CA6C2]">
-                  timer: s={String(match.startAtMs).slice(-6)} e={String(match.endAtMs).slice(-6)} off={clockOffsetMsRef.current}ms
-                </div>
-              )}
-              {sampleTreasures && (
-                <div className="mt-0.5 truncate text-[9px] text-[#9CA6C2]">
-                  pos: {sampleTreasures}
-                </div>
-              )}
-              {treasuresLoaded && treasures.length === 0 && (
-                <div className="mt-1 rounded bg-[#F5B942]/15 px-1.5 py-0.5 text-[#FFD066]">
-                  No shared treasures loaded from Firestore for this match.
-                </div>
-              )}
-              {syncError && (
-                <div className="mt-1 rounded bg-[#EF4444]/15 px-1.5 py-0.5 text-[#FCA5A5]">
-                  err: {syncError}
-                </div>
-              )}
-            </div>
-          )}
-
           {/* Optional Hide & Seek Clue Banner */}
           {clueText && (
-            <div className="mx-auto max-w-md rounded-xl border border-[#A78BFA]/35 bg-[#0B0D16]/92 px-3 py-1.5 text-center text-[11px] text-[#E9D5FF]">
+            <div className="mx-auto max-w-md rounded-xl border border-[#A78BFA]/35 bg-[#0B0D16]/92 px-3 py-1 text-center text-[11px] text-[#E9D5FF]">
               Clue: &ldquo;{clueText}&rdquo;
             </div>
           )}
 
-          {/* Collapsible Live Scoreboard */}
-          {boardExpanded && (
-            <div className="pointer-events-auto mx-auto w-full max-w-md rounded-2xl border border-white/12 bg-[#0B0D16]/90 p-2">
-              <div className="flex flex-col gap-1">
-                {scores.map((p, idx) => {
-                  const isMe = p.uid === authUser.uid;
-                  return (
-                    <div
-                      key={p.uid}
-                      className={`flex items-center justify-between rounded-xl px-2.5 py-1.5 text-xs ${
-                        isMe ? 'bg-[#F5B942]/18 text-white' : 'text-[#CBD2E6]'
-                      }`}
-                    >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className="w-5 font-mono font-bold text-[#FFD066]">
-                          {idx + 1}.
-                        </span>
-                        <AvatarBadge avatarId={p.avatarId} size="sm" className="!h-6 !w-6" />
-                        <span className="max-w-[120px] truncate font-semibold">
-                          {p.username}
-                        </span>
-                        {p.online ? (
-                          <Wifi className="h-3 w-3 shrink-0 text-[#34D399]" />
-                        ) : (
-                          <WifiOff className="h-3 w-3 shrink-0 text-[#9CA3AF]" />
-                        )}
-                      </div>
-                      <div className="flex items-center gap-3 font-mono tabular-nums">
-                        <span className="text-[11px] text-[#9CA6C2]">
-                          {p.treasuresCollected} found
-                        </span>
-                        <span className="font-bold text-[#FFD066]">{p.score}</span>
-                      </div>
+          {/* Side-by-side Edge Panels so Center Landscape Camera Corridor Stays Open */}
+          {(showDebug || boardExpanded) && (
+            <div className="flex flex-wrap sm:flex-nowrap items-start justify-between gap-2">
+              {showDebug ? (
+                <div className="pointer-events-auto w-full sm:max-w-[290px] rounded-2xl border border-[#34D399]/30 bg-[#0B0D16]/92 px-2.5 py-1.5 font-mono text-[9px] leading-snug text-[#D1D5DB]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span>
+                      room: <strong className="text-[#FFD066]">{roomCode}</strong>
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span>
+                        fb:{' '}
+                        <strong
+                          className={
+                            firebaseConnState === 'connected'
+                              ? 'text-[#34D399]'
+                              : firebaseConnState === 'error'
+                              ? 'text-[#F87171]'
+                              : 'text-[#FFD066]'
+                          }
+                        >
+                          {firebaseConnState}
+                        </strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const snapshot = JSON.stringify(
+                            {
+                              roomId: roomCode,
+                              matchId,
+                              playerId: authUser.uid,
+                              firebase: firebaseConnState,
+                              sharedCount: treasures.length,
+                              collectedCount,
+                              scoresCount: scores.length,
+                              scores: scores.map((s) => ({
+                                u: s.username,
+                                uid: s.uid.slice(0, 6),
+                                pts: s.score,
+                                found: s.treasuresCollected,
+                              })),
+                              startAtMs: match?.startAtMs ?? null,
+                              endAtMs: match?.endAtMs ?? null,
+                              clockOffsetMs: clockOffsetMsRef.current,
+                              samplePositions: treasures.slice(0, 3).map((t) => ({
+                                id: t.id,
+                                k: t.kind,
+                                az: t.azimuth,
+                                el: t.elevation,
+                                d: t.distance,
+                                by: t.collectedBy ? t.collectedBy.slice(0, 6) : '',
+                              })),
+                              error: syncError,
+                            },
+                            null,
+                            2
+                          );
+                          navigator.clipboard?.writeText(snapshot).catch(() => {});
+                          setDebugCopied(true);
+                          window.setTimeout(() => setDebugCopied(false), 1800);
+                        }}
+                        className="inline-flex items-center gap-1 rounded border border-white/15 bg-white/5 px-1.5 py-0.5 text-[9px] text-white"
+                      >
+                        {debugCopied ? <Check className="h-2.5 w-2.5 text-[#34D399]" /> : <Copy className="h-2.5 w-2.5" />}
+                        <span>{debugCopied ? 'Copied' : 'Copy'}</span>
+                      </button>
                     </div>
-                  );
-                })}
-              </div>
+                  </div>
+                  <div className="truncate">
+                    match: <strong className="text-[#93C5FD]">{matchId}</strong>
+                  </div>
+                  <div className="truncate">
+                    player: <strong className="text-white">{authUser.uid}</strong>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-x-2">
+                    <span>
+                      shared: <strong className="text-white">{treasures.length}</strong>
+                    </span>
+                    <span>
+                      got: <strong className="text-[#FFD066]">{collectedCount}</strong>
+                    </span>
+                    <span>
+                      scores: <strong className="text-white">{scores.length}</strong>
+                    </span>
+                    <span>
+                      cam: <strong className="text-white">{cameraState === 'live' ? 'live' : 'bg'}</strong>
+                    </span>
+                  </div>
+                  {match && (
+                    <div className="truncate text-[8px] text-[#9CA6C2]">
+                      timer: s={String(match.startAtMs).slice(-6)} e={String(match.endAtMs).slice(-6)} off={clockOffsetMsRef.current}ms
+                    </div>
+                  )}
+                  {sampleTreasures && (
+                    <div className="truncate text-[8px] text-[#9CA6C2]">
+                      pos: {sampleTreasures}
+                    </div>
+                  )}
+                  {treasuresLoaded && treasures.length === 0 && (
+                    <div className="mt-0.5 rounded bg-[#F5B942]/15 px-1 py-0.5 text-[#FFD066]">
+                      No shared treasures loaded from Firestore for this match.
+                    </div>
+                  )}
+                  {syncError && (
+                    <div className="mt-0.5 rounded bg-[#EF4444]/15 px-1 py-0.5 text-[#FCA5A5]">
+                      err: {syncError}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div />
+              )}
+
+              {boardExpanded && (
+                <div className="pointer-events-auto w-full sm:max-w-[270px] rounded-2xl border border-white/12 bg-[#0B0D16]/90 p-1.5">
+                  <div className="flex flex-col gap-1">
+                    {scores.map((p, idx) => {
+                      const isMe = p.uid === authUser.uid;
+                      return (
+                        <div
+                          key={p.uid}
+                          className={`flex items-center justify-between rounded-xl px-2 py-1 text-[11px] ${
+                            isMe ? 'bg-[#F5B942]/18 text-white' : 'text-[#CBD2E6]'
+                          }`}
+                        >
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span className="w-4 font-mono font-bold text-[#FFD066]">
+                              {idx + 1}.
+                            </span>
+                            <AvatarBadge avatarId={p.avatarId} size="sm" className="!h-5 !w-5" />
+                            <span className="max-w-[100px] truncate font-semibold">
+                              {p.username}
+                            </span>
+                            {p.online ? (
+                              <Wifi className="h-3 w-3 shrink-0 text-[#34D399]" />
+                            ) : (
+                              <WifiOff className="h-3 w-3 shrink-0 text-[#9CA3AF]" />
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 font-mono tabular-nums">
+                            <span className="text-[10px] text-[#9CA6C2]">
+                              {p.treasuresCollected}
+                            </span>
+                            <span className="font-bold text-[#FFD066]">{p.score}</span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -956,7 +976,7 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
           )}
         </div>
 
-        {/* Off-screen directional arrows */}
+        {/* Off-screen directional arrows & target-locking center reticle */}
         <div className="flex items-center justify-between px-1">
           <div
             className={`flex h-9 w-9 items-center justify-center rounded-full border border-[#60A5FA]/50 bg-[#0B0D16]/85 text-[#60A5FA] ${
@@ -965,7 +985,28 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
           >
             <ChevronLeft className="h-5 w-5" />
           </div>
-          <div className="h-5 w-5 rounded-full border border-white/25" />
+
+          <div className="flex flex-col items-center gap-1" aria-hidden="true">
+            <div
+              className={`flex items-center justify-center rounded-full border-2 transition-all duration-150 ${
+                centerTarget
+                  ? 'h-9 w-9 border-[#FFD066] shadow-[0_0_16px_rgba(245,185,66,0.55)]'
+                  : 'h-5 w-5 border-white/30'
+              }`}
+            >
+              <div
+                className={`rounded-full transition-all ${
+                  centerTarget ? 'h-2 w-2 bg-[#FFD066]' : 'h-1 w-1 bg-white/50'
+                }`}
+              />
+            </div>
+            {centerTarget && (
+              <div className="rounded-lg border border-[#FFD066]/45 bg-[#0B0D16]/92 px-2 py-0.5 text-[10px] font-semibold text-[#FFD066] whitespace-nowrap">
+                {TREASURE_META[centerTarget.kind].label} · {centerTarget.distance.toFixed(1)}m
+              </div>
+            )}
+          </div>
+
           <div
             className={`flex h-9 w-9 items-center justify-center rounded-full border border-[#60A5FA]/50 bg-[#0B0D16]/85 text-[#60A5FA] ${
               offRight ? 'opacity-100' : 'opacity-0'
@@ -975,66 +1016,86 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
           </div>
         </div>
 
-        {/* Bottom Dock */}
-        <div className="flex flex-col gap-2">
+        {/* Bottom Landscape Controls: Left Joystick + Radar · Right Grab & Utility Dock */}
+        <div className="flex flex-col gap-1.5">
           {cameraNotice && (
-            <div className="mx-auto rounded-xl border border-[#F5B942]/30 bg-[#0B0D16]/92 px-3 py-1.5 text-center text-[11px] text-[#E5E7EB]">
+            <div className="mx-auto rounded-xl border border-[#F5B942]/30 bg-[#0B0D16]/92 px-3 py-1 text-center text-[11px] text-[#E5E7EB]">
               {cameraNotice}
             </div>
           )}
-          <div className="flex items-end justify-between gap-2">
-            <div className="rounded-2xl border border-white/12 bg-[#0B0D16]/90 px-3 py-1.5">
-              <div className="text-[10px] text-[#9CA6C2]">Unclaimed</div>
-              <div className="font-display text-lg font-bold text-white tabular-nums">
-                {activeSpawns.length} <span className="text-xs font-normal text-[#A8B0C8]">left</span>
+          <div className="flex items-end justify-between gap-2.5">
+            {/* Left Thumb Zone: Virtual Joystick + Live Radar */}
+            <div className="flex items-end gap-2">
+              <MovementJoystick
+                movementRef={movementRef}
+                disabled={preCountdown !== null}
+              />
+              <div className="flex flex-col items-center gap-1">
+                <LiveRadar blips={radarBlips} />
+                <div className="rounded-xl border border-white/12 bg-[#0B0D16]/90 px-2.5 py-0.5 text-center">
+                  <div className="font-display text-sm font-bold leading-tight text-white tabular-nums">
+                    {activeSpawns.length} <span className="text-[10px] font-normal text-[#A8B0C8]">left</span>
+                  </div>
+                </div>
               </div>
             </div>
 
-            <div className="pointer-events-auto flex items-center gap-1.5">
-              <button
-                onClick={() => void handleToggleGyro()}
-                className={`flex h-10 min-w-[40px] items-center justify-center gap-1 rounded-xl border px-2.5 text-xs font-semibold ${
-                  useGyro
-                    ? 'border-[#8B5CF6] bg-[#8B5CF6]/25 text-white'
-                    : 'border-white/12 bg-[#0B0D16]/90 text-[#CBD2E6]'
-                }`}
-              >
-                <Compass className="h-4 w-4" />
-              </button>
+            {/* Right Thumb Zone: Utility Actions + Primary Grab Button */}
+            <div className="flex items-end gap-2">
+              <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
+                <RecenterButton onPress={() => commandRef.current.recenter?.()} />
+                <button
+                  onClick={() => void handleToggleGyro()}
+                  aria-label="Toggle motion look"
+                  className={`flex h-10 min-w-[40px] items-center justify-center gap-1 rounded-xl border px-2.5 text-xs font-semibold ${
+                    useGyro
+                      ? 'border-[#8B5CF6] bg-[#8B5CF6]/25 text-white'
+                      : 'border-white/12 bg-[#0B0D16]/90 text-[#CBD2E6]'
+                  }`}
+                >
+                  <Compass className="h-4 w-4" />
+                </button>
 
-              {cameraState === 'live' ? (
+                {cameraState === 'live' ? (
+                  <button
+                    onClick={() => {
+                      const next = facingMode === 'environment' ? 'user' : 'environment';
+                      setFacingMode(next);
+                      void startCamera(next);
+                    }}
+                    aria-label="Flip camera"
+                    className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-[#60A5FA]"
+                  >
+                    <FlipHorizontal2 className="h-4 w-4" />
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => void startCamera(facingMode)}
+                    className="flex h-10 items-center gap-1 rounded-xl border border-[#3B82F6]/60 bg-[#0B0D16]/90 px-2.5 text-xs font-semibold text-[#60A5FA]"
+                  >
+                    <Camera className="h-4 w-4" />
+                    <span className="hidden sm:inline">Camera</span>
+                  </button>
+                )}
+
                 <button
                   onClick={() => {
-                    const next = facingMode === 'environment' ? 'user' : 'environment';
-                    setFacingMode(next);
-                    void startCamera(next);
+                    soundEngine.playTap();
+                    stopCamera();
+                    onExit();
                   }}
-                  aria-label="Flip camera"
-                  className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-[#60A5FA]"
+                  aria-label="Leave battle"
+                  className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-white"
                 >
-                  <FlipHorizontal2 className="h-4 w-4" />
+                  <X className="h-4 w-4" />
                 </button>
-              ) : (
-                <button
-                  onClick={() => void startCamera(facingMode)}
-                  className="flex h-10 items-center gap-1 rounded-xl border border-[#3B82F6]/60 bg-[#0B0D16]/90 px-2.5 text-xs font-semibold text-[#60A5FA]"
-                >
-                  <Camera className="h-4 w-4" />
-                  <span>Camera</span>
-                </button>
-              )}
+              </div>
 
-              <button
-                onClick={() => {
-                  soundEngine.playTap();
-                  stopCamera();
-                  onExit();
-                }}
-                aria-label="Leave battle"
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/90 text-white"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              <CenterCollectButton
+                target={centerTarget}
+                disabled={preCountdown !== null}
+                onPress={() => commandRef.current.collectCenter?.()}
+              />
             </div>
           </div>
         </div>
