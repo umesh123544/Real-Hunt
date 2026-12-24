@@ -103,6 +103,29 @@ export const WeaponIconSvg: React.FC<WeaponGraphicProps> = ({ weaponId, classNam
           <path d="M46 30h10v6H46z" stroke="#64748B" strokeWidth="1.5" />
         </svg>
       );
+    case 'm24':
+      return (
+        <svg viewBox="0 0 160 60" className={className} fill="none">
+          {/* Tactical desert/matte stock */}
+          <path d="M4 23h30v12l-6 4H4V23z" fill="#334155" stroke="#94A3B8" strokeWidth="0.8" />
+          <path d="M34 22h50v11H34z" fill="#475569" stroke="#CBD5E1" strokeWidth="0.7" />
+          {/* Mounted 6x scope */}
+          <rect x="40" y="11" width="42" height="7" rx="2" fill="#0F172A" stroke="#38BDF8" strokeWidth="0.9" />
+          <rect x="35" y="10" width="6" height="9" rx="1" fill="#1E293B" />
+          <rect x="81" y="10" width="7" height="9" rx="1" fill="#1E293B" />
+          <rect x="52" y="18" width="3" height="4" fill="#64748B" />
+          <rect x="69" y="18" width="3" height="4" fill="#64748B" />
+          {/* Free-floating barrel & muzzle brake */}
+          <rect x="84" y="23" width="58" height="4.2" fill="#334155" stroke="#CBD5E1" strokeWidth="0.6" />
+          <rect x="142" y="21.8" width="11" height="6.8" rx="1" fill="#0F172A" stroke="#94A3B8" strokeWidth="0.7" />
+          {/* Bolt handle & magazine */}
+          <circle cx="48" cy="25" r="2.2" fill="#F8FAFC" />
+          <rect x="58" y="33" width="12" height="10" rx="1" fill="#0F172A" stroke="#64748B" strokeWidth="0.8" />
+          <path d="M38 33h8l-3 14h-7l2-14z" fill="#1E293B" stroke="#64748B" strokeWidth="0.8" />
+          {/* Compact bipod */}
+          <path d="M108 27l-4 14M112 27l4 14" stroke="#64748B" strokeWidth="1.5" />
+        </svg>
+      );
     case 'sniper':
       return (
         <svg viewBox="0 0 160 60" className={className} fill="none">

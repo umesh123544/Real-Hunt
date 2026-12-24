@@ -33,6 +33,7 @@ class SoundEngine {
   private sfxEnabled = true;
   private musicEnabled = false;
   private musicStep = 0;
+  private lastHeadshotVoiceAt = 0;
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -391,6 +392,20 @@ class SoundEngine {
         this.playShellCasing(ctx, 0.38, false, 0.96);
         break;
       }
+      case 'm24': {
+        // Crisp 7.62x51mm bolt-action sniper crack + rolling outdoor echo + smooth bolt rack
+        this.playNoiseBurst(ctx, 0, 0.03, 0.98, 'highpass', 1180 * pitchVar, 320, 0.46, true, 0.92);
+        this.playNoiseBurst(ctx, 0, 0.16, 0.92, 'bandpass', 980 * pitchVar, 200, 0.52, true, 0.95);
+        this.playNoiseBurst(ctx, 0, 0.36, 0.68, 'lowpass', 1800 * pitchVar, 120, 0.48, true, 0.78);
+        this.playPunchOsc(ctx, 0, 0.22, 0.88, 'sawtooth', 155 * pitchVar, 26, true);
+        this.playPunchOsc(ctx, 0, 0.19, 0.74, 'sine', 92 * pitchVar, 23, true);
+        // Smooth bolt lift/pull/lock
+        this.playNoiseBurst(ctx, 0.44, 0.038, 0.24, 'bandpass', 3100 * pitchVar, 1850, 4.0);
+        this.playNoiseBurst(ctx, 0.54, 0.048, 0.27, 'bandpass', 2300 * pitchVar, 1200, 3.6);
+        this.playNoiseBurst(ctx, 0.68, 0.044, 0.3, 'bandpass', 2900 * pitchVar, 1600, 4.2);
+        this.playShellCasing(ctx, 0.62, false, 0.82);
+        break;
+      }
       case 'sniper': {
         // Ear-splitting .338 Lapua whip-crack + seismic boom + valley echo + full bolt cycle
         this.playNoiseBurst(ctx, 0, 0.034, 1.0, 'highpass', 1050 * pitchVar, 260, 0.42, true, 1.0);
@@ -469,6 +484,15 @@ class SoundEngine {
     this.playNoiseBurst(ctx, 0, 0.038, 0.22, 'bandpass', 3200, 1800, 3.5);
     this.playTone(784, 0.12, 'triangle', 0.16, 0.02, 1046.5);
     this.playTone(1318.5, 0.22, 'sine', 0.13, 0.09);
+  }
+
+  public playScopeToggle(opening: boolean): void {
+    if (!this.sfxEnabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    // Crisp metallic optic mount click
+    this.playNoiseBurst(ctx, 0, 0.024, 0.18, 'bandpass', opening ? 2400 : 1850, 1050, 4.0);
+    this.playPunchOsc(ctx, 0, 0.028, 0.12, 'triangle', opening ? 620 : 480, opening ? 920 : 320);
   }
 
   /**
@@ -551,6 +575,44 @@ class SoundEngine {
       );
       this.playPunchOsc(ctx, 0.004, 0.036, 0.56, 'triangle', 1240 * p, 240, true);
       this.playNoiseBurst(ctx, 0.022, 0.048, 0.52, 'bandpass', 1650 * p, 420, 2.2);
+    }
+  }
+
+  /**
+   * Deep tactical "HEADSHOT" announcer voice callout + low impact sub-drop.
+   * Throttled so rapid automatic headshots sound crisp instead of stuttering.
+   */
+  public playHeadshotVoice(): void {
+    if (!this.sfxEnabled) return;
+    const nowMs = Date.now();
+    if (nowMs - this.lastHeadshotVoiceAt < 520) return;
+    this.lastHeadshotVoiceAt = nowMs;
+
+    const ctx = this.ensureContext();
+    if (ctx) {
+      // Dramatic low sub-drop accent under the announcer voice
+      this.playPunchOsc(ctx, 0, 0.28, 0.72, 'sine', 110, 32, true);
+      this.playNoiseBurst(ctx, 0, 0.06, 0.28, 'bandpass', 2200, 900, 2.4);
+    }
+
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      const synth = window.speechSynthesis;
+      synth.cancel();
+      const utterance = new SpeechSynthesisUtterance('Headshot!');
+      const voices = synth.getVoices();
+      const preferred =
+        voices.find((v) => /google uk english male|daniel|alex|fred|david|mark/i.test(v.name)) ??
+        voices.find((v) => v.lang.toLowerCase().startsWith('en-') && /male/i.test(v.name)) ??
+        voices.find((v) => v.lang.toLowerCase().startsWith('en'));
+      if (preferred) utterance.voice = preferred;
+      utterance.lang = preferred?.lang ?? 'en-US';
+      utterance.rate = 1.05;
+      utterance.pitch = 0.72;
+      utterance.volume = 1.0;
+      synth.speak(utterance);
+    } catch {
+      // Graceful fallback — Web Audio headshot crack & sub-drop already played
     }
   }
 

@@ -14,11 +14,13 @@ import {
   clearLocalData,
   createDefaultProfile,
   equipWeapon,
+  getAttachedScopes,
   getEquippedWeapon,
   getUnlockedWeapons,
   loadMatchHistory,
   loadProfile,
   loadSettings,
+  purchaseScope,
   purchaseWeapon,
   saveMatchResult,
   saveProfile,
@@ -307,6 +309,17 @@ export default function App() {
     [profile]
   );
 
+  const handleBuyScope = useCallback(
+    (weaponId: PvpWeaponId): boolean => {
+      const current = profile ?? createDefaultProfile('Hunter');
+      const res = purchaseScope(current, weaponId);
+      if (!res.ok) return false;
+      setProfile(res.profile);
+      return true;
+    },
+    [profile]
+  );
+
   const handleEquipWeapon = useCallback(
     (weaponId: PvpWeaponId) => {
       const current = profile ?? createDefaultProfile('Hunter');
@@ -498,6 +511,7 @@ export default function App() {
           authUser={authUser}
           settings={settings}
           onBuyWeapon={handleBuyWeapon}
+          onBuyScope={handleBuyScope}
           onEquipWeapon={handleEquipWeapon}
           onAwardMatchCoins={handleAwardPvpCoins}
           onToggleMute={handleToggleMute}
@@ -590,9 +604,11 @@ export default function App() {
         <WeaponArmoryModal
           selectedId={getEquippedWeapon(activeProfile)}
           unlockedIds={getUnlockedWeapons(activeProfile)}
+          attachedScopes={getAttachedScopes(activeProfile)}
           coins={activeProfile.totalCoins}
           onSelect={handleEquipWeapon}
           onBuy={handleBuyWeapon}
+          onBuyScope={handleBuyScope}
           onClose={() => setShopOpen(false)}
         />
       )}

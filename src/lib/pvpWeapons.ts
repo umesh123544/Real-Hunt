@@ -1,4 +1,4 @@
-export type PvpWeaponId = 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'lmg' | 'sniper';
+export type PvpWeaponId = 'pistol' | 'm24' | 'smg' | 'shotgun' | 'rifle' | 'lmg' | 'sniper';
 
 export interface PvpWeaponSpec {
   id: PvpWeaponId;
@@ -8,6 +8,9 @@ export interface PvpWeaponSpec {
   caliber: string;
   price: number; // 0 = Free starter weapon
   fireModeLabel: string;
+  builtInScope: boolean;
+  scopeMaxZoom: number; // Max optical/digital zoom when scope is active
+  scopePrice: number; // 0 if built-in scope
   magSize: number;
   reloadMs: number;
   fireIntervalMs: number;
@@ -38,6 +41,7 @@ export interface PvpWeaponSpec {
 
 export const PVP_WEAPON_ORDER: PvpWeaponId[] = [
   'pistol',
+  'm24',
   'smg',
   'shotgun',
   'rifle',
@@ -54,6 +58,9 @@ export const PVP_WEAPONS: Record<PvpWeaponId, PvpWeaponSpec> = {
     caliber: '9×19mm',
     price: 0,
     fireModeLabel: 'Semi · Tap',
+    builtInScope: false,
+    scopeMaxZoom: 4,
+    scopePrice: 100,
     magSize: 12,
     reloadMs: 1150,
     fireIntervalMs: 210,
@@ -81,6 +88,44 @@ export const PVP_WEAPONS: Record<PvpWeaponId, PvpWeaponSpec> = {
     statRange: 60,
     description: 'Free starter sidearm. Fast tap shots and crisp slide snap.',
   },
+  m24: {
+    id: 'm24',
+    name: 'M24 Scope Sniper',
+    shortName: 'M24 Sniper',
+    category: 'Bolt Sniper',
+    caliber: '7.62×51mm',
+    price: 280,
+    fireModeLabel: '6× Scope · Tap',
+    builtInScope: true,
+    scopeMaxZoom: 6,
+    scopePrice: 0,
+    magSize: 5,
+    reloadMs: 2050,
+    fireIntervalMs: 920,
+    auto: false,
+    damage: 38,
+    critDamage: 62,
+    pellets: 1,
+    spreadPx: 2,
+    recoilKickPx: 30,
+    recoilRotDeg: 9.5,
+    shakeIntensity: 9,
+    aimTolerancePx: 40,
+    holoLockPct: 12,
+    holoCritPct: 6,
+    tracerColor: '#E0F2FE',
+    tracerGlow: '#38BDF8',
+    tracerWidthPx: 3.8,
+    muzzleColor: '#BAE6FD',
+    muzzleScale: 1.4,
+    shellColor: '#F59E0B',
+    accentColor: '#38BDF8',
+    statDamage: 90,
+    statFireRate: 24,
+    statAccuracy: 94,
+    statRange: 94,
+    description: 'Affordable bolt-action sniper with built-in 6× zoom scope.',
+  },
   smg: {
     id: 'smg',
     name: 'MP5 Rapid',
@@ -89,6 +134,9 @@ export const PVP_WEAPONS: Record<PvpWeaponId, PvpWeaponSpec> = {
     caliber: '9mm +P',
     price: 250,
     fireModeLabel: 'Auto · Hold',
+    builtInScope: false,
+    scopeMaxZoom: 4,
+    scopePrice: 100,
     magSize: 28,
     reloadMs: 1450,
     fireIntervalMs: 92,
@@ -124,6 +172,9 @@ export const PVP_WEAPONS: Record<PvpWeaponId, PvpWeaponSpec> = {
     caliber: '12 Gauge',
     price: 400,
     fireModeLabel: 'Pump · Tap',
+    builtInScope: false,
+    scopeMaxZoom: 3,
+    scopePrice: 100,
     magSize: 6,
     reloadMs: 2100,
     fireIntervalMs: 680,
@@ -159,6 +210,9 @@ export const PVP_WEAPONS: Record<PvpWeaponId, PvpWeaponSpec> = {
     caliber: '7.62×39mm',
     price: 550,
     fireModeLabel: 'Auto · Hold',
+    builtInScope: false,
+    scopeMaxZoom: 6,
+    scopePrice: 120,
     magSize: 30,
     reloadMs: 1850,
     fireIntervalMs: 135,
@@ -194,6 +248,9 @@ export const PVP_WEAPONS: Record<PvpWeaponId, PvpWeaponSpec> = {
     caliber: '5.56 Belt',
     price: 850,
     fireModeLabel: 'Auto · 100 Rnd',
+    builtInScope: false,
+    scopeMaxZoom: 5,
+    scopePrice: 120,
     magSize: 100,
     reloadMs: 2650,
     fireIntervalMs: 105,
@@ -228,7 +285,10 @@ export const PVP_WEAPONS: Record<PvpWeaponId, PvpWeaponSpec> = {
     category: 'Bolt Sniper',
     caliber: '.338 Lapua',
     price: 1100,
-    fireModeLabel: 'Bolt · Tap',
+    fireModeLabel: '8× Scope · Tap',
+    builtInScope: true,
+    scopeMaxZoom: 8,
+    scopePrice: 0,
     magSize: 5,
     reloadMs: 2250,
     fireIntervalMs: 1050,
@@ -261,6 +321,7 @@ export const PVP_WEAPONS: Record<PvpWeaponId, PvpWeaponSpec> = {
 export function isValidPvpWeaponId(value: unknown): value is PvpWeaponId {
   return (
     value === 'pistol' ||
+    value === 'm24' ||
     value === 'smg' ||
     value === 'shotgun' ||
     value === 'rifle' ||

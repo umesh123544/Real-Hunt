@@ -3,6 +3,7 @@ import {
   Camera,
   Coins,
   Compass,
+  Crosshair,
   Crown,
   FlipHorizontal2,
   LocateFixed,
@@ -16,7 +17,13 @@ import {
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { GameSettings, PlayerProfile } from '../types/game';
-import { getEquippedWeapon, getUnlockedWeapons } from '../lib/storage';
+import {
+  getAttachedScopes,
+  getEquippedWeapon,
+  getUnlockedWeapons,
+  getWeaponScopeMaxZoom,
+  hasScopeAttached,
+} from '../lib/storage';
 import {
   ScreenRect,
   detectPeople,
@@ -46,6 +53,7 @@ import {
   SparkBurst,
   WeaponArmoryModal,
 } from './PvpCombatVfx';
+import { SideZoomSlider, SniperScopeOverlay } from './PvpScopeOverlay';
 import { LandscapeFullscreenButton } from './LandscapeGuard';
 import { AvatarBadge } from './AvatarBadge';
 import { requestLandscapeFullscreen } from '../lib/orientation';
@@ -58,6 +66,7 @@ interface PvpBattleScreenProps {
   authUser: User;
   settings: GameSettings;
   onBuyWeapon: (weaponId: PvpWeaponId) => boolean;
+  onBuyScope: (weaponId: PvpWeaponId) => boolean;
   onEquipWeapon: (weaponId: PvpWeaponId) => void;
   onAwardMatchCoins: (coins: number, won: boolean) => void;
   onToggleMute: () => void;
@@ -69,6 +78,7 @@ const SHIELD_COOLDOWN_MS = 7000;
 const TAP_MOVE_THRESHOLD_PX = 12;
 const TAP_MAX_DURATION_MS = 380;
 const AUTO_HOLD_DELAY_MS = 135;
+const CAMERA_MAX_ZOOM = 4;
 const PVP_WIN_COINS = 180;
 const PVP_TIE_COINS = 100;
 const PVP_PLAY_COINS = 60;
@@ -111,6 +121,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   authUser,
   settings,
   onBuyWeapon,
+  onBuyScope,
   onEquipWeapon,
   onAwardMatchCoins,
   onToggleMute,
@@ -120,6 +131,8 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const modelRef = useRef<Awaited<ReturnType<typeof loadObjectScanner>> | null>(null);
+  const hwZoomCapsRef = useRef<{ min: number; max: number } | null>(null);
+  const lastHwZoomAtRef = useRef(0);
 
   const [match, setMatch] = useState<PvpMatchDoc | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -129,13 +142,27 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   const [cameraState, setCameraState] = useState<'starting' | 'live' | 'denied'>('starting');
   const [scannerReady, setScannerReady] = useState(false);
 
-  // Owned guns from Gun Shop (no on-screen gun viewmodel!)
+  // Owned guns & attached scopes from Gun Shop (no on-screen gun viewmodel!)
   const unlockedWeapons = getUnlockedWeapons(profile);
+  const attachedScopes = getAttachedScopes(profile);
   const [selectedWeapon, setSelectedWeapon] = useState<PvpWeaponId>(() =>
     getEquippedWeapon(profile)
   );
   const [armoryOpen, setArmoryOpen] = useState(false);
   const activeWeapon = PVP_WEAPONS[selectedWeapon];
+  const weaponHasScope = hasScopeAttached(profile, selectedWeapon);
+  const weaponScopeMaxZoom = getWeaponScopeMaxZoom(profile, selectedWeapon);
+
+  // Camera zoom + Scope ADS + Pan state
+  const [scopeActive, setScopeActive] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [hwZoomApplied, setHwZoomApplied] = useState(1);
+  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const zoomRef = useRef(1);
+  const scopeActiveRef = useRef(false);
+  const panRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const digitalScale = Math.max(1, zoom / Math.max(1, hwZoomApplied));
+  const maxAllowedZoom = scopeActive && weaponScopeMaxZoom > 0 ? weaponScopeMaxZoom : CAMERA_MAX_ZOOM;
 
   // Movable target reticle (controlled by finger drag + mobile tilt gesture)
   const [aimPos, setAimPos] = useState<AimPoint>({ xPct: 50, yPct: 50 });
@@ -169,6 +196,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   const [reloading, setReloading] = useState(false);
   const [shieldReadyAt, setShieldReadyAt] = useState(0);
   const [hitFlash, setHitFlash] = useState(0);
+  const [headshotBannerId, setHeadshotBannerId] = useState(0);
   const [shaking, setShaking] = useState(false);
   const [hitmarker, setHitmarker] = useState<'none' | 'normal' | 'crit' | 'blocked'>('none');
   const [recoil, setRecoil] = useState(false);
@@ -176,8 +204,9 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   const [pulses, setPulses] = useState<ShotPulse[]>([]);
   const [bloodBursts, setBloodBursts] = useState<BloodBurst[]>([]);
   const [sparkBursts, setSparkBursts] = useState<SparkBurst[]>([]);
-  const [personRect, setPersonRect] = useState<ScreenRect | null>(null);
+  const [rawPersonRect, setRawPersonRect] = useState<ScreenRect | null>(null);
   const [oppDamagedFlash, setOppDamagedFlash] = useState(false);
+  const headshotTimerRef = useRef<number | null>(null);
 
   const [preCountdown, setPreCountdown] = useState<number | null>(null);
   const [voting, setVoting] = useState(false);
@@ -298,6 +327,18 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     }, 260);
   }, []);
 
+  const triggerHeadshotBanner = useCallback(() => {
+    if (headshotTimerRef.current !== null) {
+      window.clearTimeout(headshotTimerRef.current);
+      headshotTimerRef.current = null;
+    }
+    setHeadshotBannerId((n) => n + 1);
+    headshotTimerRef.current = window.setTimeout(() => {
+      setHeadshotBannerId(0);
+      headshotTimerRef.current = null;
+    }, 1260);
+  }, []);
+
   const spawnBloodBurst = useCallback(
     (xPct: number, yPct: number, crit: boolean) => {
       const id = vfxIdRef.current++;
@@ -312,7 +353,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       setBloodBursts((prev) => [...prev.slice(-5), burst]);
       window.setTimeout(() => {
         setBloodBursts((prev) => prev.filter((b) => b.id !== id));
-      }, 920);
+      }, 1550);
     },
     []
   );
@@ -325,7 +366,64 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     }, 520);
   }, []);
 
+  const applyCameraZoom = useCallback(
+    (nextZoomRaw: number, forceMax?: number) => {
+      const cap = forceMax ?? maxAllowedZoom;
+      const clamped = Math.max(1, Math.min(cap, Number(nextZoomRaw.toFixed(1))));
+      zoomRef.current = clamped;
+      setZoom(clamped);
+
+      const hwCaps = hwZoomCapsRef.current;
+      let targetHw = 1;
+      if (hwCaps && hwCaps.max > hwCaps.min) {
+        targetHw = Math.max(hwCaps.min, Math.min(hwCaps.max, clamped));
+        const now = Date.now();
+        const track = streamRef.current?.getVideoTracks()?.[0];
+        if (track && now - lastHwZoomAtRef.current >= 55) {
+          lastHwZoomAtRef.current = now;
+          void track
+            .applyConstraints({
+              advanced: [{ zoom: targetHw } as unknown as MediaTrackConstraintSet],
+            })
+            .catch(() => {});
+        }
+      }
+      setHwZoomApplied(targetHw);
+
+      // Re-clamp pan offset so no black edge ever appears around zoomed video
+      const nextDigital = Math.max(1, clamped / Math.max(1, targetHw));
+      if (typeof window !== 'undefined') {
+        const maxPanX = ((nextDigital - 1) * window.innerWidth) / 2;
+        const maxPanY = ((nextDigital - 1) * window.innerHeight) / 2;
+        const clampedPan = {
+          x: Math.max(-maxPanX, Math.min(maxPanX, panRef.current.x)),
+          y: Math.max(-maxPanY, Math.min(maxPanY, panRef.current.y)),
+        };
+        panRef.current = clampedPan;
+        setPan(clampedPan);
+      }
+    },
+    [maxAllowedZoom]
+  );
+
+  const clampAndSetPan = useCallback(
+    (nextX: number, nextY: number) => {
+      const vwNow = typeof window !== 'undefined' ? window.innerWidth : 800;
+      const vhNow = typeof window !== 'undefined' ? window.innerHeight : 400;
+      const maxPanX = ((digitalScale - 1) * vwNow) / 2;
+      const maxPanY = ((digitalScale - 1) * vhNow) / 2;
+      const clamped = {
+        x: Math.max(-maxPanX, Math.min(maxPanX, nextX)),
+        y: Math.max(-maxPanY, Math.min(maxPanY, nextY)),
+      };
+      panRef.current = clamped;
+      setPan(clamped);
+    },
+    [digitalScale]
+  );
+
   const stopCamera = useCallback(() => {
+    hwZoomCapsRef.current = null;
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
@@ -351,6 +449,26 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
           audio: false,
         });
         streamRef.current = stream;
+
+        // Read optional hardware camera zoom range (Android Chrome rear/front lenses)
+        const track = stream.getVideoTracks()[0];
+        if (track && typeof track.getCapabilities === 'function') {
+          const caps = track.getCapabilities() as MediaTrackCapabilities & {
+            zoom?: { min?: number; max?: number };
+          };
+          if (caps.zoom && typeof caps.zoom.max === 'number' && caps.zoom.max > 1) {
+            hwZoomCapsRef.current = {
+              min: Math.max(1, caps.zoom.min ?? 1),
+              max: caps.zoom.max,
+            };
+          }
+        }
+        setHwZoomApplied(1);
+        setZoom(1);
+        zoomRef.current = 1;
+        panRef.current = { x: 0, y: 0 };
+        setPan({ x: 0, y: 0 });
+
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
           await videoRef.current.play().catch(() => {});
@@ -388,6 +506,9 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       }
       if (shakeRafRef.current !== null) {
         window.cancelAnimationFrame(shakeRafRef.current);
+      }
+      if (headshotTimerRef.current !== null) {
+        window.clearTimeout(headshotTimerRef.current);
       }
       stopCamera();
     };
@@ -518,10 +639,10 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     return () => window.clearInterval(id);
   }, [match]);
 
-  // Real-time camera person detection ONLY (shows health bar right beside the real person!)
+  // Real-time camera person detection (raw camera coordinates; scaled below for digital zoom)
   useEffect(() => {
     if (cameraState !== 'live' || !scannerReady || !match || match.status !== 'active') {
-      setPersonRect(null);
+      setRawPersonRect(null);
       return;
     }
     let running = false;
@@ -532,7 +653,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         const people = await detectPeople(modelRef.current, videoRef.current, 0.32);
         if (people.length > 0) {
           lastPersonSeenMsRef.current = Date.now();
-          setPersonRect(
+          setRawPersonRect(
             mapBboxToCoverScreen(
               people[0].bbox,
               videoRef.current.videoWidth,
@@ -543,7 +664,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
             )
           );
         } else if (Date.now() - lastPersonSeenMsRef.current > 950) {
-          setPersonRect(null);
+          setRawPersonRect(null);
         }
       } catch {
         // ignore transient frame error
@@ -601,11 +722,25 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         gamma: gyroBaselineRef.current.gamma + dGamma * 0.08,
       };
 
+      // Smoothly reduce aim speed when zoomed in so sniper shots stay rock-steady
+      const zoomDamp = 1 / Math.min(3.2, 0.72 + zoomRef.current * 0.35);
       if (Math.abs(deltaX) > 0.08 || Math.abs(deltaY) > 0.08) {
-        updateAim({
-          xPct: aimPosRef.current.xPct + deltaX,
-          yPct: aimPosRef.current.yPct + deltaY,
-        });
+        if (scopeActiveRef.current && zoomRef.current > 1.05) {
+          const vwNow = window.innerWidth;
+          const vhNow = window.innerHeight;
+          const curDigital = Math.max(1, zoomRef.current / Math.max(1, hwZoomCapsRef.current?.max ? Math.min(hwZoomCapsRef.current.max, zoomRef.current) : 1));
+          const maxPanX = ((curDigital - 1) * vwNow) / 2;
+          const maxPanY = ((curDigital - 1) * vhNow) / 2;
+          const nx = Math.max(-maxPanX, Math.min(maxPanX, panRef.current.x - deltaX * (vwNow / 100) * zoomDamp));
+          const ny = Math.max(-maxPanY, Math.min(maxPanY, panRef.current.y - deltaY * (vhNow / 100) * zoomDamp));
+          panRef.current = { x: nx, y: ny };
+          setPan({ x: nx, y: ny });
+        } else {
+          updateAim({
+            xPct: aimPosRef.current.xPct + deltaX * zoomDamp,
+            yPct: aimPosRef.current.yPct + deltaY * zoomDamp,
+          });
+        }
       }
     };
 
@@ -662,13 +797,50 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       setAmmo(PVP_WEAPONS[weaponId].magSize);
       setReloading(false);
       lastFireMsRef.current = 0;
+
+      // Turn off scope if newly equipped weapon doesn't have one attached
+      const nextHasScope = hasScopeAttached(profile, weaponId);
+      if (!nextHasScope && scopeActiveRef.current) {
+        scopeActiveRef.current = false;
+        setScopeActive(false);
+        applyCameraZoom(1, CAMERA_MAX_ZOOM);
+      } else if (nextHasScope && scopeActiveRef.current) {
+        applyCameraZoom(zoomRef.current, PVP_WEAPONS[weaponId].scopeMaxZoom);
+      }
+
       onEquipWeapon(weaponId);
       if (match && match.status === 'active') {
         void selectPvpWeapon(match.matchId, weaponId);
       }
     },
-    [clearReloadTimer, match, onEquipWeapon, selectedWeapon, stopAutoFire, unlockedWeapons]
+    [applyCameraZoom, clearReloadTimer, match, onEquipWeapon, profile, selectedWeapon, stopAutoFire, unlockedWeapons]
   );
+
+  const handleToggleScope = useCallback(() => {
+    stopAutoFire();
+    if (!weaponHasScope) {
+      soundEngine.playTap();
+      setArmoryOpen(true);
+      pushPop('ATTACH SCOPE IN SHOP', '#38BDF8', 50, 28);
+      return;
+    }
+    const next = !scopeActiveRef.current;
+    scopeActiveRef.current = next;
+    setScopeActive(next);
+    soundEngine.playScopeToggle(next);
+    if (next) {
+      // Snap crosshair to center for authentic ADS sniper feel and zoom in smoothly
+      updateAim({ xPct: 50, yPct: 50 });
+      const defaultAds = activeWeapon.builtInScope
+        ? Math.min(weaponScopeMaxZoom, 3.5)
+        : Math.min(weaponScopeMaxZoom, 2.5);
+      applyCameraZoom(Math.max(zoomRef.current, defaultAds), weaponScopeMaxZoom);
+    } else {
+      panRef.current = { x: 0, y: 0 };
+      setPan({ x: 0, y: 0 });
+      applyCameraZoom(1, CAMERA_MAX_ZOOM);
+    }
+  }, [activeWeapon.builtInScope, applyCameraZoom, pushPop, stopAutoFire, updateAim, weaponHasScope, weaponScopeMaxZoom]);
 
   const triggerReload = useCallback(
     (forceWeaponId?: PvpWeaponId) => {
@@ -695,6 +867,25 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
 
   const vw = typeof window !== 'undefined' ? window.innerWidth : 800;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 400;
+
+  // Map raw camera person bounds through CSS digitalScale + pan so lock box, HP bar & blood align pixel-perfectly
+  const personRect: ScreenRect | null = rawPersonRect
+    ? (() => {
+        const left = (rawPersonRect.left - vw / 2) * digitalScale + vw / 2 + pan.x;
+        const top = (rawPersonRect.top - vh / 2) * digitalScale + vh / 2 + pan.y;
+        const width = rawPersonRect.width * digitalScale;
+        const height = rawPersonRect.height * digitalScale;
+        return {
+          left,
+          top,
+          width,
+          height,
+          centerX: left + width / 2,
+          centerY: top + height / 2,
+        };
+      })()
+    : null;
+
   const aimPxX = (aimPos.xPct / 100) * vw;
   const aimPxY = (aimPos.yPct / 100) * vh;
 
@@ -761,6 +952,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
 
     const oppCurrentlyShielded = Boolean(opp && opp.shieldUntilMs > now);
     let playedLocalImpact = false;
+    let playedHeadshotCallout = false;
     if (hitRealPerson) {
       playedLocalImpact = true;
       if (oppCurrentlyShielded) {
@@ -772,9 +964,12 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         window.setTimeout(() => soundEngine.playBloodImpact(critHit), 48);
         spawnBloodBurst(shotX, shotY, critHit);
         if (critHit) {
+          playedHeadshotCallout = true;
+          window.setTimeout(() => soundEngine.playHeadshotVoice(), 110);
+          triggerHeadshotBanner();
           spawnBloodBurst(
-            shotX + (Math.random() - 0.5) * 6,
-            shotY + (Math.random() - 0.5) * 6,
+            shotX + (Math.random() - 0.5) * 8,
+            shotY + (Math.random() - 0.5) * 8,
             false
           );
         }
@@ -800,6 +995,10 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
           soundEngine.playBloodImpact(res.crit);
           spawnBloodBurst(shotX, shotY, res.crit);
           setHitmarker(res.crit ? 'crit' : 'normal');
+        }
+        if (res.crit && !playedHeadshotCallout) {
+          soundEngine.playHeadshotVoice();
+          triggerHeadshotBanner();
         }
         pushPop(
           res.crit ? `-${res.damage} HEADSHOT!` : `-${res.damage}`,
@@ -827,6 +1026,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     spawnShotPulse,
     spawnSparkBurst,
     stopAutoFire,
+    triggerHeadshotBanner,
     triggerReload,
     triggerShake,
   ]);
@@ -885,11 +1085,18 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       const dy = e.clientY - g.lastY;
       const w = Math.max(1, window.innerWidth);
       const h = Math.max(1, window.innerHeight);
-      const sens = autoFiringRef.current ? 1.0 : 1.25;
-      updateAim({
-        xPct: aimPosRef.current.xPct + (dx / w) * 100 * sens,
-        yPct: aimPosRef.current.yPct + (dy / h) * 100 * sens,
-      });
+      const zoomDamp = 1 / Math.min(3.2, 0.72 + zoomRef.current * 0.35);
+
+      if (scopeActiveRef.current && digitalScale > 1.04) {
+        // Inside sniper scope: finger drags smoothly pan the zoomed camera world behind the fixed crosshair
+        clampAndSetPan(panRef.current.x + dx * 0.95, panRef.current.y + dy * 0.95);
+      } else {
+        const sens = (autoFiringRef.current ? 1.0 : 1.25) * zoomDamp;
+        updateAim({
+          xPct: aimPosRef.current.xPct + (dx / w) * 100 * sens,
+          yPct: aimPosRef.current.yPct + (dy / h) * 100 * sens,
+        });
+      }
     }
 
     g.lastX = e.clientX;
@@ -929,7 +1136,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     void activatePvpShield(match.matchId);
   }, [match, preCountdown, pushPop, shieldReadyAt]);
 
-  // Desktop keyboard shortcuts (WASD/Arrows move target, Space fires, R reload, E shield, 1-6 guns)
+  // Desktop keyboard shortcuts (WASD/Arrows move target, Space fires, Q scope, R reload, E shield, 1-7 guns)
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
@@ -937,18 +1144,23 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       if (k === ' ') {
         e.preventDefault();
         void handleFire();
+      } else if (k === 'q') {
+        handleToggleScope();
       } else if (k === 'e') {
         handleShield();
       } else if (k === 'r') {
         triggerReload();
       } else if (k === 'c') {
         recenterTarget();
+        panRef.current = { x: 0, y: 0 };
+        setPan({ x: 0, y: 0 });
       } else if (k === '1') handleSelectWeapon('pistol');
-      else if (k === '2') handleSelectWeapon('smg');
-      else if (k === '3') handleSelectWeapon('shotgun');
-      else if (k === '4') handleSelectWeapon('rifle');
-      else if (k === '5') handleSelectWeapon('lmg');
-      else if (k === '6') handleSelectWeapon('sniper');
+      else if (k === '2') handleSelectWeapon('m24');
+      else if (k === '3') handleSelectWeapon('smg');
+      else if (k === '4') handleSelectWeapon('shotgun');
+      else if (k === '5') handleSelectWeapon('rifle');
+      else if (k === '6') handleSelectWeapon('lmg');
+      else if (k === '7') handleSelectWeapon('sniper');
     };
     const up = (e: KeyboardEvent) => keysRef.current.delete(e.key.toLowerCase());
     window.addEventListener('keydown', down);
@@ -957,7 +1169,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
     };
-  }, [handleFire, handleSelectWeapon, handleShield, recenterTarget, triggerReload]);
+  }, [handleFire, handleSelectWeapon, handleShield, handleToggleScope, recenterTarget, triggerReload]);
 
   const myShieldActive = Boolean(me && me.shieldUntilMs > nowMs);
   const oppShieldActive = Boolean(opp && opp.shieldUntilMs > nowMs);
@@ -1139,16 +1351,24 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden bg-[#08090F] select-none">
-      {/* Live Camera Feed ONLY — permanently mounted so firing NEVER flashes or blanks the screen */}
-      <video
-        ref={videoRef}
-        playsInline
-        muted
-        autoPlay
-        className={`absolute inset-0 h-full w-full object-cover ${
-          cameraState === 'live' ? 'opacity-100' : 'opacity-0'
-        } ${facingMode === 'user' ? '-scale-x-100' : ''}`}
-      />
+      {/* Live Camera Feed ONLY — permanently mounted inside zoom/pan transform wrapper so firing/zooming NEVER flashes black */}
+      <div
+        style={{
+          transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${digitalScale})`,
+          transformOrigin: 'center center',
+        }}
+        className="pointer-events-none absolute inset-0 overflow-hidden will-change-transform"
+      >
+        <video
+          ref={videoRef}
+          playsInline
+          muted
+          autoPlay
+          className={`h-full w-full object-cover ${
+            cameraState === 'live' ? 'opacity-100' : 'opacity-0'
+          } ${facingMode === 'user' ? '-scale-x-100' : ''}`}
+        />
+      </div>
 
       {/* Camera permission required prompt if camera isn't live */}
       {cameraState === 'denied' && (
@@ -1286,76 +1506,99 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         ))}
       </div>
 
-      {/* Movable Gesture-Controlled Target Reticle ONLY (NO gun graphic!) */}
-      <div
-        style={{
-          left: `${aimPos.xPct}%`,
-          top: `${aimPos.yPct}%`,
-          transform: `translate(-50%, -50%) scale(${recoil ? 1.28 : 1})`,
-        }}
-        className="pointer-events-none absolute z-[24] transition-transform duration-75"
-      >
+      {/* Tactical Sniper Scope Overlay when ADS is active — otherwise movable target reticle */}
+      {scopeActive ? (
+        <SniperScopeOverlay
+          zoom={zoom}
+          maxZoom={maxAllowedZoom}
+          personLocked={personLocked}
+          headLocked={headLocked}
+          weaponLabel={activeWeapon.shortName}
+          recoil={recoil}
+          hitmarker={hitmarker}
+        />
+      ) : (
         <div
-          className={`relative flex h-16 w-16 items-center justify-center sm:h-20 sm:w-20 ${
-            shaking ? 'animate-pvp-shake' : ''
-          }`}
+          style={{
+            left: `${aimPos.xPct}%`,
+            top: `${aimPos.yPct}%`,
+            transform: `translate(-50%, -50%) scale(${recoil ? 1.28 : 1})`,
+          }}
+          className="pointer-events-none absolute z-[24] transition-transform duration-75"
         >
-          {/* Outer tactical target ring */}
           <div
-            className={`absolute inset-0 rounded-full border-2 transition-colors ${
-              headLocked
-                ? 'border-[#DC2626] shadow-[0_0_26px_rgba(220,38,38,0.85)]'
-                : personLocked
-                ? 'border-[#EF4444] shadow-[0_0_22px_rgba(239,68,68,0.7)]'
-                : 'border-white/75 shadow-[0_0_12px_rgba(0,0,0,0.65)]'
+            className={`relative flex h-16 w-16 items-center justify-center sm:h-20 sm:w-20 ${
+              shaking ? 'animate-pvp-shake' : ''
             }`}
-          />
-          {/* Corner precision tick lines */}
-          <span
-            className={`absolute -top-2 h-3.5 w-[2px] rounded-full ${
-              personLocked ? 'bg-[#EF4444]' : 'bg-[#FFD066]'
-            }`}
-          />
-          <span
-            className={`absolute -bottom-2 h-3.5 w-[2px] rounded-full ${
-              personLocked ? 'bg-[#EF4444]' : 'bg-[#FFD066]'
-            }`}
-          />
-          <span
-            className={`absolute -left-2 h-[2px] w-3.5 rounded-full ${
-              personLocked ? 'bg-[#EF4444]' : 'bg-[#FFD066]'
-            }`}
-          />
-          <span
-            className={`absolute -right-2 h-[2px] w-3.5 rounded-full ${
-              personLocked ? 'bg-[#EF4444]' : 'bg-[#FFD066]'
-            }`}
-          />
-          {/* Center precision dot */}
-          <span
-            className={`h-2 w-2 rounded-full ${
-              personLocked ? 'bg-[#EF4444] shadow-[0_0_10px_#EF4444]' : 'bg-[#FFD066]'
-            }`}
-          />
-          {/* Hitmarker X confirmation */}
-          {hitmarker !== 'none' && (
-            <svg viewBox="0 0 40 40" className="absolute -inset-2 h-[calc(100%+16px)] w-[calc(100%+16px)]">
-              <path
-                d="M6 6 L14 14 M34 6 L26 14 M6 34 L14 26 M34 34 L26 26"
-                stroke={
-                  hitmarker === 'crit'
-                    ? '#FFD066'
-                    : hitmarker === 'blocked'
-                    ? '#60A5FA'
-                    : '#EF4444'
-                }
-                strokeWidth="3.2"
-                strokeLinecap="round"
-              />
-            </svg>
-          )}
+          >
+            {/* Outer tactical target ring */}
+            <div
+              className={`absolute inset-0 rounded-full border-2 transition-colors ${
+                headLocked
+                  ? 'border-[#DC2626] shadow-[0_0_26px_rgba(220,38,38,0.85)]'
+                  : personLocked
+                  ? 'border-[#EF4444] shadow-[0_0_22px_rgba(239,68,68,0.7)]'
+                  : 'border-white/75 shadow-[0_0_12px_rgba(0,0,0,0.65)]'
+              }`}
+            />
+            {/* Corner precision tick lines */}
+            <span
+              className={`absolute -top-2 h-3.5 w-[2px] rounded-full ${
+                personLocked ? 'bg-[#EF4444]' : 'bg-[#FFD066]'
+              }`}
+            />
+            <span
+              className={`absolute -bottom-2 h-3.5 w-[2px] rounded-full ${
+                personLocked ? 'bg-[#EF4444]' : 'bg-[#FFD066]'
+              }`}
+            />
+            <span
+              className={`absolute -left-2 h-[2px] w-3.5 rounded-full ${
+                personLocked ? 'bg-[#EF4444]' : 'bg-[#FFD066]'
+              }`}
+            />
+            <span
+              className={`absolute -right-2 h-[2px] w-3.5 rounded-full ${
+                personLocked ? 'bg-[#EF4444]' : 'bg-[#FFD066]'
+              }`}
+            />
+            {/* Center precision dot */}
+            <span
+              className={`h-2 w-2 rounded-full ${
+                personLocked ? 'bg-[#EF4444] shadow-[0_0_10px_#EF4444]' : 'bg-[#FFD066]'
+              }`}
+            />
+            {/* Hitmarker X confirmation */}
+            {hitmarker !== 'none' && (
+              <svg viewBox="0 0 40 40" className="absolute -inset-2 h-[calc(100%+16px)] w-[calc(100%+16px)]">
+                <path
+                  d="M6 6 L14 14 M34 6 L26 14 M6 34 L14 26 M34 34 L26 26"
+                  stroke={
+                    hitmarker === 'crit'
+                      ? '#FFD066'
+                      : hitmarker === 'blocked'
+                      ? '#60A5FA'
+                      : '#EF4444'
+                  }
+                  strokeWidth="3.2"
+                  strokeLinecap="round"
+                />
+              </svg>
+            )}
+          </div>
         </div>
-      </div>
+      )}
+
+      {/* Side vertical up/down camera & scope zoom slider */}
+      {preCountdown === null && !armoryOpen && (
+        <SideZoomSlider
+          zoom={zoom}
+          minZoom={1}
+          maxZoom={maxAllowedZoom}
+          scopeActive={scopeActive}
+          onChangeZoom={(next) => applyCameraZoom(next)}
+        />
+      )}
 
       {/* Floating Damage / Status Pops anchored above the exact shot point */}
       <div className="pointer-events-none absolute inset-0 z-[26] overflow-hidden">
@@ -1378,6 +1621,19 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       {/* Real Crimson Blood Splatters right on the hit Real Person / Blue Shield Sparks */}
       <BloodSplatterLayer bursts={bloodBursts} sparks={sparkBursts} />
 
+      {/* Bold HEADSHOT callout flash banner (never blocks camera or firing) */}
+      {headshotBannerId > 0 && (
+        <div
+          key={headshotBannerId}
+          className="animate-headshot-banner pointer-events-none fixed left-1/2 top-16 z-[36] flex items-center gap-2 rounded-2xl border border-[#EF4444]/80 bg-[#450A0A]/90 px-5 py-1.5 shadow-[0_0_32px_rgba(220,38,38,0.85)] sm:top-20"
+        >
+          <Crosshair className="h-5 w-5 text-[#FFD066]" />
+          <span className="font-display text-lg font-extrabold tracking-[0.14em] text-[#FFD066] drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] sm:text-xl">
+            HEADSHOT!
+          </span>
+        </div>
+      )}
+
       {/* Full-Screen Blood Damage Vignette when WE get hit or drop low HP */}
       <SelfBloodOverlay hitIntensity={hitFlash} hpRatio={me.hp / me.maxHp} />
 
@@ -1396,13 +1652,15 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         </div>
       )}
 
-      {/* Gun Shop Modal (buy & equip owned weapons — silhouettes live inside modal only!) */}
+      {/* Gun Shop Modal (buy guns, attach scopes, equip owned weapons) */}
       {armoryOpen && (
         <WeaponArmoryModal
           selectedId={selectedWeapon}
           unlockedIds={unlockedWeapons}
+          attachedScopes={attachedScopes}
           coins={profile.totalCoins}
           onSelect={handleSelectWeapon}
+          onBuyScope={onBuyScope}
           onBuy={(id) => {
             const ok = onBuyWeapon(id);
             if (ok) {
@@ -1557,6 +1815,28 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
           </div>
 
           <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleToggleScope}
+              aria-label={scopeActive ? 'Exit scope' : weaponHasScope ? 'Open scope' : 'Buy scope in shop'}
+              className={`flex h-10 shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-[10px] font-extrabold uppercase transition-colors ${
+                scopeActive
+                  ? 'border-[#7DD3FC] bg-[#0284C7] text-white shadow-[0_0_16px_rgba(56,189,248,0.55)]'
+                  : weaponHasScope
+                  ? 'border-[#38BDF8]/55 bg-[#0B0D16]/85 text-[#7DD3FC]'
+                  : 'border-white/15 bg-[#0B0D16]/85 text-[#9CA6C2]'
+              }`}
+            >
+              <Crosshair className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                {scopeActive
+                  ? `${zoom.toFixed(1)}×`
+                  : weaponHasScope
+                  ? 'Scope'
+                  : '+Scope'}
+              </span>
+            </button>
+
             <button
               type="button"
               onClick={() => {

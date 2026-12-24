@@ -61,6 +61,7 @@ export interface PlayerProfile {
   dailyGoalDate: string;
   unlockedWeapons?: string[];
   equippedWeapon?: string;
+  attachedScopes?: string[];
   createdAt: string;
 }
 

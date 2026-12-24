@@ -37,14 +37,43 @@ export function getEquippedWeapon(profile: PlayerProfile): PvpWeaponId {
   return unlocked[0] ?? 'pistol';
 }
 
+export function getAttachedScopes(profile: PlayerProfile): PvpWeaponId[] {
+  const list = new Set<PvpWeaponId>();
+  if (Array.isArray(profile.attachedScopes)) {
+    profile.attachedScopes.forEach((id) => {
+      if (isValidPvpWeaponId(id)) list.add(id);
+    });
+  }
+  return Array.from(list);
+}
+
+export function hasScopeAttached(
+  profile: PlayerProfile,
+  weaponId: PvpWeaponId
+): boolean {
+  if (PVP_WEAPONS[weaponId].builtInScope) return true;
+  return getAttachedScopes(profile).includes(weaponId);
+}
+
+export function getWeaponScopeMaxZoom(
+  profile: PlayerProfile,
+  weaponId: PvpWeaponId
+): number {
+  const spec = PVP_WEAPONS[weaponId];
+  if (hasScopeAttached(profile, weaponId)) return spec.scopeMaxZoom;
+  return 0;
+}
+
 function normalizeProfile(profile: PlayerProfile): PlayerProfile {
   const unlocked = getUnlockedWeapons(profile);
   const equipped = getEquippedWeapon({ ...profile, unlockedWeapons: unlocked });
+  const attachedScopes = getAttachedScopes(profile);
   return {
     ...profile,
     totalCoins: Number.isFinite(profile.totalCoins) ? Math.max(0, profile.totalCoins) : STARTING_COINS,
     unlockedWeapons: unlocked,
     equippedWeapon: equipped,
+    attachedScopes,
   };
 }
 
@@ -64,6 +93,7 @@ export function createDefaultProfile(username = ''): PlayerProfile {
     dailyGoalDate: todayIsoDate(),
     unlockedWeapons: ['pistol'],
     equippedWeapon: 'pistol',
+    attachedScopes: [],
     createdAt: new Date().toISOString(),
   };
 }
@@ -97,6 +127,43 @@ export function purchaseWeapon(
     totalCoins: normalized.totalCoins - spec.price,
     unlockedWeapons: [...unlocked, weaponId],
     equippedWeapon: weaponId,
+  };
+  saveProfile(next);
+  return { ok: true, profile: next };
+}
+
+export function purchaseScope(
+  profile: PlayerProfile,
+  weaponId: PvpWeaponId
+): { ok: boolean; profile: PlayerProfile; reason?: string } {
+  const normalized = normalizeProfile(profile);
+  const spec = PVP_WEAPONS[weaponId];
+  const scopes = getAttachedScopes(normalized);
+
+  if (spec.builtInScope || scopes.includes(weaponId)) {
+    return { ok: true, profile: normalized };
+  }
+
+  if (!getUnlockedWeapons(normalized).includes(weaponId)) {
+    return {
+      ok: false,
+      profile: normalized,
+      reason: 'Buy this gun first before attaching a scope.',
+    };
+  }
+
+  if (normalized.totalCoins < spec.scopePrice) {
+    return {
+      ok: false,
+      profile: normalized,
+      reason: `Need ${spec.scopePrice} coins for scope.`,
+    };
+  }
+
+  const next: PlayerProfile = {
+    ...normalized,
+    totalCoins: normalized.totalCoins - spec.scopePrice,
+    attachedScopes: [...scopes, weaponId],
   };
   saveProfile(next);
   return { ok: true, profile: next };

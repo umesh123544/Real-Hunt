@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, Coins, Lock, Volume2, X } from 'lucide-react';
+import { Check, Coins, Crosshair, Lock, Volume2, X } from 'lucide-react';
 import { PVP_WEAPONS, PVP_WEAPON_ORDER, PvpWeaponId } from '../lib/pvpWeapons';
 import { WeaponIconSvg } from './PvpWeaponGraphics';
 import { soundEngine } from '../lib/audio';
@@ -38,72 +38,206 @@ interface BloodSplatterLayerProps {
   sparks: SparkBurst[];
 }
 
+const DROPLET_SPECS: Array<{
+  cx: number;
+  cy: number;
+  r: number;
+  color: string;
+  rx?: number;
+  ry?: number;
+  rot?: number;
+}> = [
+  { cx: 46, cy: 52, r: 5.2, color: '#7F1D1D' },
+  { cx: 30, cy: 76, r: 3.4, color: '#B91C1C' },
+  { cx: 18, cy: 58, r: 2.2, color: '#991B1B' },
+  { cx: 158, cy: 48, r: 5.8, color: '#991B1B' },
+  { cx: 178, cy: 84, r: 3.8, color: '#DC2626' },
+  { cx: 196, cy: 62, r: 2.4, color: '#7F1D1D' },
+  { cx: 172, cy: 146, r: 5.4, color: '#7F1D1D' },
+  { cx: 190, cy: 174, r: 2.6, color: '#B91C1C' },
+  { cx: 138, cy: 182, r: 4.1, color: '#DC2626' },
+  { cx: 64, cy: 172, r: 5.6, color: '#450A0A' },
+  { cx: 34, cy: 144, r: 3.6, color: '#B91C1C' },
+  { cx: 22, cy: 120, r: 2.1, color: '#EF4444' },
+  { cx: 108, cy: 26, r: 4.5, color: '#991B1B' },
+  { cx: 82, cy: 18, r: 2.8, color: '#DC2626' },
+  { cx: 134, cy: 22, r: 2.5, color: '#7F1D1D' },
+  { cx: 86, cy: 192, r: 3.2, color: '#991B1B' },
+  { cx: 118, cy: 204, r: 2.1, color: '#450A0A' },
+  { cx: 52, cy: 204, r: 2.4, color: '#7F1D1D' },
+  { cx: 162, cy: 198, r: 2.7, color: '#B91C1C' },
+  // Velocity spray streaks
+  { cx: 168, cy: 108, r: 0, rx: 16, ry: 3.2, rot: 14, color: '#991B1B' },
+  { cx: 48, cy: 108, r: 0, rx: 14, ry: 2.8, rot: -16, color: '#7F1D1D' },
+  { cx: 104, cy: 176, r: 0, rx: 3.2, ry: 17, rot: 2, color: '#7F1D1D' },
+  { cx: 148, cy: 68, r: 0, rx: 13, ry: 2.6, rot: -34, color: '#B91C1C' },
+  { cx: 66, cy: 62, r: 0, rx: 11, ry: 2.3, rot: 38, color: '#991B1B' },
+  { cx: 150, cy: 156, r: 0, rx: 12, ry: 2.5, rot: 42, color: '#450A0A' },
+  { cx: 62, cy: 152, r: 0, rx: 11, ry: 2.2, rot: -48, color: '#7F1D1D' },
+];
+
 /**
- * Renders directional crimson blood splatter bursts right on the hit enemy
- * (or blue metallic sparks when blocked by an active shield).
+ * Renders ultra-detailed layered crimson blood splatter bursts right on the hit
+ * real person — arterial mist cloud, dark clotted core, wet specular sheen,
+ * radial spray streaks, dense micro-droplets, and gravity-sliding drips.
  */
 export const BloodSplatterLayer: React.FC<BloodSplatterLayerProps> = ({
   bursts,
   sparks,
 }) => (
   <div className="pointer-events-none absolute inset-0 z-[25] overflow-hidden">
-    {bursts.map((b) => (
-      <div
-        key={b.id}
-        style={{
-          left: `${b.xPct}%`,
-          top: `${b.yPct}%`,
-        }}
-        className="animate-blood-splash absolute h-36 w-36 sm:h-44 sm:w-44"
-      >
-        <svg
-          viewBox="0 0 180 180"
-          style={{
-            transform: `rotate(${b.rotation}deg) scale(${b.scale * (b.crit ? 1.32 : 1)})`,
-            filter: b.crit
-              ? 'drop-shadow(0 0 14px rgba(220,38,38,0.85))'
-              : 'drop-shadow(0 0 8px rgba(153,27,27,0.75))',
-          }}
-          className="h-full w-full"
-        >
-          {/* Dark arterial core splash */}
-          <path
-            d="M90 62 C102 48 118 52 114 70 C130 66 138 82 122 92 C136 104 128 122 110 112 C106 132 88 134 82 114 C64 126 48 112 62 96 C46 86 52 68 70 72 C68 54 80 50 90 62 Z"
-            fill="#7F1D1D"
-            opacity="0.92"
+    {bursts.map((b) => {
+      const gradCoreId = `bloodCore-${b.id}`;
+      const gradBrightId = `bloodBright-${b.id}`;
+      const sizeScale = b.scale * (b.crit ? 1.48 : 1.08);
+      return (
+        <React.Fragment key={b.id}>
+          {/* Layer 1: Expanding arterial crimson vapor mist cloud */}
+          <div
+            style={{
+              left: `${b.xPct}%`,
+              top: `${b.yPct}%`,
+              width: b.crit ? '260px' : '185px',
+              height: b.crit ? '260px' : '185px',
+              background: b.crit
+                ? 'radial-gradient(circle, rgba(220,38,38,0.68) 0%, rgba(127,29,29,0.48) 38%, rgba(69,10,10,0.22) 64%, rgba(69,10,10,0) 82%)'
+                : 'radial-gradient(circle, rgba(185,28,28,0.56) 0%, rgba(127,29,29,0.34) 42%, rgba(69,10,10,0) 78%)',
+            }}
+            className="animate-blood-mist absolute rounded-full"
           />
-          {/* Vivid fresh crimson spray */}
-          <path
-            d="M92 70 C100 58 112 64 108 76 C122 76 124 88 112 94 C122 106 112 116 100 106 C96 122 84 120 82 106 C68 112 60 100 72 90 C60 80 68 70 80 74 Z"
-            fill="#DC2626"
-          />
-          <circle cx="90" cy="88" r={b.crit ? 16 : 11} fill="#EF4444" opacity="0.88" />
-          {/* Flying blood droplets radiating outward */}
-          <circle cx="42" cy="48" r="5" fill="#991B1B" />
-          <circle cx="28" cy="72" r="3.5" fill="#DC2626" />
-          <circle cx="136" cy="42" r="6" fill="#B91C1C" />
-          <circle cx="154" cy="74" r="3.8" fill="#EF4444" />
-          <circle cx="144" cy="126" r="5.5" fill="#991B1B" />
-          <circle cx="118" cy="150" r="4" fill="#DC2626" />
-          <circle cx="56" cy="142" r="6.2" fill="#7F1D1D" />
-          <circle cx="34" cy="116" r="3.6" fill="#DC2626" />
-          <circle cx="94" cy="28" r="4.8" fill="#B91C1C" />
-          <circle cx="72" cy="158" r="3" fill="#991B1B" />
-          {/* Streak droplets */}
-          <ellipse cx="142" cy="96" rx="12" ry="3.5" transform="rotate(14 142 96)" fill="#B91C1C" />
-          <ellipse cx="44" cy="94" rx="11" ry="3" transform="rotate(-18 44 94)" fill="#991B1B" />
-          <ellipse cx="88" cy="146" rx="3.5" ry="13" fill="#991B1B" />
-          {b.crit && (
-            <>
-              <circle cx="22" cy="36" r="4.2" fill="#EF4444" />
-              <circle cx="158" cy="32" r="5" fill="#DC2626" />
-              <circle cx="164" cy="114" r="4.5" fill="#991B1B" />
-              <circle cx="20" cy="138" r="4.5" fill="#B91C1C" />
-            </>
-          )}
-        </svg>
-      </div>
-    ))}
+
+          {/* Layer 2: Multi-layer organic blood burst + glossy wet core + droplet spray */}
+          <div
+            style={{
+              left: `${b.xPct}%`,
+              top: `${b.yPct}%`,
+            }}
+            className="animate-blood-splash absolute h-44 w-44 sm:h-56 sm:w-56"
+          >
+            <svg
+              viewBox="0 0 220 220"
+              style={{
+                transform: `rotate(${b.rotation}deg) scale(${sizeScale})`,
+                filter: b.crit
+                  ? 'drop-shadow(0 0 18px rgba(185,28,28,0.9)) drop-shadow(0 2px 6px rgba(0,0,0,0.75))'
+                  : 'drop-shadow(0 0 10px rgba(127,29,29,0.8)) drop-shadow(0 2px 4px rgba(0,0,0,0.65))',
+              }}
+              className="h-full w-full"
+            >
+              <defs>
+                <radialGradient id={gradCoreId} cx="46%" cy="44%" r="58%">
+                  <stop offset="0%" stopColor="#B91C1C" />
+                  <stop offset="52%" stopColor="#7F1D1D" />
+                  <stop offset="100%" stopColor="#3B0606" />
+                </radialGradient>
+                <radialGradient id={gradBrightId} cx="42%" cy="38%" r="55%">
+                  <stop offset="0%" stopColor="#F87171" stopOpacity="0.95" />
+                  <stop offset="32%" stopColor="#DC2626" />
+                  <stop offset="100%" stopColor="#7F1D1D" />
+                </radialGradient>
+              </defs>
+
+              {/* Deep arterial outer splash */}
+              <path
+                d="M110 64 C122 36 138 42 132 72 C158 58 178 72 152 94 C188 92 192 114 156 118 C176 142 158 164 132 140 C138 176 112 184 106 148 C84 176 62 162 76 134 C42 146 32 122 64 110 C36 96 42 74 74 86 C64 56 82 42 98 68 C102 52 106 50 110 64 Z"
+                fill={`url(#${gradCoreId})`}
+                opacity="0.96"
+              />
+
+              {/* Mid fresh crimson arterial spray */}
+              <path
+                d="M110 76 C120 56 136 62 128 84 C148 76 158 92 138 102 C156 116 144 138 124 126 C122 150 100 152 96 128 C76 142 62 124 80 108 C58 96 68 74 92 84 C94 64 104 62 110 76 Z"
+                fill={`url(#${gradBrightId})`}
+              />
+
+              {/* Dark coagulated entry wound shadow */}
+              <ellipse cx="110" cy="108" rx={b.crit ? 19 : 13} ry={b.crit ? 17 : 12} fill="#2B0404" opacity="0.62" />
+              <circle cx="110" cy="108" r={b.crit ? 14 : 9} fill="#DC2626" opacity="0.9" />
+
+              {/* Glossy wet specular sheen arcs (realistic liquid reflection) */}
+              <path
+                d="M98 94 C104 88 114 88 120 93"
+                stroke="#FCA5A5"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                fill="none"
+                opacity="0.72"
+              />
+              <circle cx="101" cy="99" r="2.6" fill="#FEE2E2" opacity="0.7" />
+              <circle cx="128" cy="118" r="1.9" fill="#FCA5A5" opacity="0.58" />
+
+              {/* Scattered droplets & radial velocity streaks */}
+              {DROPLET_SPECS.map((d, i) =>
+                d.rx && d.ry ? (
+                  <ellipse
+                    key={i}
+                    cx={d.cx}
+                    cy={d.cy}
+                    rx={d.rx}
+                    ry={d.ry}
+                    transform={`rotate(${d.rot ?? 0} ${d.cx} ${d.cy})`}
+                    fill={d.color}
+                    opacity="0.92"
+                  />
+                ) : (
+                  <circle
+                    key={i}
+                    cx={d.cx}
+                    cy={d.cy}
+                    r={b.crit ? d.r * 1.16 : d.r}
+                    fill={d.color}
+                    opacity="0.94"
+                  />
+                )
+              )}
+
+              {/* Extra wide high-velocity headshot exit spray */}
+              {b.crit && (
+                <>
+                  <ellipse cx="198" cy="94" rx="16" ry="3.2" transform="rotate(-8 198 94)" fill="#DC2626" opacity="0.9" />
+                  <ellipse cx="22" cy="104" rx="15" ry="3" transform="rotate(11 22 104)" fill="#991B1B" opacity="0.88" />
+                  <circle cx="18" cy="36" r="4.8" fill="#B91C1C" />
+                  <circle cx="204" cy="38" r="5.2" fill="#DC2626" />
+                  <circle cx="206" cy="148" r="4.6" fill="#7F1D1D" />
+                  <circle cx="14" cy="166" r="4.9" fill="#991B1B" />
+                  <circle cx="112" cy="10" r="3.8" fill="#EF4444" />
+                  <circle cx="148" cy="212" r="3.6" fill="#7F1D1D" />
+                  <circle cx="64" cy="212" r="3.9" fill="#991B1B" />
+                </>
+              )}
+            </svg>
+          </div>
+
+          {/* Layer 3: Vertical gravity-sliding blood drip trails */}
+          <div
+            style={{
+              left: `${b.xPct}%`,
+              top: `${b.yPct}%`,
+              transform: 'translate(-50%, 0)',
+            }}
+            className="pointer-events-none absolute flex items-start gap-2.5"
+          >
+            <span
+              className={`animate-blood-slide block rounded-full bg-gradient-to-b from-[#450A0A] via-[#991B1B] to-[#DC2626] shadow-[0_2px_6px_rgba(0,0,0,0.65)] ${
+                b.crit ? 'h-24 w-[5px]' : 'h-14 w-[4px]'
+              }`}
+            />
+            <span
+              style={{ animationDelay: '70ms' }}
+              className={`animate-blood-slide mt-1 block rounded-full bg-gradient-to-b from-[#7F1D1D] to-[#B91C1C] ${
+                b.crit ? 'h-32 w-[6px]' : 'h-20 w-[4px]'
+              }`}
+            />
+            <span
+              style={{ animationDelay: '120ms' }}
+              className={`animate-blood-slide block rounded-full bg-gradient-to-b from-[#450A0A] via-[#7F1D1D] to-[#EF4444] ${
+                b.crit ? 'h-20 w-[4px]' : 'h-12 w-[3px]'
+              }`}
+            />
+          </div>
+        </React.Fragment>
+      );
+    })}
 
     {/* Blue shield ricochet sparks */}
     {sparks.map((s) => (
@@ -122,14 +256,14 @@ interface SelfBloodOverlayProps {
 }
 
 /**
- * Full-screen crimson blood vignette & corner splatters when YOU take gunfire
- * or drop to critical health.
+ * Full-screen crimson blood vignette & layered dripping corner splatters
+ * when YOU take gunfire or drop to critical health.
  */
 export const SelfBloodOverlay: React.FC<SelfBloodOverlayProps> = ({
   hitIntensity,
   hpRatio,
 }) => {
-  const lowHpAlpha = hpRatio < 0.45 ? Math.min(0.68, (0.45 - hpRatio) * 1.4) : 0;
+  const lowHpAlpha = hpRatio < 0.45 ? Math.min(0.72, (0.45 - hpRatio) * 1.48) : 0;
   const showFlash = hitIntensity > 0;
   if (!showFlash && lowHpAlpha <= 0) return null;
 
@@ -138,53 +272,65 @@ export const SelfBloodOverlay: React.FC<SelfBloodOverlayProps> = ({
       {/* Radial crimson vignette */}
       <div
         style={{
-          opacity: Math.max(showFlash ? 0.92 : 0, lowHpAlpha),
+          opacity: Math.max(showFlash ? 0.94 : 0, lowHpAlpha),
           background:
-            'radial-gradient(circle at 50% 50%, rgba(127,29,29,0) 34%, rgba(153,27,27,0.52) 72%, rgba(127,29,29,0.92) 100%)',
+            'radial-gradient(circle at 50% 50%, rgba(127,29,29,0) 30%, rgba(153,27,27,0.56) 68%, rgba(69,10,10,0.95) 100%)',
         }}
         className={`absolute inset-0 transition-opacity duration-200 ${
           !showFlash && hpRatio < 0.3 ? 'animate-pulse' : ''
         }`}
       />
 
-      {/* Corner & edge blood splatter drips when actually hit */}
+      {/* Detailed corner & edge blood splatters with specular droplets & vertical drips */}
       {showFlash && (
         <svg
           viewBox="0 0 800 400"
           preserveAspectRatio="none"
           className="animate-blood-drip absolute inset-0 h-full w-full"
         >
-          {/* Top-left blood splash */}
+          <defs>
+            <linearGradient id="selfBloodTop" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#450A0A" />
+              <stop offset="60%" stopColor="#991B1B" />
+              <stop offset="100%" stopColor="#DC2626" stopOpacity="0.88" />
+            </linearGradient>
+          </defs>
+          {/* Top-left rich splatter */}
           <path
-            d="M0 0 H180 C150 28 122 18 106 54 C94 82 82 40 62 72 C42 104 34 62 0 120 Z"
-            fill="#991B1B"
+            d="M0 0 H210 C176 28 148 16 128 58 C114 88 94 42 72 78 C46 116 34 64 0 136 Z"
+            fill="url(#selfBloodTop)"
+            opacity="0.86"
+          />
+          <circle cx="148" cy="64" r="11" fill="#991B1B" opacity="0.88" />
+          <circle cx="150" cy="60" r="3" fill="#FCA5A5" opacity="0.45" />
+          <circle cx="204" cy="28" r="6.5" fill="#7F1D1D" opacity="0.82" />
+          <circle cx="118" cy="94" r="5" fill="#DC2626" opacity="0.85" />
+          {/* Top-right rich splatter */}
+          <path
+            d="M800 0 H585 C622 32 658 18 680 68 C696 104 720 48 742 98 C762 138 776 86 800 144 Z"
+            fill="url(#selfBloodTop)"
+            opacity="0.88"
+          />
+          <circle cx="642" cy="54" r="9.5" fill="#7F1D1D" opacity="0.85" />
+          <circle cx="644" cy="50" r="2.6" fill="#FCA5A5" opacity="0.45" />
+          <circle cx="598" cy="26" r="5.5" fill="#B91C1C" opacity="0.82" />
+          {/* Bottom pools */}
+          <path
+            d="M0 400 V272 C34 298 62 324 88 340 C122 360 156 346 198 400 Z"
+            fill="#7F1D1D"
+            opacity="0.78"
+          />
+          <path
+            d="M800 400 V268 C764 306 734 328 704 348 C670 368 638 358 602 400 Z"
+            fill="#450A0A"
             opacity="0.82"
           />
-          <circle cx="136" cy="56" r="10" fill="#DC2626" opacity="0.85" />
-          <circle cx="188" cy="24" r="6" fill="#7F1D1D" opacity="0.8" />
-          {/* Top-right blood splash */}
-          <path
-            d="M800 0 H610 C642 30 676 18 696 64 C710 96 728 48 748 92 C764 128 778 86 800 132 Z"
-            fill="#7F1D1D"
-            opacity="0.84"
-          />
-          <circle cx="654" cy="48" r="8" fill="#DC2626" opacity="0.82" />
-          {/* Bottom-left blood pool */}
-          <path
-            d="M0 400 V290 C28 310 52 332 76 346 C108 364 136 350 176 400 Z"
-            fill="#991B1B"
-            opacity="0.72"
-          />
-          {/* Bottom-right blood pool */}
-          <path
-            d="M800 400 V284 C770 318 742 334 714 352 C684 370 650 360 618 400 Z"
-            fill="#7F1D1D"
-            opacity="0.76"
-          />
-          {/* Fresh side drips */}
-          <rect x="66" y="0" width="8" height="92" rx="4" fill="#DC2626" opacity="0.72" />
-          <rect x="718" y="0" width="10" height="108" rx="5" fill="#DC2626" opacity="0.74" />
-          <rect x="380" y="0" width="6" height="58" rx="3" fill="#B91C1C" opacity="0.65" />
+          {/* Glossy vertical dripping trails */}
+          <rect x="64" y="0" width="9" height="118" rx="4.5" fill="url(#selfBloodTop)" opacity="0.82" />
+          <rect x="132" y="0" width="5" height="84" rx="2.5" fill="#B91C1C" opacity="0.78" />
+          <rect x="716" y="0" width="11" height="134" rx="5.5" fill="url(#selfBloodTop)" opacity="0.84" />
+          <rect x="668" y="0" width="6" height="92" rx="3" fill="#DC2626" opacity="0.78" />
+          <rect x="380" y="0" width="7" height="72" rx="3.5" fill="#991B1B" opacity="0.72" />
         </svg>
       )}
     </div>
@@ -238,9 +384,11 @@ export const BulletTracersLayer: React.FC<BulletTracersProps> = ({
 export interface WeaponArmoryModalProps {
   selectedId: PvpWeaponId;
   unlockedIds: PvpWeaponId[];
+  attachedScopes: PvpWeaponId[];
   coins: number;
   onSelect: (id: PvpWeaponId) => void;
   onBuy: (id: PvpWeaponId) => boolean;
+  onBuyScope: (id: PvpWeaponId) => boolean;
   onClose: () => void;
 }
 
@@ -265,12 +413,15 @@ const StatBar: React.FC<{ label: string; value: number; color: string }> = ({
 export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
   selectedId,
   unlockedIds,
+  attachedScopes,
   coins,
   onSelect,
   onBuy,
+  onBuyScope,
   onClose,
 }) => {
   const unlockedSet = new Set<PvpWeaponId>(['pistol', ...unlockedIds]);
+  const scopeSet = new Set<PvpWeaponId>(attachedScopes);
 
   return (
     <div className="pointer-events-auto fixed inset-0 z-[70] flex h-dvh w-screen items-center justify-center bg-[#08090F]/88 p-2.5 pt-safe pb-safe px-safe">
@@ -308,6 +459,8 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
             const owned = unlockedSet.has(id);
             const active = id === selectedId && owned;
             const canAfford = coins >= w.price;
+            const hasScope = w.builtInScope || scopeSet.has(id);
+            const canAffordScope = coins >= w.scopePrice;
 
             return (
               <div
@@ -380,55 +533,99 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
                   </div>
 
                   {owned ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        soundEngine.playTap();
-                        onSelect(id);
-                      }}
-                      className={`inline-flex min-h-[34px] w-full items-center justify-center gap-1 rounded-xl text-[11px] font-extrabold transition-colors ${
-                        active
-                          ? 'bg-[#34D399]/20 text-[#6EE7B7] border border-[#34D399]/40'
-                          : 'bg-[#1F2740] text-white hover:bg-[#2A3454]'
-                      }`}
-                    >
-                      {active ? (
-                        <>
-                          <Check className="h-3.5 w-3.5 stroke-[3]" />
-                          <span>Equipped</span>
-                        </>
+                    <div className="flex flex-col gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playTap();
+                          onSelect(id);
+                        }}
+                        className={`inline-flex min-h-[32px] w-full items-center justify-center gap-1 rounded-xl text-[11px] font-extrabold transition-colors ${
+                          active
+                            ? 'bg-[#34D399]/20 text-[#6EE7B7] border border-[#34D399]/40'
+                            : 'bg-[#1F2740] text-white hover:bg-[#2A3454]'
+                        }`}
+                      >
+                        {active ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 stroke-[3]" />
+                            <span>Equipped</span>
+                          </>
+                        ) : (
+                          <span>Equip</span>
+                        )}
+                      </button>
+
+                      {hasScope ? (
+                        <div className="inline-flex h-6 items-center justify-center gap-1 rounded-lg border border-[#38BDF8]/35 bg-[#38BDF8]/12 text-[9px] font-extrabold text-[#7DD3FC]">
+                          <Crosshair className="h-2.5 w-2.5" />
+                          <span>
+                            {w.builtInScope
+                              ? `${w.scopeMaxZoom}× Scope Included`
+                              : `${w.scopeMaxZoom}× Scope Attached`}
+                          </span>
+                        </div>
                       ) : (
-                        <span>Equip</span>
+                        <button
+                          type="button"
+                          disabled={!canAffordScope}
+                          onClick={() => {
+                            const ok = onBuyScope(id);
+                            if (ok) {
+                              soundEngine.playPurchase();
+                            }
+                          }}
+                          className={`inline-flex h-7 items-center justify-center gap-1 rounded-lg border text-[9px] font-extrabold transition-colors ${
+                            canAffordScope
+                              ? 'border-[#38BDF8]/50 bg-[#0C4A6E]/55 text-[#BAE6FD] hover:bg-[#0284C7]/45'
+                              : 'cursor-not-allowed border-white/10 bg-[#141826] text-[#7E87A3]'
+                          }`}
+                        >
+                          <Crosshair className="h-2.5 w-2.5" />
+                          <span>
+                            + {w.scopeMaxZoom}× Scope · {w.scopePrice}
+                          </span>
+                        </button>
                       )}
-                    </button>
+                    </div>
                   ) : (
-                    <button
-                      type="button"
-                      disabled={!canAfford}
-                      onClick={() => {
-                        const ok = onBuy(id);
-                        if (ok) {
-                          soundEngine.playPurchase();
-                        }
-                      }}
-                      className={`inline-flex min-h-[34px] w-full items-center justify-center gap-1 rounded-xl text-[11px] font-extrabold transition-colors ${
-                        canAfford
-                          ? 'bg-[#F5B942] text-[#08090F] hover:bg-[#FFD066]'
-                          : 'cursor-not-allowed border border-white/10 bg-[#141826] text-[#7E87A3]'
-                      }`}
-                    >
-                      {canAfford ? (
-                        <>
-                          <Coins className="h-3 w-3" />
-                          <span>Buy · {w.price}</span>
-                        </>
-                      ) : (
-                        <>
-                          <Lock className="h-3 w-3" />
-                          <span>{w.price} coins</span>
-                        </>
-                      )}
-                    </button>
+                    <div className="flex flex-col gap-1">
+                      <button
+                        type="button"
+                        disabled={!canAfford}
+                        onClick={() => {
+                          const ok = onBuy(id);
+                          if (ok) {
+                            soundEngine.playPurchase();
+                          }
+                        }}
+                        className={`inline-flex min-h-[32px] w-full items-center justify-center gap-1 rounded-xl text-[11px] font-extrabold transition-colors ${
+                          canAfford
+                            ? 'bg-[#F5B942] text-[#08090F] hover:bg-[#FFD066]'
+                            : 'cursor-not-allowed border border-white/10 bg-[#141826] text-[#7E87A3]'
+                        }`}
+                      >
+                        {canAfford ? (
+                          <>
+                            <Coins className="h-3 w-3" />
+                            <span>Buy · {w.price}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Lock className="h-3 w-3" />
+                            <span>{w.price} coins</span>
+                          </>
+                        )}
+                      </button>
+                      <div className="inline-flex h-6 items-center justify-center gap-1 rounded-lg bg-white/[0.04] text-[9px] font-semibold text-[#9CA6C2]">
+                        <Crosshair className="h-2.5 w-2.5 text-[#38BDF8]" />
+                        <span>
+                          {w.builtInScope
+                            ? `Built-in ${w.scopeMaxZoom}× Scope`
+                            : `Supports ${w.scopeMaxZoom}× Scope`}
+                        </span>
+                      </div>
+                    </div>
                   )}
                 </div>
               </div>
