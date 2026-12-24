@@ -19,7 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
-import { MatchOutcomeBanner } from './MatchOutcomeBanner';
+import { MatchOutcomeBanner, MatchOutcomeOverlay } from './MatchOutcomeBanner';
 import {
   GAME_IMAGES,
   GameSettings,
@@ -153,7 +153,7 @@ export const HideSeekScreen: React.FC<HideSeekScreenProps> = ({
   const lastReportRef = useRef<number>(0);
   const timeoutSentRef = useRef(false);
   const foundSentRef = useRef(false);
-  const outcomeSoundMatchRef = useRef<string | null>(null);
+  const [outcomeDoneMatchId, setOutcomeDoneMatchId] = useState<string | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -226,15 +226,6 @@ export const HideSeekScreen: React.FC<HideSeekScreenProps> = ({
       (msg) => setSyncError(msg)
     );
   }, [matchId, authUser.uid, onSwitchMatch]);
-
-  // Play uploaded YOU WIN / YOU LOSE sound once per completed Hide & Seek round
-  useEffect(() => {
-    if (!match || (match.phase !== 'found' && match.phase !== 'timeout')) return;
-    if (outcomeSoundMatchRef.current === match.matchId) return;
-    outcomeSoundMatchRef.current = match.matchId;
-    if (match.winnerId === authUser.uid) soundEngine.playVictory();
-    else soundEngine.playDefeat();
-  }, [authUser.uid, match]);
 
   // Landscape fullscreen + lazy-load object scanner once
   useEffect(() => {
@@ -549,8 +540,11 @@ export const HideSeekScreen: React.FC<HideSeekScreenProps> = ({
     );
   }
 
-  // ---- PHASE 3: ROUND RESULTS & SWAP ROLES ----
-  if (match.phase === 'found' || match.phase === 'timeout') {
+  // ---- PHASE 3: ROUND RESULTS & SWAP ROLES (after in-gameplay outcome animation) ----
+  const roundEnded = match.phase === 'found' || match.phase === 'timeout';
+  const showOutcomeIntro = roundEnded && outcomeDoneMatchId !== match.matchId;
+
+  if (roundEnded && !showOutcomeIntro) {
     const iWon = match.winnerId === authUser.uid;
     const seekerScore = match.scores[match.seekerId] || 0;
     const hiderScore = match.scores[match.hiderId] || 0;
@@ -1155,6 +1149,18 @@ export const HideSeekScreen: React.FC<HideSeekScreenProps> = ({
           </div>
         )}
       </div>
+
+      {showOutcomeIntro && (
+        <MatchOutcomeOverlay
+          outcome={match.winnerId === authUser.uid ? 'win' : 'lose'}
+          subtitle={
+            match.phase === 'found'
+              ? `Round ${match.roundNumber} · ${match.seekerName} Found It`
+              : `Round ${match.roundNumber} · ${match.hiderName} Kept It Hidden`
+          }
+          onContinue={() => setOutcomeDoneMatchId(match.matchId)}
+        />
+      )}
     </div>
   );
 };

@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { GameSettings, PlayerProfile } from '../types/game';
-import { MatchOutcomeBanner } from './MatchOutcomeBanner';
+import { MatchOutcomeBanner, MatchOutcomeOverlay } from './MatchOutcomeBanner';
 import {
   getAttachedScopes,
   getEquippedWeapon,
@@ -36,8 +36,11 @@ import {
 import {
   PvpMatchDoc,
   activatePvpShield,
+  clearPvpLeaveNotice,
   firePvpShot,
   launchPvpRematch,
+  notifyPvpPlayerLeft,
+  restartPvpMatch,
   selectPvpWeapon,
   subscribePvpMatch,
   votePvpRematch,
@@ -154,16 +157,18 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   const weaponHasScope = hasScopeAttached(profile, selectedWeapon);
   const weaponScopeMaxZoom = getWeaponScopeMaxZoom(profile, selectedWeapon);
 
-  // Camera zoom + Scope ADS + Pan state
+  // Camera zoom + Scope ADS + Pan state (pure GPU scale ensures buttery 60fps zoom from bottom to top)
   const [scopeActive, setScopeActive] = useState(false);
   const [zoom, setZoom] = useState(1);
-  const [hwZoomApplied, setHwZoomApplied] = useState(1);
+  const [zoomDragging, setZoomDragging] = useState(false);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const zoomRef = useRef(1);
   const scopeActiveRef = useRef(false);
   const panRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
-  const digitalScale = Math.max(1, zoom / Math.max(1, hwZoomApplied));
+  const digitalScale = Math.max(1, zoom);
   const maxAllowedZoom = scopeActive && weaponScopeMaxZoom > 0 ? weaponScopeMaxZoom : CAMERA_MAX_ZOOM;
+  const [leaveBusy, setLeaveBusy] = useState(false);
+  const [outcomeDoneMatchId, setOutcomeDoneMatchId] = useState<string | null>(null);
 
   // Movable target reticle (controlled by finger drag + mobile tilt gesture)
   const [aimPos, setAimPos] = useState<AimPoint>({ xPct: 50, yPct: 50 });
@@ -370,29 +375,12 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   const applyCameraZoom = useCallback(
     (nextZoomRaw: number, forceMax?: number) => {
       const cap = forceMax ?? maxAllowedZoom;
-      const clamped = Math.max(1, Math.min(cap, Number(nextZoomRaw.toFixed(1))));
+      const clamped = Math.max(1, Math.min(cap, Number(nextZoomRaw.toFixed(2))));
       zoomRef.current = clamped;
       setZoom(clamped);
 
-      const hwCaps = hwZoomCapsRef.current;
-      let targetHw = 1;
-      if (hwCaps && hwCaps.max > hwCaps.min) {
-        targetHw = Math.max(hwCaps.min, Math.min(hwCaps.max, clamped));
-        const now = Date.now();
-        const track = streamRef.current?.getVideoTracks()?.[0];
-        if (track && now - lastHwZoomAtRef.current >= 55) {
-          lastHwZoomAtRef.current = now;
-          void track
-            .applyConstraints({
-              advanced: [{ zoom: targetHw } as unknown as MediaTrackConstraintSet],
-            })
-            .catch(() => {});
-        }
-      }
-      setHwZoomApplied(targetHw);
-
       // Re-clamp pan offset so no black edge ever appears around zoomed video
-      const nextDigital = Math.max(1, clamped / Math.max(1, targetHw));
+      const nextDigital = Math.max(1, clamped);
       if (typeof window !== 'undefined') {
         const maxPanX = ((nextDigital - 1) * window.innerWidth) / 2;
         const maxPanY = ((nextDigital - 1) * window.innerHeight) / 2;
@@ -464,7 +452,6 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
             };
           }
         }
-        setHwZoomApplied(1);
         setZoom(1);
         zoomRef.current = 1;
         panRef.current = { x: 0, y: 0 };
@@ -554,7 +541,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clearReloadTimer, matchId, onSwitchMatch, stopAutoFire]);
 
-  // Award PvP coin reward and play uploaded YOU WIN / YOU LOSE audio once per completed match
+  // Award PvP coin reward once per completed match (win/lose sound plays synced inside MatchOutcomeOverlay)
   useEffect(() => {
     if (!match || match.status !== 'ended') return;
     if (rewardedMatchRef.current === match.matchId) return;
@@ -562,10 +549,6 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     stopAutoFire();
     const isTie = match.winnerId === 'tie';
     const iWon = match.winnerId === authUser.uid;
-    if (!isTie) {
-      if (iWon) soundEngine.playVictory();
-      else soundEngine.playDefeat();
-    }
     const reward = isTie ? PVP_TIE_COINS : iWon ? PVP_WIN_COINS : PVP_PLAY_COINS;
     onAwardMatchCoins(reward, iWon);
   }, [authUser.uid, match, onAwardMatchCoins, stopAutoFire]);
@@ -733,7 +716,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         if (scopeActiveRef.current && zoomRef.current > 1.05) {
           const vwNow = window.innerWidth;
           const vhNow = window.innerHeight;
-          const curDigital = Math.max(1, zoomRef.current / Math.max(1, hwZoomCapsRef.current?.max ? Math.min(hwZoomCapsRef.current.max, zoomRef.current) : 1));
+          const curDigital = Math.max(1, zoomRef.current);
           const maxPanX = ((curDigital - 1) * vwNow) / 2;
           const maxPanY = ((curDigital - 1) * vhNow) / 2;
           const nx = Math.max(-maxPanX, Math.min(maxPanX, panRef.current.x - deltaX * (vwNow / 100) * zoomDamp));
@@ -1199,8 +1182,11 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     );
   }
 
-  // ---- RESULTS & REMATCH ----
-  if (match.status === 'ended') {
+  // ---- RESULTS & REMATCH (shown after in-gameplay YOU WIN / YOU LOSE animation completes) ----
+  const showOutcomeIntro =
+    match.status === 'ended' && outcomeDoneMatchId !== match.matchId;
+
+  if (match.status === 'ended' && !showOutcomeIntro) {
     const isTie = match.winnerId === 'tie';
     const iWon = match.winnerId === authUser.uid;
     const rewardCoins = isTie ? PVP_TIE_COINS : iWon ? PVP_WIN_COINS : PVP_PLAY_COINS;
@@ -1375,11 +1361,12 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden bg-[#08090F] select-none">
-      {/* Live Camera Feed ONLY — permanently mounted inside zoom/pan transform wrapper so firing/zooming NEVER flashes black */}
+      {/* Live Camera Feed ONLY — permanently mounted inside GPU zoom/pan transform wrapper */}
       <div
         style={{
           transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${digitalScale})`,
           transformOrigin: 'center center',
+          transition: zoomDragging ? 'none' : 'transform 110ms cubic-bezier(0.22, 1, 0.36, 1)',
         }}
         className="pointer-events-none absolute inset-0 overflow-hidden will-change-transform"
       >
@@ -1613,7 +1600,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         </div>
       )}
 
-      {/* Side vertical up/down camera & scope zoom slider */}
+      {/* Compact side vertical up/down camera & scope zoom slider */}
       {preCountdown === null && !armoryOpen && (
         <SideZoomSlider
           zoom={zoom}
@@ -1621,6 +1608,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
           maxZoom={maxAllowedZoom}
           scopeActive={scopeActive}
           onChangeZoom={(next) => applyCameraZoom(next)}
+          onDraggingChange={setZoomDragging}
         />
       )}
 
@@ -1661,6 +1649,27 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       {/* Full-Screen Blood Damage Vignette when WE get hit or drop low HP */}
       <SelfBloodOverlay hitIntensity={hitFlash} hpRatio={me.hp / me.maxHp} />
 
+      {/* Full-screen cinematic YOU WIN / YOU LOSE right over live gameplay before results card */}
+      {showOutcomeIntro && (
+        <MatchOutcomeOverlay
+          outcome={
+            match.winnerId === 'tie'
+              ? 'draw'
+              : match.winnerId === authUser.uid
+              ? 'win'
+              : 'lose'
+          }
+          subtitle={
+            match.winnerId === 'tie'
+              ? 'Evenly Matched'
+              : match.winnerId === authUser.uid
+              ? `${me.username} · KO Victory`
+              : `${opp.username} Wins · Eliminated`
+          }
+          onContinue={() => setOutcomeDoneMatchId(match.matchId)}
+        />
+      )}
+
       {/* Pre-Match Countdown */}
       {preCountdown !== null && !armoryOpen && (
         <div className="pointer-events-auto absolute inset-0 z-40 flex flex-col items-center justify-center bg-[#08090F]/78 px-4 text-center">
@@ -1673,6 +1682,58 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
           <p className="mt-2 max-w-xs text-xs text-[#CBD2E6]">
             Drag or tilt phone to move the target. Tap anywhere on screen to fire at the real person!
           </p>
+        </div>
+      )}
+
+      {/* Real-time notification when opponent presses Back / Leaves match */}
+      {match.leaveNotice && match.leaveNotice.uid !== authUser.uid && !armoryOpen && (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          className="pointer-events-auto fixed left-1/2 top-16 z-[45] flex w-[min(92vw,340px)] -translate-x-1/2 flex-col items-center gap-2 rounded-2xl border border-[#F5B942]/55 bg-[#0F1320]/96 px-4 py-3 text-center shadow-[0_14px_38px_rgba(0,0,0,0.75)] sm:top-20"
+        >
+          <div>
+            <p className="font-display text-sm font-extrabold text-[#FFD066]">
+              {match.leaveNotice.username} left the match
+            </p>
+            <p className="mt-0.5 text-[11px] text-[#CBD2E6]">
+              Restart this match or continue?
+            </p>
+          </div>
+          <div className="grid w-full grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={leaveBusy}
+              onClick={() => {
+                soundEngine.playTap();
+                setLeaveBusy(true);
+                stopAutoFire();
+                clearReloadTimer();
+                setAmmo(PVP_WEAPONS[selectedWeapon].magSize);
+                setReloading(false);
+                applyCameraZoom(1, CAMERA_MAX_ZOOM);
+                scopeActiveRef.current = false;
+                setScopeActive(false);
+                void restartPvpMatch(match.matchId).finally(() => setLeaveBusy(false));
+              }}
+              className="inline-flex min-h-[38px] touch-manipulation items-center justify-center gap-1.5 rounded-xl bg-[#F5B942] px-3 text-xs font-extrabold text-[#08090F] active:scale-95 disabled:opacity-60"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>Restart</span>
+            </button>
+            <button
+              type="button"
+              disabled={leaveBusy}
+              onClick={() => {
+                soundEngine.playTap();
+                setLeaveBusy(true);
+                void clearPvpLeaveNotice(match.matchId).finally(() => setLeaveBusy(false));
+              }}
+              className="inline-flex min-h-[38px] touch-manipulation items-center justify-center rounded-xl border border-white/18 bg-[#1B2236] px-3 text-xs font-bold text-white active:scale-95 disabled:opacity-60"
+            >
+              Continue
+            </button>
+          </div>
         </div>
       )}
 
@@ -1807,8 +1868,20 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
               type="button"
               onClick={() => {
                 clearReloadTimer();
+                stopAutoFire();
+                const matchToNotify = match?.status === 'active' ? match.matchId : null;
+                const myName = me?.username ?? profile.username;
                 stopCamera();
-                onExit();
+                if (matchToNotify) {
+                  void Promise.race([
+                    notifyPvpPlayerLeft(matchToNotify, myName),
+                    new Promise((resolve) => window.setTimeout(resolve, 350)),
+                  ]).finally(() => {
+                    onExit();
+                  });
+                } else {
+                  onExit();
+                }
               }}
               aria-label="Leave PvP"
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-[#0B0D16]/85 text-white sm:h-11 sm:w-11"

@@ -438,8 +438,14 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
   const unlockedSet = new Set<PvpWeaponId>(['pistol', ...unlockedIds]);
   const scopeSet = new Set<PvpWeaponId>(attachedScopes);
 
+  const cardRefs = React.useRef<Partial<Record<PvpWeaponId, HTMLDivElement | null>>>({});
+
   const handleCardTap = (id: PvpWeaponId) => {
     const w = PVP_WEAPONS[id];
+    const cardEl = cardRefs.current[id];
+    if (cardEl) {
+      cardEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
     if (unlockedSet.has(id)) {
       soundEngine.playTap();
       onSelect(id);
@@ -496,8 +502,8 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
           </div>
         </div>
 
-        {/* Landscape horizontal-scroll gun cards (compact height so buttons never clip!) */}
-        <div className="no-scrollbar flex min-h-0 flex-1 items-stretch gap-2.5 overflow-x-auto overflow-y-auto touch-pan-x px-3 py-2.5 sm:p-3.5">
+        {/* Landscape horizontal-scroll gun cards (extra padding prevents border/glow clipping!) */}
+        <div className="no-scrollbar flex min-h-0 flex-1 items-stretch gap-3 overflow-x-auto overflow-y-auto touch-pan-x scroll-px-4 px-4 py-3 sm:px-5 sm:py-4">
           {PVP_WEAPON_ORDER.map((id) => {
             const w = PVP_WEAPONS[id];
             const owned = unlockedSet.has(id);
@@ -509,6 +515,9 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
             return (
               <div
                 key={id}
+                ref={(el) => {
+                  cardRefs.current[id] = el;
+                }}
                 role="button"
                 tabIndex={0}
                 onClick={() => handleCardTap(id)}
@@ -518,12 +527,12 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
                     handleCardTap(id);
                   }
                 }}
-                className={`relative flex w-[174px] shrink-0 cursor-pointer select-none flex-col justify-between rounded-2xl border p-2 transition-all sm:w-[190px] sm:p-2.5 ${
+                className={`relative box-border flex w-[174px] shrink-0 cursor-pointer select-none flex-col justify-between rounded-2xl border-2 p-2 transition-colors sm:w-[190px] sm:p-2.5 ${
                   active
-                    ? 'border-[#FFD066] bg-[#182036] shadow-[0_0_20px_rgba(245,185,66,0.28)]'
+                    ? 'border-[#FFD066] bg-gradient-to-b from-[#232C4A] via-[#171E35] to-[#11172A] ring-2 ring-[#FFD066]/45 shadow-[0_0_24px_rgba(245,185,66,0.34)]'
                     : owned
                     ? 'border-[#60A5FA]/35 bg-[#121626] hover:border-[#FFD066]/70'
-                    : 'border-white/10 bg-[#0B0D16] hover:border-white/25'
+                    : 'border-white/12 bg-[#0B0D16] hover:border-white/28'
                 }`}
               >
                 <div>
@@ -539,17 +548,21 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
                     <span
                       className={`shrink-0 rounded-md px-1.5 py-0.5 text-[8px] font-extrabold uppercase ${
                         active
-                          ? 'bg-[#34D399]/25 text-[#6EE7B7]'
+                          ? 'bg-[#FFD066] text-[#08090F]'
                           : w.auto
                           ? 'bg-[#EF4444]/20 text-[#FCA5A5]'
                           : 'bg-[#3B82F6]/20 text-[#93C5FD]'
                       }`}
                     >
-                      {active ? 'ON' : w.auto ? 'AUTO' : 'SEMI'}
+                      {active ? 'SELECTED' : w.auto ? 'AUTO' : 'SEMI'}
                     </span>
                   </div>
 
-                  <div className="my-1 flex h-9 items-center justify-center rounded-xl bg-white/[0.04] px-1.5 sm:my-1.5 sm:h-11 sm:px-2">
+                  <div
+                    className={`my-1 flex h-9 items-center justify-center rounded-xl px-1.5 sm:my-1.5 sm:h-11 sm:px-2 ${
+                      active ? 'bg-[#FFD066]/12 ring-1 ring-[#FFD066]/25' : 'bg-white/[0.04]'
+                    }`}
+                  >
                     <WeaponIconSvg weaponId={id} className="h-7 w-full sm:h-9" />
                   </div>
 

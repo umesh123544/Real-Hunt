@@ -33,6 +33,12 @@ export interface PvpPlayerState {
   damageDealt: number;
 }
 
+export interface PvpLeaveNotice {
+  uid: string;
+  username: string;
+  atMs: number;
+}
+
 export interface PvpMatchDoc {
   matchId: string;
   roomCode: string;
@@ -46,6 +52,7 @@ export interface PvpMatchDoc {
   winnerId: string; // uid or 'tie' or ''
   rematchVotes: string[];
   nextMatchId: string;
+  leaveNotice?: PvpLeaveNotice | null;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
 }
@@ -430,6 +437,87 @@ export async function launchPvpRematch(prev: PvpMatchDoc): Promise<PvpMatchDoc> 
     return nextMatch;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `pvpMatches/${nextMatchId}`);
+  }
+}
+
+export async function notifyPvpPlayerLeft(
+  matchId: string,
+  username: string
+): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return;
+  const ref = doc(db, 'pvpMatches', matchId);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return;
+      const m = snap.data() as PvpMatchDoc;
+      if (m.status !== 'active' || !m.players[uid]) return;
+      tx.update(ref, {
+        leaveNotice: {
+          uid,
+          username: safeName(username),
+          atMs: Date.now(),
+        },
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch {
+    // Non-fatal leave notice error
+  }
+}
+
+export async function clearPvpLeaveNotice(matchId: string): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return;
+  const ref = doc(db, 'pvpMatches', matchId);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return;
+      const m = snap.data() as PvpMatchDoc;
+      if (!m.players[uid]) return;
+      tx.update(ref, {
+        leaveNotice: null,
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch {
+    // ignore contention
+  }
+}
+
+export async function restartPvpMatch(matchId: string): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return;
+  const ref = doc(db, 'pvpMatches', matchId);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return;
+      const m = snap.data() as PvpMatchDoc;
+      if (!m.players[uid]) return;
+      const resetPlayers: Record<string, PvpPlayerState> = {};
+      m.playerIds.forEach((pid) => {
+        const prev = m.players[pid];
+        if (!prev) return;
+        resetPlayers[pid] = {
+          ...makeInitialPlayer(pid, prev.username, prev.avatarId),
+          weaponId: prev.weaponId ?? 'pistol',
+          lastShotWeapon: prev.weaponId ?? 'pistol',
+        };
+      });
+      tx.update(ref, {
+        players: resetPlayers,
+        status: 'active',
+        winnerId: '',
+        startAtMs: Date.now() + 3000,
+        leaveNotice: null,
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch {
+    // ignore contention
   }
 }
 

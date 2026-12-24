@@ -721,7 +721,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'matchId', 'roomCode', 'hostId', 'status', 'durationSec',
           'startAtMs', 'endAtMs', 'playerIds', 'players',
-          'winnerId', 'rematchVotes', 'nextMatchId', 'createdAt', 'updatedAt'
+          'winnerId', 'rematchVotes', 'nextMatchId', 'leaveNotice', 'createdAt', 'updatedAt'
         ])
         && data.matchId == matchId && isValidId(matchId)
         && isValidRoomCode(data.roomCode)
@@ -760,15 +760,16 @@ service cloud.firestore {
         && (request.auth.uid in existing().playerIds)
         && incoming().updatedAt == request.time
         && (
-          // Active combat updates (position, shield, dodge, shots, hits, KO ending)
+          // Active combat updates (position, shield, dodge, shots, hits, KO ending, leave notice, restart)
           (
             existing().status == 'active'
             && incoming().status in ['active', 'ended']
             && incoming().winnerId is string
             && incoming().winnerId.size() <= 128
             && incoming().players is map
+            && incoming().startAtMs is number
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'players', 'status', 'winnerId', 'updatedAt'
+              'players', 'status', 'winnerId', 'startAtMs', 'leaveNotice', 'updatedAt'
             ])
           )
           ||

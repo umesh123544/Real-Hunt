@@ -412,6 +412,67 @@
   animation: outcomeAuraPulse 2200ms ease-in-out infinite;
 }
 
+@keyframes outcomeShockwave {
+  0% {
+    opacity: 0.9;
+    transform: translate(-50%, -50%) scale(0.22);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.4);
+  }
+}
+
+.animate-outcome-ring {
+  animation: outcomeShockwave 900ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes outcomeSlashIn {
+  0% {
+    opacity: 0;
+    transform: translateY(-50%) skewX(-16deg) scaleX(0);
+  }
+  45% {
+    opacity: 1;
+    transform: translateY(-50%) skewX(-16deg) scaleX(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(-50%) skewX(-16deg) scaleX(1);
+  }
+}
+
+.animate-outcome-slash {
+  animation: outcomeSlashIn 440ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes outcomeProgress {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+.animate-outcome-progress {
+  transform-origin: left center;
+  animation: outcomeProgress 2400ms linear forwards;
+}
+
+@keyframes outcomeOverlayIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.animate-outcome-overlay {
+  animation: outcomeOverlayIn 240ms ease-out forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-screen-enter,
   .animate-float-score,
@@ -427,7 +488,11 @@
   .animate-outcome-win,
   .animate-outcome-lose,
   .animate-outcome-bar,
-  .animate-outcome-aura {
+  .animate-outcome-aura,
+  .animate-outcome-ring,
+  .animate-outcome-slash,
+  .animate-outcome-progress,
+  .animate-outcome-overlay {
     animation-duration: 1ms !important;
     transition-duration: 1ms !important;
   }

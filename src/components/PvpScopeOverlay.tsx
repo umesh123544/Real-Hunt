@@ -208,10 +208,11 @@ interface SideZoomSliderProps {
   maxZoom: number;
   scopeActive: boolean;
   onChangeZoom: (next: number) => void;
+  onDraggingChange?: (dragging: boolean) => void;
 }
 
 /**
- * Vertical thumb slider anchored on the right edge of the viewport.
+ * Compact vertical thumb slider anchored cleanly on the right center edge.
  * Dragging UP zooms IN; dragging DOWN zooms OUT.
  * Stops pointer events so adjusting zoom never fires a weapon or pans aim.
  */
@@ -221,6 +222,7 @@ export const SideZoomSlider: React.FC<SideZoomSliderProps> = ({
   maxZoom,
   scopeActive,
   onChangeZoom,
+  onDraggingChange,
 }) => {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
@@ -233,15 +235,16 @@ export const SideZoomSlider: React.FC<SideZoomSliderProps> = ({
     if (!el) return;
     const rect = el.getBoundingClientRect();
     if (rect.height <= 0) return;
-    // Top = maxZoom, Bottom = minZoom (drag up = zoom in!)
+    // Top = maxZoom, Bottom = minZoom (smooth 0.05× granularity when dragging!)
     const nextRatio = Math.max(0, Math.min(1, 1 - (clientY - rect.top) / rect.height));
-    const nextZoom = Number((minZoom + nextRatio * range).toFixed(1));
+    const nextZoom = Number((minZoom + nextRatio * range).toFixed(2));
     onChangeZoom(nextZoom);
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.stopPropagation();
     draggingRef.current = true;
+    onDraggingChange?.(true);
     e.currentTarget.setPointerCapture(e.pointerId);
     updateFromClientY(e.clientY);
   };
@@ -254,7 +257,9 @@ export const SideZoomSlider: React.FC<SideZoomSliderProps> = ({
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     e.stopPropagation();
+    if (!draggingRef.current) return;
     draggingRef.current = false;
+    onDraggingChange?.(false);
   };
 
   const stepZoom = (delta: number) => {
@@ -267,11 +272,11 @@ export const SideZoomSlider: React.FC<SideZoomSliderProps> = ({
       onPointerDown={(e) => e.stopPropagation()}
       onPointerUp={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
-      className="pointer-events-auto fixed right-3 top-1/2 z-[35] flex -translate-y-1/2 flex-col items-center gap-1.5 rounded-2xl border border-white/15 bg-[#0B0D16]/78 px-1.5 py-2 shadow-[0_8px_24px_rgba(0,0,0,0.55)] backdrop-blur-sm sm:right-4 px-safe"
+      className="pointer-events-auto fixed right-[max(0.55rem,env(safe-area-inset-right))] top-1/2 z-[35] flex w-8 -translate-y-1/2 flex-col items-center gap-1 rounded-2xl border border-white/15 bg-[#0B0D16]/76 px-0.5 py-1.5 shadow-[0_6px_18px_rgba(0,0,0,0.5)] backdrop-blur-sm sm:w-9"
     >
-      {/* Zoom readout */}
+      {/* Compact zoom readout */}
       <span
-        className={`font-mono text-[10px] font-extrabold tabular-nums ${
+        className={`font-mono text-[9px] font-extrabold leading-none tabular-nums ${
           zoom > 1.05 ? (scopeActive ? 'text-[#38BDF8]' : 'text-[#FFD066]') : 'text-[#CBD2E6]'
         }`}
       >
@@ -283,28 +288,28 @@ export const SideZoomSlider: React.FC<SideZoomSliderProps> = ({
         type="button"
         onClick={() => stepZoom(0.5)}
         aria-label="Zoom in"
-        className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/8 text-white active:scale-95"
+        className="flex h-5 w-5 touch-manipulation items-center justify-center rounded-md bg-white/10 text-white active:scale-90 sm:h-6 sm:w-6"
       >
-        <Plus className="h-3.5 w-3.5" />
+        <Plus className="h-3 w-3" />
       </button>
 
-      {/* Vertical drag rail (slide UP = zoom in, DOWN = zoom out) */}
+      {/* Compact vertical drag rail (slide UP = zoom in, DOWN = zoom out) */}
       <div
         ref={trackRef}
         role="slider"
         aria-label="Camera zoom slider"
         aria-valuemin={minZoom}
         aria-valuemax={maxZoom}
-        aria-valuenow={zoom}
+        aria-valuenow={Number(zoom.toFixed(1))}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        className="relative flex h-32 w-8 cursor-ns-resize touch-none items-center justify-center sm:h-40"
+        className="relative flex h-24 w-7 cursor-ns-resize touch-none items-center justify-center sm:h-28"
       >
         {/* Background track */}
-        <div className="relative h-full w-1.5 overflow-hidden rounded-full bg-white/15">
-          {/* Active fill rising from bottom */}
+        <div className="relative h-full w-1 overflow-hidden rounded-full bg-white/18">
+          {/* Active fill rising smoothly from bottom */}
           <div
             style={{ height: `${ratio * 100}%` }}
             className={`absolute inset-x-0 bottom-0 rounded-full ${
@@ -318,20 +323,20 @@ export const SideZoomSlider: React.FC<SideZoomSliderProps> = ({
           <span
             key={tick}
             style={{ bottom: `${tick * 100}%` }}
-            className="pointer-events-none absolute right-0.5 h-px w-1.5 bg-white/35"
+            className="pointer-events-none absolute right-0.5 h-px w-1 bg-white/30"
           />
         ))}
 
-        {/* Draggable thumb */}
+        {/* Slim draggable thumb centered strictly on the fill height */}
         <div
-          style={{ bottom: `calc(${ratio * 100}% - 10px)` }}
-          className={`pointer-events-none absolute left-1/2 flex h-5 w-6 -translate-x-1/2 items-center justify-center rounded-md border shadow-md ${
+          style={{ bottom: `calc(${ratio * 100}% - 7px)` }}
+          className={`pointer-events-none absolute left-1/2 flex h-3.5 w-5 -translate-x-1/2 items-center justify-center rounded-sm border shadow-sm ${
             scopeActive
               ? 'border-[#BAE6FD] bg-[#0EA5E9]'
               : 'border-[#FEF08A] bg-[#F5B942]'
           }`}
         >
-          <span className="h-0.5 w-3 rounded-full bg-[#08090F]" />
+          <span className="h-[1.5px] w-2.5 rounded-full bg-[#08090F]" />
         </div>
       </div>
 
@@ -340,9 +345,9 @@ export const SideZoomSlider: React.FC<SideZoomSliderProps> = ({
         type="button"
         onClick={() => stepZoom(-0.5)}
         aria-label="Zoom out"
-        className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/8 text-white active:scale-95"
+        className="flex h-5 w-5 touch-manipulation items-center justify-center rounded-md bg-white/10 text-white active:scale-90 sm:h-6 sm:w-6"
       >
-        <Minus className="h-3.5 w-3.5" />
+        <Minus className="h-3 w-3" />
       </button>
     </div>
   );

@@ -20,7 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
-import { MatchOutcomeBanner } from './MatchOutcomeBanner';
+import { MatchOutcomeBanner, MatchOutcomeOverlay } from './MatchOutcomeBanner';
 import {
   GAME_IMAGES,
   GameSettings,
@@ -126,6 +126,7 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
   const [debugCopied, setDebugCopied] = useState(false);
   const [voting, setVoting] = useState(false);
   const [launchingRematch, setLaunchingRematch] = useState(false);
+  const [outcomeDoneMatchId, setOutcomeDoneMatchId] = useState<string | null>(null);
 
   const pendingCollectRef = useRef<Set<string>>(new Set());
   const prevLeaderRef = useRef<string | null>(null);
@@ -337,7 +338,7 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
     return () => window.clearInterval(id);
   }, [match, treasures, scores]);
 
-  // Record career stats once match ends
+  // Record career stats once match ends (win/lose audio plays synced inside MatchOutcomeOverlay)
   useEffect(() => {
     if (!match || match.status !== 'ended' || statsRecordedRef.current) return;
     const myScore = scores.find((s) => s.uid === authUser.uid);
@@ -345,8 +346,6 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
     statsRecordedRef.current = true;
     const didWin = match.winnerIds.includes(authUser.uid);
     void recordBattlePlayerStats(myScore, didWin);
-    if (didWin) soundEngine.playVictory();
-    else soundEngine.playRoundEnd();
   }, [match, scores, authUser.uid]);
 
   // Filter unclaimed treasures for the 3D scene
@@ -496,8 +495,11 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
   const seconds = timeLeft % 60;
   const formattedTime = `${minutes}:${String(seconds).padStart(2, '0')}`;
 
-  // ---- PHASE 4F & 4G: Match Result & Rematch Screen ----
-  if (match && match.status === 'ended') {
+  // ---- PHASE 4F & 4G: Match Result & Rematch Screen (after in-gameplay outcome animation) ----
+  const showOutcomeIntro =
+    Boolean(match && match.status === 'ended' && outcomeDoneMatchId !== match.matchId);
+
+  if (match && match.status === 'ended' && !showOutcomeIntro) {
     const winners = scores.filter((s) => match.winnerIds.includes(s.uid));
     const isTie = winners.length > 1;
     const iWon = match.winnerIds.includes(authUser.uid);
@@ -1114,6 +1116,19 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
           </div>
         </div>
       </div>
+
+      {showOutcomeIntro && match && (() => {
+        const winners = scores.filter((s) => match.winnerIds.includes(s.uid));
+        const isTie = winners.length > 1;
+        const iWon = match.winnerIds.includes(authUser.uid);
+        return (
+          <MatchOutcomeOverlay
+            outcome={isTie ? 'draw' : iWon ? 'win' : 'lose'}
+            subtitle={winners.map((w) => w.username).join(' & ') || 'Match Ended'}
+            onContinue={() => setOutcomeDoneMatchId(match.matchId)}
+          />
+        );
+      })()}
     </div>
   );
 };
