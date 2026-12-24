@@ -1,5 +1,5 @@
 import React from 'react';
-import { Volume2, X, Check } from 'lucide-react';
+import { Check, Coins, Lock, Volume2, X } from 'lucide-react';
 import { PVP_WEAPONS, PVP_WEAPON_ORDER, PvpWeaponId } from '../lib/pvpWeapons';
 import { WeaponIconSvg } from './PvpWeaponGraphics';
 import { soundEngine } from '../lib/audio';
@@ -235,9 +235,12 @@ export const BulletTracersLayer: React.FC<BulletTracersProps> = ({
   </div>
 );
 
-interface WeaponArmoryModalProps {
+export interface WeaponArmoryModalProps {
   selectedId: PvpWeaponId;
+  unlockedIds: PvpWeaponId[];
+  coins: number;
   onSelect: (id: PvpWeaponId) => void;
+  onBuy: (id: PvpWeaponId) => boolean;
   onClose: () => void;
 }
 
@@ -247,7 +250,7 @@ const StatBar: React.FC<{ label: string; value: number; color: string }> = ({
   color,
 }) => (
   <div className="flex items-center gap-2">
-    <span className="w-12 text-[9px] font-bold uppercase tracking-wide text-[#9CA6C2]">
+    <span className="w-11 text-[9px] font-bold uppercase tracking-wide text-[#9CA6C2]">
       {label}
     </span>
     <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
@@ -261,133 +264,192 @@ const StatBar: React.FC<{ label: string; value: number; color: string }> = ({
 
 export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
   selectedId,
+  unlockedIds,
+  coins,
   onSelect,
+  onBuy,
   onClose,
-}) => (
-  <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#08090F]/82 p-3 pt-safe pb-safe px-safe">
-    <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-white/15 bg-[#0F1320] shadow-2xl">
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5 sm:px-5">
-        <div>
-          <h2 className="font-display text-base sm:text-lg font-extrabold text-white">
-            Choose Your Weapon
-          </h2>
-          <p className="text-[11px] text-[#9CA6C2]">
-            Each gun has unique sound, bullet spread, reload & damage.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close armory"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-[#161B2D] text-white"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
+}) => {
+  const unlockedSet = new Set<PvpWeaponId>(['pistol', ...unlockedIds]);
 
-      {/* Horizontal / Grid weapon cards */}
-      <div className="no-scrollbar flex gap-2.5 overflow-x-auto p-3 sm:grid sm:grid-cols-5 sm:gap-2.5 sm:overflow-visible sm:p-4">
-        {PVP_WEAPON_ORDER.map((id) => {
-          const w = PVP_WEAPONS[id];
-          const active = id === selectedId;
-          return (
-            <div
-              key={id}
-              onClick={() => {
-                soundEngine.playGunshot(id);
-                onSelect(id);
-              }}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  soundEngine.playGunshot(id);
-                  onSelect(id);
-                }
-              }}
-              className={`relative flex w-[188px] shrink-0 cursor-pointer flex-col justify-between rounded-2xl border p-3 transition-all sm:w-auto ${
-                active
-                  ? 'border-[#FFD066] bg-[#182036] shadow-[0_0_22px_rgba(245,185,66,0.25)]'
-                  : 'border-white/10 bg-[#0B0D16] hover:border-white/25'
-              }`}
+  return (
+    <div className="pointer-events-auto fixed inset-0 z-[70] flex h-dvh w-screen items-center justify-center bg-[#08090F]/88 p-2.5 pt-safe pb-safe px-safe">
+      <div className="flex max-h-full w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-white/15 bg-[#0F1320] shadow-2xl">
+        {/* Header */}
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-4 py-2.5 sm:px-5">
+          <div className="min-w-0">
+            <h2 className="truncate font-display text-base font-extrabold text-white sm:text-lg">
+              Gun Shop
+            </h2>
+            <p className="truncate text-[11px] text-[#9CA6C2]">
+              Buy &amp; equip guns with unique fire modes, damage &amp; real gunshot audio.
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <div className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#F5B942]/40 bg-[#F5B942]/12 px-3 font-mono text-xs font-extrabold text-[#FFD066] tabular-nums">
+              <Coins className="h-3.5 w-3.5" />
+              <span>{coins.toLocaleString()}</span>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close gun shop"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-[#161B2D] text-white"
             >
-              <div>
-                <div className="flex items-start justify-between gap-1">
-                  <div>
-                    <p className="text-[9px] font-bold uppercase tracking-wider text-[#9CA6C2]">
-                      {w.category}
-                    </p>
-                    <h3 className="font-display text-sm font-bold text-white leading-tight">
-                      {w.shortName}
-                    </h3>
-                  </div>
-                  {active && (
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FFD066] text-[#08090F]">
-                      <Check className="h-3 w-3 stroke-[3]" />
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Landscape horizontal-scroll gun cards */}
+        <div className="no-scrollbar flex min-h-0 flex-1 gap-2.5 overflow-x-auto p-3 sm:p-3.5">
+          {PVP_WEAPON_ORDER.map((id) => {
+            const w = PVP_WEAPONS[id];
+            const owned = unlockedSet.has(id);
+            const active = id === selectedId && owned;
+            const canAfford = coins >= w.price;
+
+            return (
+              <div
+                key={id}
+                className={`relative flex w-[186px] shrink-0 flex-col justify-between rounded-2xl border p-2.5 transition-all ${
+                  active
+                    ? 'border-[#FFD066] bg-[#182036] shadow-[0_0_20px_rgba(245,185,66,0.22)]'
+                    : owned
+                    ? 'border-white/18 bg-[#121626]'
+                    : 'border-white/10 bg-[#0B0D16]'
+                }`}
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-1">
+                    <div className="min-w-0">
+                      <p className="truncate text-[9px] font-bold uppercase tracking-wider text-[#9CA6C2]">
+                        {w.category}
+                      </p>
+                      <h3 className="truncate font-display text-sm font-bold leading-tight text-white">
+                        {w.shortName}
+                      </h3>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-md px-1.5 py-0.5 text-[8px] font-extrabold uppercase ${
+                        w.auto
+                          ? 'bg-[#EF4444]/20 text-[#FCA5A5]'
+                          : 'bg-[#3B82F6]/20 text-[#93C5FD]'
+                      }`}
+                    >
+                      {w.auto ? 'AUTO' : 'SEMI'}
                     </span>
+                  </div>
+
+                  <div className="my-1.5 flex h-11 items-center justify-center rounded-xl bg-white/[0.04] px-2">
+                    <WeaponIconSvg weaponId={id} className="h-9 w-full" />
+                  </div>
+
+                  <div className="mb-1.5 flex items-center justify-between font-mono text-[10px] text-[#CBD2E6]">
+                    <span>{w.fireModeLabel}</span>
+                    <span style={{ color: w.accentColor }} className="font-bold">
+                      {w.damage}/{w.critDamage}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <StatBar label="DMG" value={w.statDamage} color="#EF4444" />
+                    <StatBar label="RATE" value={w.statFireRate} color="#F5B942" />
+                    <StatBar label="ACC" value={w.statAccuracy} color="#38BDF8" />
+                  </div>
+
+                  <p className="mt-1.5 line-clamp-2 text-[10px] leading-snug text-[#9CA6C2]">
+                    {w.description}
+                  </p>
+                </div>
+
+                <div className="mt-2 flex flex-col gap-1.5 border-t border-white/8 pt-2">
+                  <div className="flex items-center justify-between text-[9px] text-[#CBD2E6]">
+                    <span className="font-mono">
+                      {w.magSize} rnd · {(w.reloadMs / 1000).toFixed(1)}s
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => soundEngine.playGunshot(id)}
+                      aria-label={`Test ${w.shortName} sound`}
+                      className="inline-flex h-6 items-center gap-1 rounded-md border border-white/15 bg-[#161B2D] px-1.5 text-[9px] font-bold text-[#FFD066]"
+                    >
+                      <Volume2 className="h-2.5 w-2.5" />
+                      Sound
+                    </button>
+                  </div>
+
+                  {owned ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playTap();
+                        onSelect(id);
+                      }}
+                      className={`inline-flex min-h-[34px] w-full items-center justify-center gap-1 rounded-xl text-[11px] font-extrabold transition-colors ${
+                        active
+                          ? 'bg-[#34D399]/20 text-[#6EE7B7] border border-[#34D399]/40'
+                          : 'bg-[#1F2740] text-white hover:bg-[#2A3454]'
+                      }`}
+                    >
+                      {active ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 stroke-[3]" />
+                          <span>Equipped</span>
+                        </>
+                      ) : (
+                        <span>Equip</span>
+                      )}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!canAfford}
+                      onClick={() => {
+                        const ok = onBuy(id);
+                        if (ok) {
+                          soundEngine.playPurchase();
+                        }
+                      }}
+                      className={`inline-flex min-h-[34px] w-full items-center justify-center gap-1 rounded-xl text-[11px] font-extrabold transition-colors ${
+                        canAfford
+                          ? 'bg-[#F5B942] text-[#08090F] hover:bg-[#FFD066]'
+                          : 'cursor-not-allowed border border-white/10 bg-[#141826] text-[#7E87A3]'
+                      }`}
+                    >
+                      {canAfford ? (
+                        <>
+                          <Coins className="h-3 w-3" />
+                          <span>Buy · {w.price}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Lock className="h-3 w-3" />
+                          <span>{w.price} coins</span>
+                        </>
+                      )}
+                    </button>
                   )}
                 </div>
-
-                <div className="my-2 flex h-12 items-center justify-center rounded-xl bg-white/[0.04] px-2">
-                  <WeaponIconSvg weaponId={id} className="h-10 w-full" />
-                </div>
-
-                <div className="mb-2 flex items-center justify-between text-[10px] font-mono text-[#CBD2E6]">
-                  <span>{w.caliber}</span>
-                  <span style={{ color: w.accentColor }} className="font-bold">
-                    {w.damage}/{w.critDamage} DMG
-                  </span>
-                </div>
-
-                <div className="flex flex-col gap-1">
-                  <StatBar label="DMG" value={w.statDamage} color="#EF4444" />
-                  <StatBar label="RATE" value={w.statFireRate} color="#F5B942" />
-                  <StatBar label="ACC" value={w.statAccuracy} color="#38BDF8" />
-                </div>
-
-                <p className="mt-2 text-[10px] leading-snug text-[#9CA6C2]">
-                  {w.description}
-                </p>
               </div>
+            );
+          })}
+        </div>
 
-              <div className="mt-2.5 flex items-center justify-between border-t border-white/8 pt-2 text-[10px]">
-                <span className="font-mono text-[#CBD2E6]">
-                  {w.magSize} rnd · {(w.reloadMs / 1000).toFixed(1)}s
-                </span>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    soundEngine.playGunshot(id);
-                  }}
-                  aria-label={`Test ${w.shortName} sound`}
-                  className="inline-flex h-7 items-center gap-1 rounded-lg border border-white/15 bg-[#161B2D] px-2 text-[9px] font-bold text-[#FFD066]"
-                >
-                  <Volume2 className="h-3 w-3" />
-                  Sound
-                </button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Footer */}
-      <div className="flex items-center justify-between border-t border-white/10 px-4 py-2.5 sm:px-5">
-        <span className="text-[11px] text-[#9CA6C2]">
-          Equipped: <strong className="text-white">{PVP_WEAPONS[selectedId].name}</strong>
-          {PVP_WEAPONS[selectedId].auto ? ' · Full-Auto (Hold FIRE)' : ' · Semi-Auto'}
-        </span>
-        <button
-          type="button"
-          onClick={onClose}
-          className="min-h-[40px] rounded-xl bg-[#F5B942] px-5 text-xs font-extrabold text-[#08090F]"
-        >
-          Equip & Battle
-        </button>
+        {/* Footer */}
+        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-white/10 px-4 py-2 sm:px-5">
+          <span className="truncate text-[10px] text-[#9CA6C2] sm:text-[11px]">
+            Win 1v1 PvP (+180 coins) or play Real Hunt to unlock more guns.
+          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[36px] shrink-0 rounded-xl bg-[#F5B942] px-4 text-xs font-extrabold text-[#08090F]"
+          >
+            Done
+          </button>
+        </div>
       </div>
     </div>
-  </div>
-);
+  );
+};

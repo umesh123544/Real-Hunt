@@ -77,6 +77,32 @@ export const WeaponIconSvg: React.FC<WeaponGraphicProps> = ({ weaponId, classNam
           <path d="M47 30h10v6H47z" stroke="#64748B" strokeWidth="1.5" />
         </svg>
       );
+    case 'lmg':
+      return (
+        <svg viewBox="0 0 165 60" className={className} fill="none">
+          {/* Heavy stock */}
+          <path d="M4 22l26-2v12L10 38l-6-2V22z" fill="#1E293B" stroke="#64748B" strokeWidth="0.8" />
+          {/* Receiver & top feed cover */}
+          <rect x="30" y="16" width="56" height="14" rx="1.5" fill="#334155" stroke="#94A3B8" strokeWidth="0.8" />
+          <rect x="34" y="13" width="38" height="3.5" fill="#475569" />
+          {/* Carry handle */}
+          <path d="M62 13V8h18v5" stroke="#94A3B8" strokeWidth="1.6" />
+          {/* Vented heavy barrel + shroud */}
+          <rect x="86" y="18" width="36" height="8" rx="1" fill="#475569" stroke="#CBD5E1" strokeWidth="0.6" />
+          <path d="M92 20h4v4h-4zM100 20h4v4h-4zM108 20h4v4h-4z" fill="#0F172A" />
+          <rect x="122" y="20" width="30" height="4.5" fill="#334155" />
+          <rect x="150" y="18.5" width="9" height="7.5" rx="1" fill="#0F172A" stroke="#64748B" strokeWidth="0.7" />
+          {/* Front bipod legs */}
+          <path d="M126 26l-6 20M131 26l6 20" stroke="#64748B" strokeWidth="1.8" />
+          {/* 100-round ammo drum box */}
+          <rect x="58" y="30" width="24" height="20" rx="2" fill="#3F6212" stroke="#84CC16" strokeWidth="0.7" strokeOpacity="0.65" />
+          {/* Visible brass ammo belt feeding in */}
+          <path d="M64 30v-6M68 30v-6M72 30v-6M76 30v-6" stroke="#F5B942" strokeWidth="2.2" />
+          {/* Pistol grip */}
+          <path d="M36 30h9l-4 18h-8l3-18z" fill="#0F172A" stroke="#64748B" strokeWidth="0.8" />
+          <path d="M46 30h10v6H46z" stroke="#64748B" strokeWidth="1.5" />
+        </svg>
+      );
     case 'sniper':
       return (
         <svg viewBox="0 0 160 60" className={className} fill="none">

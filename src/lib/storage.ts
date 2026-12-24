@@ -4,13 +4,48 @@ import {
   MatchResult,
   PlayerProfile,
 } from '../types/game';
+import {
+  PVP_WEAPONS,
+  PvpWeaponId,
+  isValidPvpWeaponId,
+} from './pvpWeapons';
 
 const PROFILE_KEY = 'real_hunt_player_profile_v1';
 const SETTINGS_KEY = 'real_hunt_settings_v1';
 const HISTORY_KEY = 'real_hunt_match_history_v1';
+const STARTING_COINS = 300;
 
 function todayIsoDate(): string {
   return new Date().toISOString().slice(0, 10);
+}
+
+export function getUnlockedWeapons(profile: PlayerProfile): PvpWeaponId[] {
+  const list = new Set<PvpWeaponId>(['pistol']);
+  if (Array.isArray(profile.unlockedWeapons)) {
+    profile.unlockedWeapons.forEach((id) => {
+      if (isValidPvpWeaponId(id)) list.add(id);
+    });
+  }
+  return Array.from(list);
+}
+
+export function getEquippedWeapon(profile: PlayerProfile): PvpWeaponId {
+  const unlocked = getUnlockedWeapons(profile);
+  if (isValidPvpWeaponId(profile.equippedWeapon) && unlocked.includes(profile.equippedWeapon)) {
+    return profile.equippedWeapon;
+  }
+  return unlocked[0] ?? 'pistol';
+}
+
+function normalizeProfile(profile: PlayerProfile): PlayerProfile {
+  const unlocked = getUnlockedWeapons(profile);
+  const equipped = getEquippedWeapon({ ...profile, unlockedWeapons: unlocked });
+  return {
+    ...profile,
+    totalCoins: Number.isFinite(profile.totalCoins) ? Math.max(0, profile.totalCoins) : STARTING_COINS,
+    unlockedWeapons: unlocked,
+    equippedWeapon: equipped,
+  };
 }
 
 export function createDefaultProfile(username = ''): PlayerProfile {
@@ -18,7 +53,7 @@ export function createDefaultProfile(username = ''): PlayerProfile {
     id: `local_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
     username,
     avatarId: AvatarId.Explorer,
-    totalCoins: 0,
+    totalCoins: STARTING_COINS,
     totalScore: 0,
     victories: 0,
     matchesPlayed: 0,
@@ -27,8 +62,75 @@ export function createDefaultProfile(username = ''): PlayerProfile {
     bestCombo: 0,
     dailyCollectedToday: 0,
     dailyGoalDate: todayIsoDate(),
+    unlockedWeapons: ['pistol'],
+    equippedWeapon: 'pistol',
     createdAt: new Date().toISOString(),
   };
+}
+
+export function purchaseWeapon(
+  profile: PlayerProfile,
+  weaponId: PvpWeaponId
+): { ok: boolean; profile: PlayerProfile; reason?: string } {
+  const normalized = normalizeProfile(profile);
+  const unlocked = getUnlockedWeapons(normalized);
+  if (unlocked.includes(weaponId)) {
+    const equippedNext: PlayerProfile = {
+      ...normalized,
+      equippedWeapon: weaponId,
+    };
+    saveProfile(equippedNext);
+    return { ok: true, profile: equippedNext };
+  }
+
+  const spec = PVP_WEAPONS[weaponId];
+  if (normalized.totalCoins < spec.price) {
+    return {
+      ok: false,
+      profile: normalized,
+      reason: `Need ${spec.price} coins (${spec.price - normalized.totalCoins} more).`,
+    };
+  }
+
+  const next: PlayerProfile = {
+    ...normalized,
+    totalCoins: normalized.totalCoins - spec.price,
+    unlockedWeapons: [...unlocked, weaponId],
+    equippedWeapon: weaponId,
+  };
+  saveProfile(next);
+  return { ok: true, profile: next };
+}
+
+export function equipWeapon(
+  profile: PlayerProfile,
+  weaponId: PvpWeaponId
+): PlayerProfile {
+  const normalized = normalizeProfile(profile);
+  const unlocked = getUnlockedWeapons(normalized);
+  if (!unlocked.includes(weaponId)) return normalized;
+  const next: PlayerProfile = {
+    ...normalized,
+    equippedWeapon: weaponId,
+  };
+  saveProfile(next);
+  return next;
+}
+
+export function awardPvpMatchCoins(
+  profile: PlayerProfile,
+  coins: number,
+  won: boolean
+): PlayerProfile {
+  const normalized = normalizeProfile(profile);
+  const next: PlayerProfile = {
+    ...normalized,
+    totalCoins: normalized.totalCoins + Math.max(0, Math.round(coins)),
+    victories: normalized.victories + (won ? 1 : 0),
+    matchesPlayed: normalized.matchesPlayed + 1,
+  };
+  saveProfile(next);
+  return next;
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -50,7 +152,7 @@ export function loadProfile(): PlayerProfile | null {
       parsed.dailyCollectedToday = 0;
       parsed.dailyGoalDate = todayIsoDate();
     }
-    return parsed;
+    return normalizeProfile(parsed);
   } catch {
     return null;
   }
@@ -58,7 +160,7 @@ export function loadProfile(): PlayerProfile | null {
 
 export function saveProfile(profile: PlayerProfile): void {
   try {
-    localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(normalizeProfile(profile)));
   } catch {
     // ignore storage quota errors in restricted webviews
   }

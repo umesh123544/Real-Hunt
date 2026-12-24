@@ -10,15 +10,21 @@ import {
   PlayerProfile,
 } from './types/game';
 import {
+  awardPvpMatchCoins,
   clearLocalData,
   createDefaultProfile,
+  equipWeapon,
+  getEquippedWeapon,
+  getUnlockedWeapons,
   loadMatchHistory,
   loadProfile,
   loadSettings,
+  purchaseWeapon,
   saveMatchResult,
   saveProfile,
   saveSettings,
 } from './lib/storage';
+import { PvpWeaponId } from './lib/pvpWeapons';
 import { soundEngine } from './lib/audio';
 import { doc, getDoc } from 'firebase/firestore';
 import { db, subscribeAuth, testFirestoreConnection } from './lib/firebase';
@@ -93,6 +99,7 @@ import { RealHuntCameraScreen } from './components/RealHuntCameraScreen';
 import { FriendBattleScreen } from './components/FriendBattleScreen';
 import { HideSeekScreen } from './components/HideSeekScreen';
 import { PvpBattleScreen } from './components/PvpBattleScreen';
+import { WeaponArmoryModal } from './components/PvpCombatVfx';
 import { LandscapeGuard } from './components/LandscapeGuard';
 import { OfflineIndicator } from './components/PWAInstallButton';
 
@@ -117,6 +124,7 @@ export default function App() {
   );
   const [lastResult, setLastResult] = useState<MatchResult | null>(null);
   const [isNewBest, setIsNewBest] = useState(false);
+  const [shopOpen, setShopOpen] = useState(false);
 
   useEffect(() => {
     void testFirestoreConnection();
@@ -288,6 +296,36 @@ export default function App() {
 
   const activeProfile = profile ?? createDefaultProfile('Hunter');
 
+  const handleBuyWeapon = useCallback(
+    (weaponId: PvpWeaponId): boolean => {
+      const current = profile ?? createDefaultProfile('Hunter');
+      const res = purchaseWeapon(current, weaponId);
+      if (!res.ok) return false;
+      setProfile(res.profile);
+      return true;
+    },
+    [profile]
+  );
+
+  const handleEquipWeapon = useCallback(
+    (weaponId: PvpWeaponId) => {
+      const current = profile ?? createDefaultProfile('Hunter');
+      const next = equipWeapon(current, weaponId);
+      setProfile(next);
+    },
+    [profile]
+  );
+
+  const handleAwardPvpCoins = useCallback(
+    (coins: number, won: boolean) => {
+      setProfile((prev) => {
+        const current = prev ?? createDefaultProfile('Hunter');
+        return awardPvpMatchCoins(current, coins, won);
+      });
+    },
+    []
+  );
+
   return (
     <div className="min-h-dvh w-full bg-[#08090F] text-[#F4F5F8]">
       <LandscapeGuard />
@@ -327,6 +365,7 @@ export default function App() {
           }}
           onJoinRoom={() => setScreen(AppScreen.JoinRoom)}
           onOpenScoreboard={() => setScreen(AppScreen.Scoreboard)}
+          onOpenShop={() => setShopOpen(true)}
           onOpenProfile={() => setScreen(AppScreen.Profile)}
           onOpenSettings={() => setScreen(AppScreen.Settings)}
           onToggleMute={handleToggleMute}
@@ -455,8 +494,12 @@ export default function App() {
         <PvpBattleScreen
           matchId={activeBattleMatchId}
           roomCode={activeRoom.code}
+          profile={activeProfile}
           authUser={authUser}
           settings={settings}
+          onBuyWeapon={handleBuyWeapon}
+          onEquipWeapon={handleEquipWeapon}
+          onAwardMatchCoins={handleAwardPvpCoins}
           onToggleMute={handleToggleMute}
           onSwitchMatch={(nextMatchId) => {
             setActiveBattleMatchId(nextMatchId);
@@ -540,6 +583,17 @@ export default function App() {
       {screen === AppScreen.FirebaseGuide && (
         <FirebaseGuideScreen
           onBack={() => setScreen(AppScreen.Dashboard)}
+        />
+      )}
+
+      {shopOpen && (
+        <WeaponArmoryModal
+          selectedId={getEquippedWeapon(activeProfile)}
+          unlockedIds={getUnlockedWeapons(activeProfile)}
+          coins={activeProfile.totalCoins}
+          onSelect={handleEquipWeapon}
+          onBuy={handleBuyWeapon}
+          onClose={() => setShopOpen(false)}
         />
       )}
     </div>

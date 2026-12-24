@@ -3,6 +3,7 @@ import {
   Coins,
   Play,
   Settings,
+  ShoppingBag,
   Swords,
   Trophy,
   Users,
@@ -108,6 +109,7 @@ interface GameLauncherScreenProps {
   onCreateRoom: (mode: GameMode) => void;
   onJoinRoom: () => void;
   onOpenScoreboard: () => void;
+  onOpenShop: () => void;
   onOpenProfile: () => void;
   onOpenSettings: () => void;
   onToggleMute: () => void;
@@ -122,6 +124,7 @@ export const GameLauncherScreen: React.FC<GameLauncherScreenProps> = ({
   onCreateRoom,
   onJoinRoom,
   onOpenScoreboard,
+  onOpenShop,
   onOpenProfile,
   onOpenSettings,
   onToggleMute,
@@ -353,6 +356,20 @@ export const GameLauncherScreen: React.FC<GameLauncherScreenProps> = ({
           </div>
 
           <PWAInstallButton variant="topbar" />
+
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.unlock();
+              soundEngine.playTap();
+              onOpenShop();
+            }}
+            aria-label="Gun Shop"
+            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-[#F5B942]/35 bg-[#08090F]/75 px-2.5 text-xs font-extrabold text-[#FFD066] transition-colors hover:bg-[#F5B942]/18"
+          >
+            <ShoppingBag className="h-4 w-4 shrink-0" />
+            <span className="hidden sm:inline">Shop</span>
+          </button>
 
           <button
             type="button"

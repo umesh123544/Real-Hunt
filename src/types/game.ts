@@ -59,6 +59,8 @@ export interface PlayerProfile {
   bestCombo: number;
   dailyCollectedToday: number;
   dailyGoalDate: string;
+  unlockedWeapons?: string[];
+  equippedWeapon?: string;
   createdAt: string;
 }
 
