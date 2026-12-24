@@ -163,7 +163,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   const [reloading, setReloading] = useState(false);
   const [shieldReadyAt, setShieldReadyAt] = useState(0);
   const [hitFlash, setHitFlash] = useState(0);
-  const [shakeTick, setShakeTick] = useState(0);
+  const [shaking, setShaking] = useState(false);
   const [hitmarker, setHitmarker] = useState<'none' | 'normal' | 'crit' | 'blocked'>('none');
   const [recoil, setRecoil] = useState(false);
   const [pops, setPops] = useState<DamagePop[]>([]);
@@ -186,9 +186,31 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   const ammoRef = useRef(ammo);
   const reloadingRef = useRef(false);
   const reloadTimerRef = useRef<number | null>(null);
+  const shakeTimerRef = useRef<number | null>(null);
+  const shakeRafRef = useRef<number | null>(null);
   const popIdRef = useRef(1);
   const vfxIdRef = useRef(1);
   const keysRef = useRef<Set<string>>(new Set());
+
+  const triggerShake = useCallback(() => {
+    if (shakeTimerRef.current !== null) {
+      window.clearTimeout(shakeTimerRef.current);
+      shakeTimerRef.current = null;
+    }
+    if (shakeRafRef.current !== null) {
+      window.cancelAnimationFrame(shakeRafRef.current);
+      shakeRafRef.current = null;
+    }
+    setShaking(false);
+    shakeRafRef.current = window.requestAnimationFrame(() => {
+      shakeRafRef.current = null;
+      setShaking(true);
+      shakeTimerRef.current = window.setTimeout(() => {
+        setShaking(false);
+        shakeTimerRef.current = null;
+      }, 190);
+    });
+  }, []);
 
   const updateAim = useCallback((next: AimPoint) => {
     const clamped = clampAim(next.xPct, next.yPct);
@@ -328,10 +350,29 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     return () => {
       cancelled = true;
       clearReloadTimer();
+      if (shakeTimerRef.current !== null) {
+        window.clearTimeout(shakeTimerRef.current);
+      }
+      if (shakeRafRef.current !== null) {
+        window.cancelAnimationFrame(shakeRafRef.current);
+      }
       stopCamera();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Guarantee active camera stream stays attached to <video> across match state transitions
+  useEffect(() => {
+    if (
+      cameraState === 'live' &&
+      streamRef.current &&
+      videoRef.current &&
+      videoRef.current.srcObject !== streamRef.current
+    ) {
+      videoRef.current.srcObject = streamRef.current;
+      void videoRef.current.play().catch(() => {});
+    }
+  }, [cameraState, match?.status, match?.matchId]);
 
   // Subscribe to PvP match
   useEffect(() => {
@@ -373,7 +414,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     if (!me) return;
     if (prevHitAtRef.current > 0 && me.lastHitAtMs > prevHitAtRef.current) {
       setHitFlash((n) => n + 1);
-      setShakeTick((n) => n + 1);
+      triggerShake();
       soundEngine.playPlayerHitPain();
       if (settings.vibrationEnabled && navigator.vibrate) {
         navigator.vibrate(me.lastHitCrit ? [95, 35, 70] : [55, 25, 35]);
@@ -389,7 +430,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       window.setTimeout(() => setHitFlash(0), 520);
     }
     prevHitAtRef.current = me.lastHitAtMs;
-  }, [match, authUser.uid, pushPop, settings.vibrationEnabled]);
+  }, [match, authUser.uid, pushPop, settings.vibrationEnabled, triggerShake]);
 
   // Play opponent's shot audio & flash their health bar when damaged
   useEffect(() => {
@@ -654,7 +695,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     spawnShotPulse(shotX, shotY, hitRealPerson);
     setRecoil(true);
     if (activeWeapon.shakeIntensity >= 5) {
-      setShakeTick((n) => n + 1);
+      triggerShake();
     }
     window.setTimeout(() => setRecoil(false), Math.min(180, activeWeapon.fireIntervalMs * 0.85));
 
@@ -719,6 +760,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     spawnShotPulse,
     spawnSparkBurst,
     triggerReload,
+    triggerShake,
   ]);
 
   // Full-screen gesture surface: drag moves target reticle smoothly, tap fires!
@@ -996,19 +1038,14 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   }
 
   return (
-    <div
-      key={shakeTick > 0 ? `arena-${shakeTick % 2}` : 'arena'}
-      className={`fixed inset-0 z-50 overflow-hidden bg-[#08090F] select-none ${
-        shakeTick > 0 ? 'animate-pvp-shake' : ''
-      }`}
-    >
-      {/* Live Camera Feed ONLY (No fake person / hologram avatar!) */}
+    <div className="fixed inset-0 z-50 overflow-hidden bg-[#08090F] select-none">
+      {/* Live Camera Feed ONLY — permanently mounted so firing NEVER flashes or blanks the screen */}
       <video
         ref={videoRef}
         playsInline
         muted
         autoPlay
-        className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-300 ${
+        className={`absolute inset-0 h-full w-full object-cover ${
           cameraState === 'live' ? 'opacity-100' : 'opacity-0'
         } ${facingMode === 'user' ? '-scale-x-100' : ''}`}
       />
@@ -1127,7 +1164,11 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       })()}
 
       {/* Tap Shot Flash Rings right at target position */}
-      <div className="pointer-events-none absolute inset-0 z-[23] overflow-hidden">
+      <div
+        className={`pointer-events-none absolute inset-0 z-[23] overflow-hidden ${
+          shaking ? 'animate-pvp-shake' : ''
+        }`}
+      >
         {pulses.map((p) => (
           <div
             key={p.id}
@@ -1154,7 +1195,11 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         }}
         className="pointer-events-none absolute z-[24] transition-transform duration-75"
       >
-        <div className="relative flex h-16 w-16 items-center justify-center sm:h-20 sm:w-20">
+        <div
+          className={`relative flex h-16 w-16 items-center justify-center sm:h-20 sm:w-20 ${
+            shaking ? 'animate-pvp-shake' : ''
+          }`}
+        >
           {/* Outer tactical target ring */}
           <div
             className={`absolute inset-0 rounded-full border-2 transition-colors ${
