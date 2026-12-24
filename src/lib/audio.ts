@@ -20,6 +20,19 @@ function makeGunSaturationCurve(drive = 22): Float32Array<ArrayBuffer> {
   return curve;
 }
 
+type SampleKey = 'pistol' | 'burst' | 'sniper' | 'hit' | 'headshotVoice';
+
+const SAMPLE_URLS: Record<SampleKey, string> = {
+  pistol: '/assets/aistudio/pistol-sound-effect_zejYI9w_55395334.mp3',
+  burst: '/assets/aistudio/clean-machine-gun-burst_acc22e1d.mp3',
+  sniper: '/assets/aistudio/sniper-lourd-headshot-fortnite_1cb018ef.mp3',
+  hit: '/assets/aistudio/cs-go-headshot-sound_5b04cd8d.mp3',
+  headshotVoice: '/assets/aistudio/f_headshot-audiotrimmer_5d6851b4.mp3',
+};
+
+// Exact measured individual shot transient starts inside clean-machine-gun-burst_acc22e1d.mp3
+const BURST_SHOT_OFFSETS = [0.02, 0.115, 0.21, 0.3, 0.38, 0.475];
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
@@ -34,6 +47,10 @@ class SoundEngine {
   private musicEnabled = false;
   private musicStep = 0;
   private lastHeadshotVoiceAt = 0;
+  private burstSliceIndex = 0;
+  private sampleBuffers = new Map<SampleKey, AudioBuffer>();
+  private sampleLoading = new Set<SampleKey>();
+  private preloadStarted = false;
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -49,7 +66,104 @@ class SoundEngine {
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume().catch(() => {});
     }
+    if (!this.preloadStarted) {
+      this.preloadStarted = true;
+      this.preloadAllSamples(this.ctx);
+    }
     return this.ctx;
+  }
+
+  private preloadAllSamples(ctx: AudioContext): void {
+    (Object.keys(SAMPLE_URLS) as SampleKey[]).forEach((key) => {
+      if (this.sampleBuffers.has(key) || this.sampleLoading.has(key)) return;
+      this.sampleLoading.add(key);
+      void fetch(SAMPLE_URLS[key])
+        .then((res) => (res.ok ? res.arrayBuffer() : null))
+        .then((buf) => (buf ? ctx.decodeAudioData(buf) : null))
+        .then((decoded) => {
+          if (decoded) {
+            this.sampleBuffers.set(key, decoded);
+          }
+        })
+        .catch(() => {
+          // Graceful fallback to procedural audio if network/decode fails
+        })
+        .finally(() => {
+          this.sampleLoading.delete(key);
+        });
+    });
+  }
+
+  private playSample(
+    ctx: AudioContext,
+    key: SampleKey,
+    opts: {
+      delay?: number;
+      offset?: number;
+      duration?: number;
+      volume?: number;
+      playbackRate?: number;
+      filterType?: BiquadFilterType;
+      filterFreq?: number;
+      reverbAmount?: number;
+      fadeOut?: number;
+      bypassCompressor?: boolean;
+    } = {}
+  ): boolean {
+    const buffer = this.sampleBuffers.get(key);
+    if (!buffer) {
+      if (!this.sampleLoading.has(key)) {
+        this.preloadAllSamples(ctx);
+      }
+      return false;
+    }
+
+    const now = ctx.currentTime + (opts.delay ?? 0);
+    const rate = opts.playbackRate ?? 1;
+    const offset = Math.max(0, Math.min(buffer.duration - 0.02, opts.offset ?? 0));
+    const maxPlayable = Math.max(0.02, (buffer.duration - offset) / rate);
+    const srcDur = opts.duration !== undefined
+      ? Math.max(0.02, Math.min(buffer.duration - offset, opts.duration))
+      : buffer.duration - offset;
+    const wallDur = Math.min(maxPlayable, srcDur / rate);
+
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.playbackRate.setValueAtTime(rate, now);
+
+    const gain = ctx.createGain();
+    const vol = opts.volume ?? 1;
+    gain.gain.setValueAtTime(vol, now);
+    if (opts.fadeOut && wallDur > opts.fadeOut) {
+      gain.gain.setValueAtTime(vol, now + wallDur - opts.fadeOut);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + wallDur);
+    }
+
+    let tail: AudioNode = src;
+    if (opts.filterType && opts.filterFreq) {
+      const filter = ctx.createBiquadFilter();
+      filter.type = opts.filterType;
+      filter.frequency.setValueAtTime(opts.filterFreq, now);
+      tail.connect(filter);
+      tail = filter;
+    }
+
+    tail.connect(gain);
+    gain.connect(opts.bypassCompressor ? ctx.destination : this.getOutput(ctx));
+
+    if (opts.reverbAmount && opts.reverbAmount > 0 && this.reverbSend) {
+      const send = ctx.createGain();
+      send.gain.setValueAtTime(opts.reverbAmount, now);
+      gain.connect(send);
+      send.connect(this.reverbSend);
+    }
+
+    if (opts.duration !== undefined) {
+      src.start(now, offset, srcDur + 0.01);
+    } else {
+      src.start(now, offset);
+    }
+    return true;
   }
 
   private buildMasterChain(ctx: AudioContext): void {
@@ -332,92 +446,141 @@ class SoundEngine {
 
     switch (weaponId) {
       case 'pistol': {
-        // Sharp 9mm supersonic crack + crisp blast + slide cycle + brass casing
+        const played = this.playSample(ctx, 'pistol', {
+          volume: 1.0,
+          playbackRate: pitchVar,
+          reverbAmount: 0.14,
+        });
+        if (played) {
+          this.playShellCasing(ctx, 0.34, false, 1.08);
+          return;
+        }
+        // Fallback while decoding
         this.playNoiseBurst(ctx, 0, 0.022, 0.95, 'highpass', 1800 * pitchVar, 700, 0.7, true, 0.5);
-        this.playNoiseBurst(ctx, 0, 0.09, 0.72, 'bandpass', 1450 * pitchVar, 360, 0.65, true, 0.62);
-        this.playNoiseBurst(ctx, 0, 0.16, 0.48, 'lowpass', 1100 * pitchVar, 180, 0.6, true, 0.4);
         this.playPunchOsc(ctx, 0, 0.085, 0.68, 'triangle', 235 * pitchVar, 46, true);
-        this.playPunchOsc(ctx, 0, 0.055, 0.42, 'sine', 125 * pitchVar, 38, true);
-        // Crisp steel slide slap
-        this.playNoiseBurst(ctx, 0.048, 0.03, 0.24, 'bandpass', 3600 * pitchVar, 1900, 3.2);
         this.playShellCasing(ctx, 0.36, false, 1.08);
         break;
       }
-      case 'rifle': {
-        // Ferocious 7.62mm AK-47 muzzle crack + booming chest punch + carrier clack + outdoor echo
-        this.playNoiseBurst(ctx, 0, 0.028, 1.0, 'highpass', 1350 * pitchVar, 480, 0.55, true, 0.75);
-        this.playNoiseBurst(ctx, 0, 0.13, 0.88, 'bandpass', 1050 * pitchVar, 270, 0.62, true, 0.82);
-        this.playNoiseBurst(ctx, 0, 0.22, 0.6, 'lowpass', 1800 * pitchVar, 220, 0.55, true, 0.55);
-        this.playPunchOsc(ctx, 0, 0.11, 0.82, 'sawtooth', 168 * pitchVar, 36, true);
-        this.playPunchOsc(ctx, 0, 0.095, 0.62, 'sine', 102 * pitchVar, 32, true);
-        // AK steel bolt carrier slap
-        this.playNoiseBurst(ctx, 0.055, 0.036, 0.28, 'bandpass', 2850 * pitchVar, 1300, 3.0);
-        this.playShellCasing(ctx, 0.42, false, 0.9);
-        break;
-      }
-      case 'shotgun': {
-        // Colossal 12-gauge blast + massive low boom + authentic pump rack + hollow shell drop
-        this.playNoiseBurst(ctx, 0, 0.04, 1.0, 'highpass', 900 * pitchVar, 280, 0.45, true, 0.9);
-        this.playNoiseBurst(ctx, 0, 0.28, 0.95, 'lowpass', 2200 * pitchVar, 150, 0.48, true, 0.95);
-        this.playNoiseBurst(ctx, 0, 0.18, 0.85, 'bandpass', 760 * pitchVar, 190, 0.55, true, 0.75);
-        this.playPunchOsc(ctx, 0, 0.23, 0.9, 'triangle', 128 * pitchVar, 24, true);
-        this.playPunchOsc(ctx, 0, 0.19, 0.76, 'sine', 78 * pitchVar, 21, true);
-        // Heavy pump action: "CHK" back + "CHAK" forward
-        this.playNoiseBurst(ctx, 0.29, 0.05, 0.3, 'bandpass', 2350 * pitchVar, 1250, 3.4);
-        this.playPunchOsc(ctx, 0.29, 0.042, 0.22, 'square', 390 * pitchVar, 230);
-        this.playNoiseBurst(ctx, 0.43, 0.052, 0.34, 'bandpass', 3000 * pitchVar, 1650, 3.8);
-        this.playPunchOsc(ctx, 0.43, 0.038, 0.25, 'square', 520 * pitchVar, 285);
-        this.playShellCasing(ctx, 0.54, true, 0.95);
-        break;
-      }
       case 'smg': {
-        // Tight high-velocity MP5 bark + snappy bolt rattle + rapid brass drop
-        this.playNoiseBurst(ctx, 0, 0.018, 0.84, 'highpass', 2200 * pitchVar, 860, 0.85, true, 0.42);
+        const offset = BURST_SHOT_OFFSETS[this.burstSliceIndex % BURST_SHOT_OFFSETS.length];
+        this.burstSliceIndex += 1;
+        const played = this.playSample(ctx, 'burst', {
+          offset,
+          duration: 0.098,
+          fadeOut: 0.024,
+          volume: 0.92,
+          playbackRate: 1.24 * pitchVar,
+          reverbAmount: 0.12,
+        });
+        if (played) {
+          this.playShellCasing(ctx, 0.28, false, 1.18);
+          return;
+        }
         this.playNoiseBurst(ctx, 0, 0.068, 0.64, 'bandpass', 1800 * pitchVar, 480, 0.78, true, 0.48);
-        this.playNoiseBurst(ctx, 0, 0.11, 0.36, 'lowpass', 1450 * pitchVar, 280, 0.7, true, 0.28);
         this.playPunchOsc(ctx, 0, 0.062, 0.54, 'triangle', 270 * pitchVar, 56, true);
-        this.playNoiseBurst(ctx, 0.032, 0.024, 0.2, 'bandpass', 3900 * pitchVar, 2100, 3.0);
-        this.playShellCasing(ctx, 0.32, false, 1.18);
+        break;
+      }
+      case 'rifle': {
+        // AK-47: meaty single-shot slice from machine-gun burst + deep rifle punch
+        const offset = BURST_SHOT_OFFSETS[this.burstSliceIndex % BURST_SHOT_OFFSETS.length];
+        this.burstSliceIndex += 1;
+        const played = this.playSample(ctx, 'burst', {
+          offset,
+          duration: 0.105,
+          fadeOut: 0.026,
+          volume: 1.0,
+          playbackRate: 0.9 * pitchVar,
+          filterType: 'lowpass',
+          filterFreq: 4200,
+          reverbAmount: 0.2,
+        });
+        if (played) {
+          this.playPunchOsc(ctx, 0, 0.075, 0.34, 'sine', 105 * pitchVar, 34, true);
+          this.playShellCasing(ctx, 0.38, false, 0.9);
+          return;
+        }
+        this.playNoiseBurst(ctx, 0, 0.13, 0.88, 'bandpass', 1050 * pitchVar, 270, 0.62, true, 0.82);
+        this.playPunchOsc(ctx, 0, 0.11, 0.82, 'sawtooth', 168 * pitchVar, 36, true);
         break;
       }
       case 'lmg': {
-        // Heavy belt-fed M249 5.56mm NATO thunder + metallic belt-link clatter + receiver slam
-        this.playNoiseBurst(ctx, 0, 0.028, 1.0, 'highpass', 1480 * pitchVar, 520, 0.52, true, 0.8);
+        // M249 Machine Gun: heavy belt-fed deep thunder slice + extra bass slam
+        const offset = BURST_SHOT_OFFSETS[this.burstSliceIndex % BURST_SHOT_OFFSETS.length];
+        this.burstSliceIndex += 1;
+        const played = this.playSample(ctx, 'burst', {
+          offset,
+          duration: 0.112,
+          fadeOut: 0.028,
+          volume: 1.05,
+          playbackRate: 0.78 * pitchVar,
+          filterType: 'lowpass',
+          filterFreq: 3400,
+          reverbAmount: 0.26,
+        });
+        if (played) {
+          this.playPunchOsc(ctx, 0, 0.095, 0.44, 'sine', 92 * pitchVar, 28, true);
+          this.playShellCasing(ctx, 0.36, false, 0.96);
+          return;
+        }
         this.playNoiseBurst(ctx, 0, 0.145, 0.92, 'bandpass', 1120 * pitchVar, 250, 0.58, true, 0.88);
-        this.playNoiseBurst(ctx, 0, 0.24, 0.68, 'lowpass', 1950 * pitchVar, 195, 0.52, true, 0.65);
         this.playPunchOsc(ctx, 0, 0.125, 0.88, 'sawtooth', 152 * pitchVar, 32, true);
-        this.playPunchOsc(ctx, 0, 0.105, 0.68, 'sine', 92 * pitchVar, 28, true);
-        // Heavy bolt + disintegrating belt-link clink
-        this.playNoiseBurst(ctx, 0.045, 0.032, 0.3, 'bandpass', 3600 * pitchVar, 1750, 3.6);
-        this.playShellCasing(ctx, 0.38, false, 0.96);
+        break;
+      }
+      case 'shotgun': {
+        // M870 Shotgun: deep blast from sniper clip + authentic pump rack
+        const played = this.playSample(ctx, 'sniper', {
+          offset: 0,
+          duration: 0.44,
+          fadeOut: 0.12,
+          volume: 1.0,
+          playbackRate: 0.76 * pitchVar,
+          filterType: 'lowpass',
+          filterFreq: 2600,
+          reverbAmount: 0.25,
+        });
+        if (!played) {
+          this.playNoiseBurst(ctx, 0, 0.28, 0.95, 'lowpass', 2200 * pitchVar, 150, 0.48, true, 0.95);
+          this.playPunchOsc(ctx, 0, 0.23, 0.9, 'triangle', 128 * pitchVar, 24, true);
+        }
+        // Heavy pump action: "CHK" back + "CHAK" forward
+        this.playNoiseBurst(ctx, 0.29, 0.05, 0.28, 'bandpass', 2350 * pitchVar, 1250, 3.4);
+        this.playPunchOsc(ctx, 0.29, 0.042, 0.2, 'square', 390 * pitchVar, 230);
+        this.playNoiseBurst(ctx, 0.43, 0.052, 0.32, 'bandpass', 3000 * pitchVar, 1650, 3.8);
+        this.playPunchOsc(ctx, 0.43, 0.038, 0.22, 'square', 520 * pitchVar, 285);
+        this.playShellCasing(ctx, 0.54, true, 0.95);
         break;
       }
       case 'm24': {
-        // Crisp 7.62x51mm bolt-action sniper crack + rolling outdoor echo + smooth bolt rack
-        this.playNoiseBurst(ctx, 0, 0.03, 0.98, 'highpass', 1180 * pitchVar, 320, 0.46, true, 0.92);
-        this.playNoiseBurst(ctx, 0, 0.16, 0.92, 'bandpass', 980 * pitchVar, 200, 0.52, true, 0.95);
-        this.playNoiseBurst(ctx, 0, 0.36, 0.68, 'lowpass', 1800 * pitchVar, 120, 0.48, true, 0.78);
-        this.playPunchOsc(ctx, 0, 0.22, 0.88, 'sawtooth', 155 * pitchVar, 26, true);
-        this.playPunchOsc(ctx, 0, 0.19, 0.74, 'sine', 92 * pitchVar, 23, true);
-        // Smooth bolt lift/pull/lock
-        this.playNoiseBurst(ctx, 0.44, 0.038, 0.24, 'bandpass', 3100 * pitchVar, 1850, 4.0);
-        this.playNoiseBurst(ctx, 0.54, 0.048, 0.27, 'bandpass', 2300 * pitchVar, 1200, 3.6);
-        this.playNoiseBurst(ctx, 0.68, 0.044, 0.3, 'bandpass', 2900 * pitchVar, 1600, 4.2);
+        // M24 Scope Sniper: crisp uploaded sniper boom shifted slightly sharper + bolt cycle
+        const played = this.playSample(ctx, 'sniper', {
+          volume: 0.96,
+          playbackRate: 1.14 * pitchVar,
+          reverbAmount: 0.22,
+        });
+        if (!played) {
+          this.playNoiseBurst(ctx, 0, 0.16, 0.92, 'bandpass', 980 * pitchVar, 200, 0.52, true, 0.95);
+          this.playPunchOsc(ctx, 0, 0.22, 0.88, 'sawtooth', 155 * pitchVar, 26, true);
+        }
+        this.playNoiseBurst(ctx, 0.44, 0.038, 0.22, 'bandpass', 3100 * pitchVar, 1850, 4.0);
+        this.playNoiseBurst(ctx, 0.54, 0.048, 0.25, 'bandpass', 2300 * pitchVar, 1200, 3.6);
+        this.playNoiseBurst(ctx, 0.68, 0.044, 0.28, 'bandpass', 2900 * pitchVar, 1600, 4.2);
         this.playShellCasing(ctx, 0.62, false, 0.82);
         break;
       }
       case 'sniper': {
-        // Ear-splitting .338 Lapua whip-crack + seismic boom + valley echo + full bolt cycle
-        this.playNoiseBurst(ctx, 0, 0.034, 1.0, 'highpass', 1050 * pitchVar, 260, 0.42, true, 1.0);
-        this.playNoiseBurst(ctx, 0, 0.19, 0.96, 'bandpass', 920 * pitchVar, 180, 0.5, true, 1.0);
-        this.playNoiseBurst(ctx, 0, 0.46, 0.78, 'lowpass', 1750 * pitchVar, 95, 0.45, true, 0.9);
-        this.playPunchOsc(ctx, 0, 0.29, 0.94, 'sawtooth', 142 * pitchVar, 22, true);
-        this.playPunchOsc(ctx, 0, 0.25, 0.84, 'sine', 84 * pitchVar, 20, true);
-        // Distant rolling valley slapback echo
-        this.playNoiseBurst(ctx, 0.2, 0.48, 0.24, 'bandpass', 480, 125, 0.55, false, 0.7);
-        // 4-step heavy steel bolt action rack
-        this.playNoiseBurst(ctx, 0.52, 0.042, 0.26, 'bandpass', 3200 * pitchVar, 1950, 4.2);
-        this.playNoiseBurst(ctx, 0.62, 0.055, 0.3, 'bandpass', 2200 * pitchVar, 1150, 3.6);
+        // AWP Sniper: full heavy uploaded sniper shot + deep bolt cycle
+        const played = this.playSample(ctx, 'sniper', {
+          volume: 1.05,
+          playbackRate: 0.96 * pitchVar,
+          reverbAmount: 0.28,
+        });
+        if (!played) {
+          this.playNoiseBurst(ctx, 0, 0.19, 0.96, 'bandpass', 920 * pitchVar, 180, 0.5, true, 1.0);
+          this.playPunchOsc(ctx, 0, 0.29, 0.94, 'sawtooth', 142 * pitchVar, 22, true);
+        }
+        // Heavy steel bolt action rack
+        this.playNoiseBurst(ctx, 0.52, 0.042, 0.24, 'bandpass', 3200 * pitchVar, 1950, 4.2);
+        this.playNoiseBurst(ctx, 0.62, 0.055, 0.28, 'bandpass', 2200 * pitchVar, 1150, 3.6);
         this.playNoiseBurst(ctx, 0.77, 0.048, 0.34, 'bandpass', 2950 * pitchVar, 1650, 4.5);
         this.playPunchOsc(ctx, 0.77, 0.035, 0.19, 'triangle', 640 * pitchVar, 340);
         this.playShellCasing(ctx, 0.72, false, 0.74);
@@ -507,23 +670,22 @@ class SoundEngine {
     const ctx = this.ensureContext();
     if (!ctx) return;
 
+    // Uploaded real bullet-hit sound (starts at 0.10s to skip leading silence)
+    const played = this.playSample(ctx, 'hit', {
+      offset: 0.1,
+      volume: isCrit ? 1.0 : 0.88,
+      playbackRate: isCrit ? 1.0 : 0.78 + Math.random() * 0.05,
+      filterType: isCrit ? undefined : 'lowpass',
+      filterFreq: isCrit ? undefined : 1450,
+    });
+    if (played) {
+      if (!isCrit) {
+        this.playPunchOsc(ctx, 0, 0.075, 0.48, 'sine', 135, 36, true);
+      }
+      return;
+    }
+
     const p = 0.92 + Math.random() * 0.18;
-
-    // 1. Tight crisp entry slap (bullet striking dense material / clothing)
-    this.playNoiseBurst(
-      ctx,
-      0,
-      isCrit ? 0.022 : 0.016,
-      isCrit ? 0.92 : 0.78,
-      'highpass',
-      (isCrit ? 2600 : 1900) * p,
-      850,
-      1.2,
-      true,
-      0.16
-    );
-
-    // 2. Dense dead body-mass thud (no ringing tail — pure ballistic kinetic transfer)
     this.playPunchOsc(
       ctx,
       0,
@@ -546,73 +708,30 @@ class SoundEngine {
       true,
       0.14
     );
-
-    // 3. Compact wet flesh tear burst (short, realistic, never cartoony)
-    this.playNoiseBurst(
-      ctx,
-      0.008,
-      isCrit ? 0.078 : 0.056,
-      isCrit ? 0.42 : 0.34,
-      'bandpass',
-      1180 * p,
-      360,
-      1.9
-    );
-
-    // 4. Dry sharp bone / helmet crack on headshot (no arcade bell chime)
-    if (isCrit) {
-      this.playNoiseBurst(
-        ctx,
-        0,
-        0.032,
-        0.95,
-        'bandpass',
-        3350 * p,
-        1180,
-        2.5,
-        true,
-        0.26
-      );
-      this.playPunchOsc(ctx, 0.004, 0.036, 0.56, 'triangle', 1240 * p, 240, true);
-      this.playNoiseBurst(ctx, 0.022, 0.048, 0.52, 'bandpass', 1650 * p, 420, 2.2);
-    }
   }
 
   /**
-   * Deep tactical "HEADSHOT" announcer voice callout + low impact sub-drop.
-   * Throttled so rapid automatic headshots sound crisp instead of stuttering.
+   * Plays the uploaded real "HEADSHOT!" voice clip.
+   * Throttled so rapid automatic headshots sound crisp instead of overlapping.
    */
   public playHeadshotVoice(): void {
     if (!this.sfxEnabled) return;
     const nowMs = Date.now();
-    if (nowMs - this.lastHeadshotVoiceAt < 520) return;
+    if (nowMs - this.lastHeadshotVoiceAt < 620) return;
     this.lastHeadshotVoiceAt = nowMs;
 
     const ctx = this.ensureContext();
-    if (ctx) {
-      // Dramatic low sub-drop accent under the announcer voice
-      this.playPunchOsc(ctx, 0, 0.28, 0.72, 'sine', 110, 32, true);
-      this.playNoiseBurst(ctx, 0, 0.06, 0.28, 'bandpass', 2200, 900, 2.4);
-    }
+    if (!ctx) return;
 
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    try {
-      const synth = window.speechSynthesis;
-      synth.cancel();
-      const utterance = new SpeechSynthesisUtterance('Headshot!');
-      const voices = synth.getVoices();
-      const preferred =
-        voices.find((v) => /google uk english male|daniel|alex|fred|david|mark/i.test(v.name)) ??
-        voices.find((v) => v.lang.toLowerCase().startsWith('en-') && /male/i.test(v.name)) ??
-        voices.find((v) => v.lang.toLowerCase().startsWith('en'));
-      if (preferred) utterance.voice = preferred;
-      utterance.lang = preferred?.lang ?? 'en-US';
-      utterance.rate = 1.05;
-      utterance.pitch = 0.72;
-      utterance.volume = 1.0;
-      synth.speak(utterance);
-    } catch {
-      // Graceful fallback — Web Audio headshot crack & sub-drop already played
+    const played = this.playSample(ctx, 'headshotVoice', {
+      offset: 0,
+      volume: 1.0,
+      playbackRate: 1.0,
+      bypassCompressor: true,
+    });
+    if (!played) {
+      // Brief sub-drop fallback only while MP3 is still downloading
+      this.playPunchOsc(ctx, 0, 0.24, 0.65, 'sine', 110, 32, true);
     }
   }
 
@@ -633,11 +752,18 @@ class SoundEngine {
     if (!this.sfxEnabled) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
+    const played = this.playSample(ctx, 'hit', {
+      offset: 0.1,
+      volume: 0.85,
+      playbackRate: 0.72,
+      filterType: 'lowpass',
+      filterFreq: 1050,
+    });
     const p = 0.94 + Math.random() * 0.12;
-    this.playNoiseBurst(ctx, 0, 0.02, 0.88, 'highpass', 2400 * p, 900, 1.3, true, 0.15);
-    this.playPunchOsc(ctx, 0, 0.14, 0.86, 'sine', 128 * p, 30, true);
-    this.playNoiseBurst(ctx, 0, 0.1, 0.68, 'lowpass', 580 * p, 95, 0.9, true, 0.18);
-    this.playNoiseBurst(ctx, 0.012, 0.065, 0.36, 'bandpass', 1080 * p, 320, 1.8);
+    this.playPunchOsc(ctx, 0, 0.14, 0.8, 'sine', 128 * p, 30, true);
+    if (!played) {
+      this.playNoiseBurst(ctx, 0, 0.1, 0.68, 'lowpass', 580 * p, 95, 0.9, true, 0.18);
+    }
   }
 
   public playCollect(kind: TreasureKind, combo = 1): void {
