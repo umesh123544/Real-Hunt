@@ -420,24 +420,68 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
   onBuyScope,
   onClose,
 }) => {
+  const [notice, setNotice] = React.useState<{ text: string; tone: 'ok' | 'warn' } | null>(null);
+  const noticeTimerRef = React.useRef<number | null>(null);
+
+  const showNotice = (text: string, tone: 'ok' | 'warn' = 'ok') => {
+    setNotice({ text, tone });
+    if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = window.setTimeout(() => setNotice(null), 2200);
+  };
+
+  React.useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
+    };
+  }, []);
+
   const unlockedSet = new Set<PvpWeaponId>(['pistol', ...unlockedIds]);
   const scopeSet = new Set<PvpWeaponId>(attachedScopes);
 
+  const handleCardTap = (id: PvpWeaponId) => {
+    const w = PVP_WEAPONS[id];
+    if (unlockedSet.has(id)) {
+      soundEngine.playTap();
+      onSelect(id);
+      showNotice(`${w.shortName} equipped!`, 'ok');
+      return;
+    }
+    if (coins >= w.price) {
+      soundEngine.playGunshot(id);
+      showNotice(`Tap Buy (${w.price} coins) to unlock ${w.shortName}.`, 'ok');
+    } else {
+      soundEngine.playGunshot(id);
+      showNotice(`Need ${w.price - coins} more coins for ${w.shortName}.`, 'warn');
+    }
+  };
+
   return (
-    <div className="pointer-events-auto fixed inset-0 z-[70] flex h-dvh w-screen items-center justify-center bg-[#08090F]/88 p-2.5 pt-safe pb-safe px-safe">
-      <div className="flex max-h-full w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-white/15 bg-[#0F1320] shadow-2xl">
-        {/* Header */}
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-4 py-2.5 sm:px-5">
+    <div
+      className="pointer-events-auto fixed inset-0 z-[70] flex h-dvh w-screen items-center justify-center bg-[#08090F]/90 p-2 pt-safe pb-safe px-safe"
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="flex max-h-full w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0F1320] shadow-2xl sm:rounded-3xl">
+        {/* Compact Header */}
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 px-3.5 py-2 sm:px-5">
           <div className="min-w-0">
-            <h2 className="truncate font-display text-base font-extrabold text-white sm:text-lg">
+            <h2 className="truncate font-display text-sm font-extrabold text-white sm:text-lg">
               Gun Shop
             </h2>
-            <p className="truncate text-[11px] text-[#9CA6C2]">
-              Buy &amp; equip guns with unique fire modes, damage &amp; real gunshot audio.
+            <p className="truncate text-[10px] text-[#9CA6C2] sm:text-[11px]">
+              {notice ? (
+                <span className={notice.tone === 'ok' ? 'font-semibold text-[#6EE7B7]' : 'font-semibold text-[#FCD34D]'}>
+                  {notice.text}
+                </span>
+              ) : (
+                'Tap any owned gun to equip, or buy new weapons & scopes.'
+              )}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <div className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#F5B942]/40 bg-[#F5B942]/12 px-3 font-mono text-xs font-extrabold text-[#FFD066] tabular-nums">
+            <div className="inline-flex h-8 items-center gap-1 rounded-xl border border-[#F5B942]/40 bg-[#F5B942]/12 px-2.5 font-mono text-xs font-extrabold text-[#FFD066] tabular-nums sm:h-9 sm:px-3">
               <Coins className="h-3.5 w-3.5" />
               <span>{coins.toLocaleString()}</span>
             </div>
@@ -445,15 +489,15 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close gun shop"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-[#161B2D] text-white"
+              className="flex h-8 w-8 shrink-0 touch-manipulation items-center justify-center rounded-xl border border-white/12 bg-[#161B2D] text-white sm:h-9 sm:w-9"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
         </div>
 
-        {/* Landscape horizontal-scroll gun cards */}
-        <div className="no-scrollbar flex min-h-0 flex-1 gap-2.5 overflow-x-auto p-3 sm:p-3.5">
+        {/* Landscape horizontal-scroll gun cards (compact height so buttons never clip!) */}
+        <div className="no-scrollbar flex min-h-0 flex-1 items-stretch gap-2.5 overflow-x-auto overflow-y-auto touch-pan-x px-3 py-2.5 sm:p-3.5">
           {PVP_WEAPON_ORDER.map((id) => {
             const w = PVP_WEAPONS[id];
             const owned = unlockedSet.has(id);
@@ -465,67 +509,79 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
             return (
               <div
                 key={id}
-                className={`relative flex w-[186px] shrink-0 flex-col justify-between rounded-2xl border p-2.5 transition-all ${
+                role="button"
+                tabIndex={0}
+                onClick={() => handleCardTap(id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleCardTap(id);
+                  }
+                }}
+                className={`relative flex w-[174px] shrink-0 cursor-pointer select-none flex-col justify-between rounded-2xl border p-2 transition-all sm:w-[190px] sm:p-2.5 ${
                   active
-                    ? 'border-[#FFD066] bg-[#182036] shadow-[0_0_20px_rgba(245,185,66,0.22)]'
+                    ? 'border-[#FFD066] bg-[#182036] shadow-[0_0_20px_rgba(245,185,66,0.28)]'
                     : owned
-                    ? 'border-white/18 bg-[#121626]'
-                    : 'border-white/10 bg-[#0B0D16]'
+                    ? 'border-[#60A5FA]/35 bg-[#121626] hover:border-[#FFD066]/70'
+                    : 'border-white/10 bg-[#0B0D16] hover:border-white/25'
                 }`}
               >
                 <div>
                   <div className="flex items-start justify-between gap-1">
                     <div className="min-w-0">
-                      <p className="truncate text-[9px] font-bold uppercase tracking-wider text-[#9CA6C2]">
+                      <p className="truncate text-[8px] font-bold uppercase tracking-wider text-[#9CA6C2]">
                         {w.category}
                       </p>
-                      <h3 className="truncate font-display text-sm font-bold leading-tight text-white">
+                      <h3 className="truncate font-display text-xs font-bold leading-tight text-white sm:text-sm">
                         {w.shortName}
                       </h3>
                     </div>
                     <span
                       className={`shrink-0 rounded-md px-1.5 py-0.5 text-[8px] font-extrabold uppercase ${
-                        w.auto
+                        active
+                          ? 'bg-[#34D399]/25 text-[#6EE7B7]'
+                          : w.auto
                           ? 'bg-[#EF4444]/20 text-[#FCA5A5]'
                           : 'bg-[#3B82F6]/20 text-[#93C5FD]'
                       }`}
                     >
-                      {w.auto ? 'AUTO' : 'SEMI'}
+                      {active ? 'ON' : w.auto ? 'AUTO' : 'SEMI'}
                     </span>
                   </div>
 
-                  <div className="my-1.5 flex h-11 items-center justify-center rounded-xl bg-white/[0.04] px-2">
-                    <WeaponIconSvg weaponId={id} className="h-9 w-full" />
+                  <div className="my-1 flex h-9 items-center justify-center rounded-xl bg-white/[0.04] px-1.5 sm:my-1.5 sm:h-11 sm:px-2">
+                    <WeaponIconSvg weaponId={id} className="h-7 w-full sm:h-9" />
                   </div>
 
-                  <div className="mb-1.5 flex items-center justify-between font-mono text-[10px] text-[#CBD2E6]">
+                  <div className="mb-1 flex items-center justify-between font-mono text-[9px] text-[#CBD2E6] sm:text-[10px]">
                     <span>{w.fireModeLabel}</span>
                     <span style={{ color: w.accentColor }} className="font-bold">
                       {w.damage}/{w.critDamage}
                     </span>
                   </div>
 
-                  <div className="flex flex-col gap-1">
+                  <div className="flex flex-col gap-0.5 sm:gap-1">
                     <StatBar label="DMG" value={w.statDamage} color="#EF4444" />
                     <StatBar label="RATE" value={w.statFireRate} color="#F5B942" />
                     <StatBar label="ACC" value={w.statAccuracy} color="#38BDF8" />
                   </div>
-
-                  <p className="mt-1.5 line-clamp-2 text-[10px] leading-snug text-[#9CA6C2]">
-                    {w.description}
-                  </p>
                 </div>
 
-                <div className="mt-2 flex flex-col gap-1.5 border-t border-white/8 pt-2">
+                <div className="mt-1.5 flex shrink-0 flex-col gap-1 border-t border-white/8 pt-1.5 sm:mt-2 sm:gap-1.5 sm:pt-2">
                   <div className="flex items-center justify-between text-[9px] text-[#CBD2E6]">
                     <span className="font-mono">
                       {w.magSize} rnd · {(w.reloadMs / 1000).toFixed(1)}s
                     </span>
                     <button
                       type="button"
-                      onClick={() => soundEngine.playGunshot(id)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        soundEngine.unlock();
+                        soundEngine.playGunshot(id);
+                        showNotice(`Playing ${w.shortName} sound`, 'ok');
+                      }}
                       aria-label={`Test ${w.shortName} sound`}
-                      className="inline-flex h-6 items-center gap-1 rounded-md border border-white/15 bg-[#161B2D] px-1.5 text-[9px] font-bold text-[#FFD066]"
+                      className="inline-flex h-6 touch-manipulation items-center gap-1 rounded-md border border-white/15 bg-[#161B2D] px-1.5 text-[9px] font-bold text-[#FFD066] active:scale-95"
                     >
                       <Volume2 className="h-2.5 w-2.5" />
                       Sound
@@ -536,14 +592,16 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
                     <div className="flex flex-col gap-1">
                       <button
                         type="button"
-                        onClick={() => {
+                        onClick={(e) => {
+                          e.stopPropagation();
                           soundEngine.playTap();
                           onSelect(id);
+                          showNotice(`${w.shortName} equipped!`, 'ok');
                         }}
-                        className={`inline-flex min-h-[32px] w-full items-center justify-center gap-1 rounded-xl text-[11px] font-extrabold transition-colors ${
+                        className={`inline-flex min-h-[30px] w-full touch-manipulation items-center justify-center gap-1 rounded-xl text-[11px] font-extrabold transition-colors active:scale-95 sm:min-h-[32px] ${
                           active
-                            ? 'bg-[#34D399]/20 text-[#6EE7B7] border border-[#34D399]/40'
-                            : 'bg-[#1F2740] text-white hover:bg-[#2A3454]'
+                            ? 'border border-[#34D399]/50 bg-[#34D399]/22 text-[#6EE7B7]'
+                            : 'bg-[#2563EB] text-white hover:bg-[#3B82F6]'
                         }`}
                       >
                         {active ? (
@@ -557,7 +615,7 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
                       </button>
 
                       {hasScope ? (
-                        <div className="inline-flex h-6 items-center justify-center gap-1 rounded-lg border border-[#38BDF8]/35 bg-[#38BDF8]/12 text-[9px] font-extrabold text-[#7DD3FC]">
+                        <div className="inline-flex h-5 items-center justify-center gap-1 rounded-lg border border-[#38BDF8]/35 bg-[#38BDF8]/12 text-[8px] font-extrabold text-[#7DD3FC] sm:h-6 sm:text-[9px]">
                           <Crosshair className="h-2.5 w-2.5" />
                           <span>
                             {w.builtInScope
@@ -569,13 +627,17 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
                         <button
                           type="button"
                           disabled={!canAffordScope}
-                          onClick={() => {
+                          onClick={(e) => {
+                            e.stopPropagation();
                             const ok = onBuyScope(id);
                             if (ok) {
                               soundEngine.playPurchase();
+                              showNotice(`${w.scopeMaxZoom}× Scope attached to ${w.shortName}!`, 'ok');
+                            } else {
+                              showNotice(`Need ${w.scopePrice} coins for scope.`, 'warn');
                             }
                           }}
-                          className={`inline-flex h-7 items-center justify-center gap-1 rounded-lg border text-[9px] font-extrabold transition-colors ${
+                          className={`inline-flex h-6 touch-manipulation items-center justify-center gap-1 rounded-lg border text-[9px] font-extrabold transition-colors active:scale-95 sm:h-7 ${
                             canAffordScope
                               ? 'border-[#38BDF8]/50 bg-[#0C4A6E]/55 text-[#BAE6FD] hover:bg-[#0284C7]/45'
                               : 'cursor-not-allowed border-white/10 bg-[#141826] text-[#7E87A3]'
@@ -593,13 +655,17 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
                       <button
                         type="button"
                         disabled={!canAfford}
-                        onClick={() => {
+                        onClick={(e) => {
+                          e.stopPropagation();
                           const ok = onBuy(id);
                           if (ok) {
                             soundEngine.playPurchase();
+                            showNotice(`${w.shortName} unlocked & equipped!`, 'ok');
+                          } else {
+                            showNotice(`Need ${w.price - coins} more coins.`, 'warn');
                           }
                         }}
-                        className={`inline-flex min-h-[32px] w-full items-center justify-center gap-1 rounded-xl text-[11px] font-extrabold transition-colors ${
+                        className={`inline-flex min-h-[30px] w-full touch-manipulation items-center justify-center gap-1 rounded-xl text-[11px] font-extrabold transition-colors active:scale-95 sm:min-h-[32px] ${
                           canAfford
                             ? 'bg-[#F5B942] text-[#08090F] hover:bg-[#FFD066]'
                             : 'cursor-not-allowed border border-white/10 bg-[#141826] text-[#7E87A3]'
@@ -617,7 +683,7 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
                           </>
                         )}
                       </button>
-                      <div className="inline-flex h-6 items-center justify-center gap-1 rounded-lg bg-white/[0.04] text-[9px] font-semibold text-[#9CA6C2]">
+                      <div className="inline-flex h-5 items-center justify-center gap-1 rounded-lg bg-white/[0.04] text-[8px] font-semibold text-[#9CA6C2] sm:h-6 sm:text-[9px]">
                         <Crosshair className="h-2.5 w-2.5 text-[#38BDF8]" />
                         <span>
                           {w.builtInScope
@@ -633,15 +699,15 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
           })}
         </div>
 
-        {/* Footer */}
-        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-white/10 px-4 py-2 sm:px-5">
+        {/* Compact Footer */}
+        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-white/10 px-3.5 py-1.5 sm:px-5 sm:py-2">
           <span className="truncate text-[10px] text-[#9CA6C2] sm:text-[11px]">
-            Win 1v1 PvP (+180 coins) or play Real Hunt to unlock more guns.
+            Win 1v1 PvP (+180 coins) or Real Hunt to unlock more guns.
           </span>
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[36px] shrink-0 rounded-xl bg-[#F5B942] px-4 text-xs font-extrabold text-[#08090F]"
+            className="min-h-[32px] shrink-0 touch-manipulation rounded-xl bg-[#F5B942] px-4 text-xs font-extrabold text-[#08090F] active:scale-95 sm:min-h-[36px]"
           >
             Done
           </button>

@@ -20,7 +20,14 @@ function makeGunSaturationCurve(drive = 22): Float32Array<ArrayBuffer> {
   return curve;
 }
 
-type SampleKey = 'pistol' | 'burst' | 'sniper' | 'hit' | 'headshotVoice';
+type SampleKey =
+  | 'pistol'
+  | 'burst'
+  | 'sniper'
+  | 'hit'
+  | 'headshotVoice'
+  | 'youWin'
+  | 'youLose';
 
 const SAMPLE_URLS: Record<SampleKey, string> = {
   pistol: '/assets/aistudio/pistol-sound-effect_zejYI9w_55395334.mp3',
@@ -28,6 +35,8 @@ const SAMPLE_URLS: Record<SampleKey, string> = {
   sniper: '/assets/aistudio/sniper-lourd-headshot-fortnite_1cb018ef.mp3',
   hit: '/assets/aistudio/cs-go-headshot-sound_5b04cd8d.mp3',
   headshotVoice: '/assets/aistudio/f_headshot-audiotrimmer_5d6851b4.mp3',
+  youWin: '/assets/aistudio/you-win-meme_63de5472.mp3',
+  youLose: '/assets/aistudio/tekken-3-you-lose_a4f4613e.mp3',
 };
 
 // Exact measured individual shot transient starts inside clean-machine-gun-burst_acc22e1d.mp3
@@ -47,6 +56,9 @@ class SoundEngine {
   private musicEnabled = false;
   private musicStep = 0;
   private lastHeadshotVoiceAt = 0;
+  private lastOutcomeAt = 0;
+  private lastLmgBurstAt = 0;
+  private activeLmgSource: AudioBufferSourceNode | null = null;
   private burstSliceIndex = 0;
   private sampleBuffers = new Map<SampleKey, AudioBuffer>();
   private sampleLoading = new Set<SampleKey>();
@@ -437,7 +449,7 @@ class SoundEngine {
    * master dynamics compression, outdoor impulse reverb, mechanical action,
    * and bouncing shell casings.
    */
-  public playGunshot(weaponId: PvpWeaponId): void {
+  public playGunshot(weaponId: PvpWeaponId, isAutoHold = false): void {
     if (!this.sfxEnabled) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -504,22 +516,57 @@ class SoundEngine {
         break;
       }
       case 'lmg': {
-        // M249 Machine Gun: heavy belt-fed deep thunder slice + extra bass slam
-        const offset = BURST_SHOT_OFFSETS[this.burstSliceIndex % BURST_SHOT_OFFSETS.length];
-        this.burstSliceIndex += 1;
-        const played = this.playSample(ctx, 'burst', {
-          offset,
-          duration: 0.112,
-          fadeOut: 0.028,
-          volume: 1.05,
-          playbackRate: 0.78 * pitchVar,
-          filterType: 'lowpass',
-          filterFreq: 3400,
-          reverbAmount: 0.26,
-        });
-        if (played) {
-          this.playPunchOsc(ctx, 0, 0.095, 0.44, 'sine', 92 * pitchVar, 28, true);
-          this.playShellCasing(ctx, 0.36, false, 0.96);
+        // M249 Machine Gun: play the FULL clean uploaded rapid machine-gun burst MP3
+        const nowMs = Date.now();
+        if (isAutoHold && nowMs - this.lastLmgBurstAt < 1350) {
+          return;
+        }
+        const buffer = this.sampleBuffers.get('burst');
+        if (buffer) {
+          this.lastLmgBurstAt = nowMs;
+          if (this.activeLmgSource) {
+            try {
+              this.activeLmgSource.stop();
+            } catch {
+              // already stopped
+            }
+            this.activeLmgSource = null;
+          }
+          const src = ctx.createBufferSource();
+          src.buffer = buffer;
+          src.playbackRate.setValueAtTime(1.0, ctx.currentTime);
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(1.0, ctx.currentTime);
+          src.connect(gain);
+          gain.connect(this.getOutput(ctx));
+          if (this.reverbSend) {
+            const send = ctx.createGain();
+            send.gain.setValueAtTime(0.08, ctx.currentTime);
+            gain.connect(send);
+            send.connect(this.reverbSend);
+          }
+          src.onended = () => {
+            if (this.activeLmgSource === src) {
+              this.activeLmgSource = null;
+            }
+          };
+          this.activeLmgSource = src;
+          src.start(ctx.currentTime, 0);
+          this.playShellCasing(ctx, 0.34, false, 0.98);
+          return;
+        }
+        if (!this.sampleLoading.has('burst')) {
+          this.preloadAllSamples(ctx);
+        }
+        if (typeof Audio !== 'undefined') {
+          this.lastLmgBurstAt = nowMs;
+          try {
+            const audio = new Audio(SAMPLE_URLS.burst);
+            audio.volume = 0.95;
+            void audio.play().catch(() => {});
+          } catch {
+            // ignore
+          }
           return;
         }
         this.playNoiseBurst(ctx, 0, 0.145, 0.92, 'bandpass', 1120 * pitchVar, 250, 0.58, true, 0.88);
@@ -794,17 +841,66 @@ class SoundEngine {
     }
   }
 
+  private playOutcomeClip(key: 'youWin' | 'youLose', offset: number, duration: number): void {
+    if (!this.sfxEnabled) return;
+    const nowMs = Date.now();
+    if (nowMs - this.lastOutcomeAt < 900) return;
+    this.lastOutcomeAt = nowMs;
+
+    const ctx = this.ensureContext();
+    if (ctx) {
+      const played = this.playSample(ctx, key, {
+        offset,
+        duration,
+        fadeOut: 0.14,
+        volume: 1.0,
+        playbackRate: 1.0,
+        bypassCompressor: true,
+      });
+      if (played) return;
+    }
+
+    // Fallback via HTMLAudio so the real uploaded clip still plays while decoding
+    if (typeof Audio !== 'undefined') {
+      try {
+        const audio = new Audio(SAMPLE_URLS[key]);
+        audio.volume = 0.95;
+        audio.currentTime = offset;
+        void audio.play().catch(() => {
+          if (key === 'youWin') {
+            [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => {
+              this.playTone(n, i === 3 ? 0.55 : 0.18, 'triangle', 0.1, i * 0.1);
+            });
+          } else {
+            this.playTone(320, 0.25, 'triangle', 0.1, 0, 210);
+            this.playTone(190, 0.48, 'sawtooth', 0.08, 0.18, 95);
+          }
+        });
+        window.setTimeout(() => {
+          try {
+            audio.pause();
+          } catch {
+            // ignore
+          }
+        }, duration * 1000 + 250);
+      } catch {
+        // ignore audio construction error
+      }
+    }
+  }
+
   public playVictory(): void {
-    const notes = [523.25, 659.25, 783.99, 1046.5];
-    notes.forEach((n, i) => {
-      this.playTone(n, i === notes.length - 1 ? 0.55 : 0.18, 'triangle', 0.1, i * 0.1);
-    });
+    // Skips 736ms leading silence in you-win-meme_63de5472.mp3
+    this.playOutcomeClip('youWin', 0.71, 1.55);
+  }
+
+  public playDefeat(): void {
+    // tekken-3-you-lose_a4f4613e.mp3 starts immediately at 0.0s and finishes by 1.23s
+    this.playOutcomeClip('youLose', 0, 1.4);
   }
 
   public playRoundEnd(): void {
-    this.playTone(440, 0.22, 'triangle', 0.09, 0);
-    this.playTone(392, 0.25, 'triangle', 0.09, 0.14);
-    this.playTone(329.63, 0.38, 'sine', 0.08, 0.28);
+    this.playDefeat();
   }
 
   private startMusicLoop(): void {

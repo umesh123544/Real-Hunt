@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { GameSettings, PlayerProfile } from '../types/game';
+import { MatchOutcomeBanner } from './MatchOutcomeBanner';
 import {
   getAttachedScopes,
   getEquippedWeapon,
@@ -553,7 +554,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clearReloadTimer, matchId, onSwitchMatch, stopAutoFire]);
 
-  // Award PvP coin reward once per completed match
+  // Award PvP coin reward and play uploaded YOU WIN / YOU LOSE audio once per completed match
   useEffect(() => {
     if (!match || match.status !== 'ended') return;
     if (rewardedMatchRef.current === match.matchId) return;
@@ -561,6 +562,10 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     stopAutoFire();
     const isTie = match.winnerId === 'tie';
     const iWon = match.winnerId === authUser.uid;
+    if (!isTie) {
+      if (iWon) soundEngine.playVictory();
+      else soundEngine.playDefeat();
+    }
     const reward = isTie ? PVP_TIE_COINS : iWon ? PVP_WIN_COINS : PVP_PLAY_COINS;
     onAwardMatchCoins(reward, iWon);
   }, [authUser.uid, match, onAwardMatchCoins, stopAutoFire]);
@@ -927,7 +932,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
 
     // Unlock audio on user gesture, play weapon sound + reticle recoil pulse
     soundEngine.unlock();
-    soundEngine.playGunshot(activeWeapon.id);
+    soundEngine.playGunshot(activeWeapon.id, autoFiringRef.current);
     spawnShotPulse(shotX, shotY, hitRealPerson);
     setRecoil(true);
     if (activeWeapon.shakeIntensity >= 5) {
@@ -1203,26 +1208,45 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     const iVoted = votedSet.has(authUser.uid);
     const canLaunch = match.rematchVotes.length >= 2 && !match.nextMatchId;
 
+    const outcome = isTie ? 'draw' : iWon ? 'win' : 'lose';
+    const cardBorder = isTie
+      ? 'border-[#60A5FA]/35'
+      : iWon
+      ? 'border-[#F5B942]/45'
+      : 'border-[#EF4444]/45';
+    const iconBg = isTie
+      ? 'bg-[#3B82F6]/20 text-[#93C5FD]'
+      : iWon
+      ? 'bg-[#F5B942]/20 text-[#FFD066]'
+      : 'bg-[#EF4444]/20 text-[#FCA5A5]';
+
     return (
       <div className="fixed inset-0 z-50 flex h-dvh w-screen items-center justify-center overflow-hidden bg-[#08090F] landscape-shell">
-        <div className="grid max-h-full w-full max-w-4xl grid-cols-1 gap-4 overflow-y-auto no-scrollbar rounded-3xl border border-white/12 bg-[#111420] p-4 sm:grid-cols-12 sm:p-6">
+        <div
+          className={`grid max-h-full w-full max-w-4xl grid-cols-1 gap-4 overflow-y-auto no-scrollbar rounded-3xl border ${cardBorder} bg-[#111420] p-4 sm:grid-cols-12 sm:p-6`}
+        >
           <div className="sm:col-span-7">
-            <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#EF4444]/20 text-[#FCA5A5]">
+            <div className="flex items-start gap-3.5">
+              <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${iconBg}`}>
                 {isTie ? (
-                  <Crown className="h-6 w-6 text-[#FFD066]" />
+                  <Crown className="h-6 w-6" />
                 ) : (
-                  <Trophy className="h-6 w-6 text-[#FFD066]" />
+                  <Trophy className="h-6 w-6" />
                 )}
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-[#FFD066]">
-                  {isTie ? 'Draw!' : iWon ? 'Last Standing · KO Victory!' : 'Eliminated · Defeat'}
-                </p>
-                <h1 className="truncate font-display text-2xl font-extrabold text-white sm:text-3xl">
-                  {isTie ? 'Evenly Matched' : iWon ? `${me.username} Wins!` : `${opp.username} Wins!`}
-                </h1>
-                <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[#9CA6C2]">
+                <MatchOutcomeBanner
+                  outcome={outcome}
+                  size="lg"
+                  subtitle={
+                    isTie
+                      ? 'Evenly Matched'
+                      : iWon
+                      ? `${me.username} · KO Victory`
+                      : `${opp.username} Wins · Eliminated`
+                  }
+                />
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-[#9CA6C2]">
                   <span>Room {roomCode} · Last Survivor Wins</span>
                   <span className="inline-flex items-center gap-1 rounded-md border border-[#F5B942]/40 bg-[#F5B942]/14 px-2 py-0.5 font-mono text-[10px] font-extrabold text-[#FFD066]">
                     <Coins className="h-3 w-3" />

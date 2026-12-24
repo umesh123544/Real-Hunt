@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
+import { MatchOutcomeBanner } from './MatchOutcomeBanner';
 import {
   GAME_IMAGES,
   GameSettings,
@@ -504,25 +505,38 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
     const iVoted = votedSet.has(authUser.uid);
     const canLaunchRematch = match.rematchVotes.length >= 2 && !match.nextMatchId;
 
+    const outcome = isTie ? 'draw' : iWon ? 'win' : 'lose';
+    const cardBorder = isTie
+      ? 'border-[#60A5FA]/35'
+      : iWon
+      ? 'border-[#F5B942]/45'
+      : 'border-[#EF4444]/45';
+    const iconBg = isTie
+      ? 'bg-[#3B82F6]/20 text-[#93C5FD]'
+      : iWon
+      ? 'bg-[#F5B942]/18 text-[#FFD066]'
+      : 'bg-[#EF4444]/20 text-[#FCA5A5]';
+
     return (
       <div className="fixed inset-0 z-50 overflow-y-auto bg-[#08090F] px-4 py-4 sm:py-6 pt-safe pb-safe px-safe">
         <div className="mx-auto flex min-h-full w-full max-w-4xl items-center justify-center">
-          <div className="w-full animate-screen-enter rounded-3xl border border-white/12 bg-[#111420] p-5 sm:p-6">
+          <div className={`w-full animate-screen-enter rounded-3xl border ${cardBorder} bg-[#111420] p-5 sm:p-6`}>
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-12 sm:items-start">
               {/* Left Column: Winner Header & Ranked Final Standings */}
               <div className="sm:col-span-7">
-                <div className="flex items-center gap-3.5 text-left">
-                  <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-[#F5B942]/18 text-[#FFD066]">
+                <div className="flex items-start gap-3.5 text-left">
+                  <div className={`flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl ${iconBg}`}>
                     {isTie ? <Crown className="h-7 w-7" /> : <Trophy className="h-7 w-7" />}
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-[#FFD066]">
-                      {isTie ? 'It Is a Tie!' : iWon ? 'Victory!' : 'Friend Battle Complete'}
-                    </p>
-                    <h1 className="truncate font-display text-2xl sm:text-3xl font-extrabold text-white">
-                      {winners.map((w) => w.username).join(' & ') || 'Match Ended'}
-                    </h1>
-                    <p className="text-[11px] text-[#9CA6C2]">
+                    <MatchOutcomeBanner
+                      outcome={outcome}
+                      size="md"
+                      subtitle={
+                        winners.map((w) => w.username).join(' & ') || 'Match Ended'
+                      }
+                    />
+                    <p className="mt-1.5 text-[11px] text-[#9CA6C2]">
                       Room {roomCode} · {match.durationSec}s · {match.totalTreasures} shared treasures
                     </p>
                   </div>

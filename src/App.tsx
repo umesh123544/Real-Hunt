@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { User as FirebaseUser } from 'firebase/auth';
 import {
   AppScreen,
@@ -127,6 +127,8 @@ export default function App() {
   const [lastResult, setLastResult] = useState<MatchResult | null>(null);
   const [isNewBest, setIsNewBest] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
+  const profileRef = useRef<PlayerProfile | null>(profile);
+  profileRef.current = profile;
 
   useEffect(() => {
     void testFirestoreConnection();
@@ -298,36 +300,30 @@ export default function App() {
 
   const activeProfile = profile ?? createDefaultProfile('Hunter');
 
-  const handleBuyWeapon = useCallback(
-    (weaponId: PvpWeaponId): boolean => {
-      const current = profile ?? createDefaultProfile('Hunter');
-      const res = purchaseWeapon(current, weaponId);
-      if (!res.ok) return false;
-      setProfile(res.profile);
-      return true;
-    },
-    [profile]
-  );
+  const handleBuyWeapon = useCallback((weaponId: PvpWeaponId): boolean => {
+    const current = profileRef.current ?? createDefaultProfile('Hunter');
+    const res = purchaseWeapon(current, weaponId);
+    if (!res.ok) return false;
+    profileRef.current = res.profile;
+    setProfile(res.profile);
+    return true;
+  }, []);
 
-  const handleBuyScope = useCallback(
-    (weaponId: PvpWeaponId): boolean => {
-      const current = profile ?? createDefaultProfile('Hunter');
-      const res = purchaseScope(current, weaponId);
-      if (!res.ok) return false;
-      setProfile(res.profile);
-      return true;
-    },
-    [profile]
-  );
+  const handleBuyScope = useCallback((weaponId: PvpWeaponId): boolean => {
+    const current = profileRef.current ?? createDefaultProfile('Hunter');
+    const res = purchaseScope(current, weaponId);
+    if (!res.ok) return false;
+    profileRef.current = res.profile;
+    setProfile(res.profile);
+    return true;
+  }, []);
 
-  const handleEquipWeapon = useCallback(
-    (weaponId: PvpWeaponId) => {
-      const current = profile ?? createDefaultProfile('Hunter');
-      const next = equipWeapon(current, weaponId);
-      setProfile(next);
-    },
-    [profile]
-  );
+  const handleEquipWeapon = useCallback((weaponId: PvpWeaponId) => {
+    const current = profileRef.current ?? createDefaultProfile('Hunter');
+    const next = equipWeapon(current, weaponId);
+    profileRef.current = next;
+    setProfile(next);
+  }, []);
 
   const handleAwardPvpCoins = useCallback(
     (coins: number, won: boolean) => {

@@ -16,6 +16,7 @@ import {
 import {
   ArCapabilityReport,
   AvatarId,
+  GameMode,
   GameSettings,
   MatchResult,
   PlayerProfile,
@@ -30,6 +31,7 @@ import {
 } from '../lib/firebaseConfig';
 import { AVATAR_OPTIONS, AvatarBadge } from './AvatarBadge';
 import { PWAInstallButton } from './PWAInstallButton';
+import { MatchOutcomeBanner } from './MatchOutcomeBanner';
 import { soundEngine } from '../lib/audio';
 
 /* 9. Camera Permission Screen */
@@ -207,25 +209,50 @@ export const GameResultScreen: React.FC<{
   onDashboard: () => void;
 }> = ({ result, isNewBest, onPlayAgain, onDashboard }) => {
   const cleared = result.treasuresFound >= result.totalTreasures;
+  const didWin =
+    result.mode === GameMode.RealHunt
+      ? result.counts.chest >= 1 || cleared
+      : cleared || result.treasuresFound >= Math.ceil(result.totalTreasures * 0.6);
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-3xl items-center justify-center landscape-shell animate-screen-enter">
-      <div className="grid w-full grid-cols-1 gap-5 rounded-3xl border border-white/12 bg-[#111420] p-5 sm:grid-cols-12 sm:items-center sm:p-7">
-        <div className="text-center sm:col-span-5">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F5B942]/18 text-[#FFD066]">
-            <Trophy className="h-7 w-7" />
+      <div
+        className={`grid w-full grid-cols-1 gap-5 rounded-3xl border ${
+          didWin ? 'border-[#F5B942]/45' : 'border-[#EF4444]/45'
+        } bg-[#111420] p-5 sm:grid-cols-12 sm:items-center sm:p-7`}
+      >
+        <div className="flex flex-col items-center text-center sm:col-span-5">
+          <div
+            className={`mb-2 flex h-12 w-12 items-center justify-center rounded-2xl ${
+              didWin
+                ? 'bg-[#F5B942]/20 text-[#FFD066]'
+                : 'bg-[#EF4444]/20 text-[#FCA5A5]'
+            }`}
+          >
+            <Trophy className="h-6 w-6" />
           </div>
 
-          <p className="mt-3 text-xs font-semibold text-[#FFD066]">
-            {isNewBest ? 'New Personal Best' : cleared ? 'All Treasures Cleared' : 'Hunt Complete'}
-          </p>
-          <h1 className="mt-1 font-display text-4xl font-extrabold text-white tabular-nums">
+          <MatchOutcomeBanner
+            outcome={didWin ? 'win' : 'lose'}
+            size="md"
+            align="center"
+            subtitle={
+              isNewBest
+                ? 'New Personal Best'
+                : cleared
+                ? 'All Treasures Cleared'
+                : didWin
+                ? 'Mission Accomplished'
+                : 'Time Up · Try Again'
+            }
+          />
+          <h1 className="mt-2 font-display text-3xl font-extrabold text-white tabular-nums">
             {result.score.toLocaleString()} pts
           </h1>
-          <p className="mt-1 text-xs text-[#A8B0C8]">
+          <p className="mt-0.5 text-xs text-[#A8B0C8]">
             {result.treasuresFound} of {result.totalTreasures} treasures · +{result.coinsEarned} coins
           </p>
-          <div className="mt-3 flex items-center justify-center gap-3 text-xs text-[#9CA6C2]">
+          <div className="mt-2 flex items-center justify-center gap-3 text-xs text-[#9CA6C2]">
             <span>Best combo: {result.bestCombo}x</span>
             <span>·</span>
             <span>Time left: {result.timeRemaining}s</span>

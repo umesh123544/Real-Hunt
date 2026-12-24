@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
+import { MatchOutcomeBanner } from './MatchOutcomeBanner';
 import {
   GAME_IMAGES,
   GameSettings,
@@ -152,6 +153,7 @@ export const HideSeekScreen: React.FC<HideSeekScreenProps> = ({
   const lastReportRef = useRef<number>(0);
   const timeoutSentRef = useRef(false);
   const foundSentRef = useRef(false);
+  const outcomeSoundMatchRef = useRef<string | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -224,6 +226,15 @@ export const HideSeekScreen: React.FC<HideSeekScreenProps> = ({
       (msg) => setSyncError(msg)
     );
   }, [matchId, authUser.uid, onSwitchMatch]);
+
+  // Play uploaded YOU WIN / YOU LOSE sound once per completed Hide & Seek round
+  useEffect(() => {
+    if (!match || (match.phase !== 'found' && match.phase !== 'timeout')) return;
+    if (outcomeSoundMatchRef.current === match.matchId) return;
+    outcomeSoundMatchRef.current = match.matchId;
+    if (match.winnerId === authUser.uid) soundEngine.playVictory();
+    else soundEngine.playDefeat();
+  }, [authUser.uid, match]);
 
   // Landscape fullscreen + lazy-load object scanner once
   useEffect(() => {
@@ -545,25 +556,31 @@ export const HideSeekScreen: React.FC<HideSeekScreenProps> = ({
     const hiderScore = match.scores[match.hiderId] || 0;
     const treasureMeta = TREASURE_META[match.treasureKind];
 
+    const cardBorder = iWon ? 'border-[#F5B942]/45' : 'border-[#EF4444]/45';
+    const iconBg = iWon
+      ? 'bg-[#F5B942]/20 text-[#FFD066]'
+      : 'bg-[#EF4444]/20 text-[#FCA5A5]';
+
     return (
       <div className="fixed inset-0 z-50 overflow-y-auto bg-[#08090F] px-4 py-4 pt-safe pb-safe px-safe">
         <div className="mx-auto flex min-h-full w-full max-w-4xl items-center justify-center">
-          <div className="grid w-full grid-cols-1 gap-5 rounded-3xl border border-white/12 bg-[#111420] p-5 sm:grid-cols-12 sm:p-6">
+          <div className={`grid w-full grid-cols-1 gap-5 rounded-3xl border ${cardBorder} bg-[#111420] p-5 sm:grid-cols-12 sm:p-6`}>
             <div className="sm:col-span-7">
-              <div className="flex items-center gap-3.5">
-                <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-[#A78BFA]/20 text-[#C4B5FD]">
+              <div className="flex items-start gap-3.5">
+                <div className={`flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl ${iconBg}`}>
                   <Trophy className="h-7 w-7" />
                 </div>
-                <div>
-                  <p className="text-xs font-semibold text-[#C4B5FD]">
-                    Round {match.roundNumber} · {iWon ? 'You Won!' : 'Round Complete'}
-                  </p>
-                  <h1 className="font-display text-2xl font-extrabold text-white">
-                    {match.phase === 'found'
-                      ? `${match.seekerName} Found It!`
-                      : `${match.hiderName} Kept It Hidden!`}
-                  </h1>
-                  <p className="text-xs text-[#9CA6C2]">
+                <div className="min-w-0">
+                  <MatchOutcomeBanner
+                    outcome={iWon ? 'win' : 'lose'}
+                    size="md"
+                    subtitle={
+                      match.phase === 'found'
+                        ? `Round ${match.roundNumber} · ${match.seekerName} Found It`
+                        : `Round ${match.roundNumber} · ${match.hiderName} Kept It Hidden`
+                    }
+                  />
+                  <p className="mt-1.5 text-xs text-[#9CA6C2]">
                     {treasureMeta.label} was hidden inside a{' '}
                     <strong className="text-[#FFD066]">{match.hiddenObjectLabel}</strong>
                   </p>
