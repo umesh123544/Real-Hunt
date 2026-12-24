@@ -7,6 +7,7 @@ import {
   Check,
   RotateCcw,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   Trash2,
   Trophy,
@@ -28,6 +29,7 @@ import {
   getFirebaseStatus,
 } from '../lib/firebaseConfig';
 import { AVATAR_OPTIONS, AvatarBadge } from './AvatarBadge';
+import { PWAInstallButton } from './PWAInstallButton';
 import { soundEngine } from '../lib/audio';
 
 /* 9. Camera Permission Screen */
@@ -504,6 +506,19 @@ export const SettingsScreen: React.FC<{
                 {opt.label}
               </button>
             ))}
+          </div>
+        </div>
+
+        <div className="rounded-3xl border border-white/10 bg-[#111420] p-4 sm:p-5">
+          <div className="flex items-center gap-2 text-sm font-semibold text-white">
+            <Smartphone className="h-4 w-4 text-[#FFD066]" />
+            <span>Install Game App</span>
+          </div>
+          <p className="mt-1.5 text-xs text-[#A8B0C8]">
+            Add CROSSHUNT to your home screen for full-screen landscape play, quick launch, and offline caching.
+          </p>
+          <div className="mt-3">
+            <PWAInstallButton variant="settings" />
           </div>
         </div>
 

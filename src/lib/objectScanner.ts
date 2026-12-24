@@ -191,3 +191,36 @@ export function isRectAimedAtCenter(
     cy <= rect.top + rect.height + padding
   );
 }
+
+/**
+ * Returns true if a movable reticle point (in screen pixels) lies inside
+ * the detected person's bounding box (with optional aim padding).
+ */
+export function isPointInRect(
+  px: number,
+  py: number,
+  rect: ScreenRect,
+  padding = 18
+): boolean {
+  return (
+    px >= rect.left - padding &&
+    px <= rect.left + rect.width + padding &&
+    py >= rect.top - padding &&
+    py <= rect.top + rect.height + padding
+  );
+}
+
+/**
+ * Returns true if the reticle point hits the upper head/shoulder zone (top 30%)
+ * of a detected person for critical/headshot damage.
+ */
+export function isPointInHeadZone(
+  px: number,
+  py: number,
+  rect: ScreenRect,
+  padding = 14
+): boolean {
+  if (!isPointInRect(px, py, rect, padding)) return false;
+  return py <= rect.top + rect.height * 0.32;
+}
+

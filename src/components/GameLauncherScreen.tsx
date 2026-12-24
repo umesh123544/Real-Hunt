@@ -1,7 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ChevronLeft,
-  ChevronRight,
   Coins,
   Play,
   Settings,
@@ -23,6 +21,7 @@ import { RealHuntLogo } from './RealHuntLogo';
 import { GameArtwork } from './GameArtwork';
 import { AvatarBadge } from './AvatarBadge';
 import { LandscapeFullscreenButton } from './LandscapeGuard';
+import { PWAInstallButton } from './PWAInstallButton';
 import { soundEngine } from '../lib/audio';
 import { requestLandscapeFullscreen } from '../lib/orientation';
 
@@ -47,8 +46,8 @@ const GAME_SLIDES: GameSlideConfig[] = [
     railLabel: '1v1 PvP',
     kicker: '1v1 Camera Shooter',
     title: 'PvP Gun Battle',
-    meta: '5 Real Guns · Blood FX · Last Standing',
-    tagline: 'Spot your rival on camera, choose your weapon, and survive until the final shot.',
+    meta: 'Gesture Target · Tap Fire · Blood FX',
+    tagline: 'Aim the target with your finger or phone tilt, lock onto the real person on camera, and tap to fire.',
     image: GAME_IMAGES.modePvpBattle,
     accent: '#EF4444',
     ctaBg: '#EF4444',
@@ -353,6 +352,8 @@ export const GameLauncherScreen: React.FC<GameLauncherScreenProps> = ({
             </span>
           </div>
 
+          <PWAInstallButton variant="topbar" />
+
           <button
             type="button"
             onClick={() => {
@@ -390,28 +391,6 @@ export const GameLauncherScreen: React.FC<GameLauncherScreenProps> = ({
           </button>
         </div>
       </header>
-
-      {/* FLOATING LEFT / RIGHT SLIDE ARROWS */}
-      {activeIndex > 0 && (
-        <button
-          type="button"
-          onClick={() => goToSlide(activeIndex - 1)}
-          aria-label="Previous game"
-          className="fixed left-2.5 top-1/2 z-30 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-[#08090F]/60 text-white transition-all hover:bg-[#08090F]/90 active:scale-90 sm:left-4 pl-safe"
-        >
-          <ChevronLeft className="h-6 w-6" />
-        </button>
-      )}
-      {activeIndex < GAME_SLIDES.length - 1 && (
-        <button
-          type="button"
-          onClick={() => goToSlide(activeIndex + 1)}
-          aria-label="Next game"
-          className="fixed right-2.5 top-1/2 z-30 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-[#08090F]/60 text-white transition-all hover:bg-[#08090F]/90 active:scale-90 sm:right-4 pr-safe"
-        >
-          <ChevronRight className="h-6 w-6" />
-        </button>
-      )}
 
       {/* FLOATING BOTTOM GAME SWITCHER RAIL (Swipe hint + quick jump) */}
       <nav

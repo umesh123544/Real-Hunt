@@ -94,6 +94,7 @@ import { FriendBattleScreen } from './components/FriendBattleScreen';
 import { HideSeekScreen } from './components/HideSeekScreen';
 import { PvpBattleScreen } from './components/PvpBattleScreen';
 import { LandscapeGuard } from './components/LandscapeGuard';
+import { OfflineIndicator } from './components/PWAInstallButton';
 
 export default function App() {
   const [screen, setScreen] = useState<AppScreen>(AppScreen.Splash);
@@ -290,6 +291,7 @@ export default function App() {
   return (
     <div className="min-h-dvh w-full bg-[#08090F] text-[#F4F5F8]">
       <LandscapeGuard />
+      <OfflineIndicator />
       {screen === AppScreen.Splash && (
         <SplashScreen
           onDone={() => {

@@ -89,20 +89,20 @@ const AuthGateCard: React.FC<AuthGateProps> = ({ onSignedIn, onOpenGuide }) => {
   const info = getFirebaseProjectInfo();
 
   return (
-    <div className="mt-6 rounded-3xl border border-white/10 bg-[#111420] p-6">
+    <div className="w-full max-w-2xl rounded-3xl border border-white/10 bg-[#111420] p-4 sm:p-6">
       <div className="flex items-center gap-2 text-[#60A5FA]">
-        <Users className="h-5 w-5" />
-        <h2 className="font-display text-xl font-bold text-white">
+        <Users className="h-5 w-5 shrink-0" />
+        <h2 className="font-display text-lg font-bold text-white sm:text-xl">
           Sign In for Real Multiplayer
         </h2>
       </div>
-      <p className="mt-2 text-sm leading-relaxed text-[#A8B0C8]">
+      <p className="mt-1.5 text-xs leading-relaxed text-[#A8B0C8] sm:text-sm">
         Connected to Firebase project <span className="font-mono text-white">{info.projectId}</span>.
         Sign in to create or join live rooms across phones.
       </p>
 
       {error && (
-        <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#F5B942]/35 bg-[#F5B942]/10 p-3.5 text-xs leading-relaxed text-[#F4F5F8]">
+        <div className="mt-3 flex items-start gap-2 rounded-xl border border-[#F5B942]/35 bg-[#F5B942]/10 p-3 text-xs leading-relaxed text-[#F4F5F8]">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#FFD066]" />
           <div>
             <p>{error}</p>
@@ -110,7 +110,7 @@ const AuthGateCard: React.FC<AuthGateProps> = ({ onSignedIn, onOpenGuide }) => {
               <button
                 type="button"
                 onClick={onOpenGuide}
-                className="mt-1.5 font-semibold text-[#FFD066] underline underline-offset-2"
+                className="mt-1 font-semibold text-[#FFD066] underline underline-offset-2"
               >
                 See Firebase setup steps
               </button>
@@ -119,21 +119,21 @@ const AuthGateCard: React.FC<AuthGateProps> = ({ onSignedIn, onOpenGuide }) => {
         </div>
       )}
 
-      <div className="mt-5 flex flex-col gap-3">
+      <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         <button
           type="button"
           disabled={busy !== null}
           onClick={() => void handleGuest()}
-          className="min-h-[48px] w-full rounded-xl bg-[#F5B942] text-sm font-bold text-[#08090F] transition-colors hover:bg-[#FFD066] disabled:opacity-60"
+          className="min-h-[44px] w-full rounded-xl bg-[#F5B942] px-4 text-xs font-bold text-[#08090F] transition-colors hover:bg-[#FFD066] disabled:opacity-60 sm:text-sm"
         >
-          {busy === 'guest' ? 'Signing in...' : 'Continue as Guest (Anonymous)'}
+          {busy === 'guest' ? 'Signing in...' : 'Continue as Guest'}
         </button>
 
         <button
           type="button"
           disabled={busy !== null}
           onClick={() => void handleGoogle()}
-          className="min-h-[48px] w-full rounded-xl border border-white/16 bg-[#1A1F31] text-sm font-semibold text-white transition-colors hover:border-white/35 disabled:opacity-60"
+          className="min-h-[44px] w-full rounded-xl border border-white/16 bg-[#1A1F31] px-4 text-xs font-semibold text-white transition-colors hover:border-white/35 disabled:opacity-60 sm:text-sm"
         >
           {busy === 'google' ? 'Opening Google...' : 'Sign In with Google'}
         </button>
@@ -165,8 +165,8 @@ export const LiveCreateRoomScreen: React.FC<{
   >(
     initialMode === GameMode.HideSeek
       ? GameMode.HideSeek
-      : initialMode === GameMode.PvpBattle
-      ? GameMode.PvpBattle
+      : initialMode === GameMode.FriendBattle
+      ? GameMode.FriendBattle
       : GameMode.PvpBattle
   );
   const [maxPlayers, setMaxPlayers] = useState(4);
@@ -205,176 +205,182 @@ export const LiveCreateRoomScreen: React.FC<{
   };
 
   return (
-    <div className="mx-auto w-full max-w-4xl landscape-shell pb-10 animate-screen-enter">
-      <div className="flex items-center gap-3">
-        <button
-          onClick={() => {
-            soundEngine.playTap();
-            onBack();
-          }}
-          aria-label="Go back"
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-[#121521] text-white"
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </button>
-        <div>
-          <h1 className="font-display text-xl font-bold text-white sm:text-2xl">Create Room</h1>
-          <p className="text-[11px] text-[#60A5FA]">
-            Firebase Cloud Firestore · Real multiplayer lobby
-          </p>
-        </div>
-      </div>
-
-      {!authUser ? (
-        <AuthGateCard onSignedIn={() => {}} onOpenGuide={onOpenGuide} />
-      ) : (
-        <form
-          onSubmit={(e) => void handleSubmit(e)}
-          className="mt-4 grid grid-cols-1 gap-5 rounded-3xl border border-white/10 bg-[#111420] p-5 sm:grid-cols-2 sm:p-6"
-        >
-          <div className="flex flex-col gap-4">
-          <div>
-            <span className="text-xs font-semibold text-[#CBD2E6]">Multiplayer Mode</span>
-            <div className="mt-2.5 grid grid-cols-3 gap-2">
-              {[
-                { id: GameMode.PvpBattle, label: '1v1 PvP' },
-                { id: GameMode.FriendBattle, label: 'Treasure Race' },
-                { id: GameMode.HideSeek, label: 'Hide & Seek' },
-              ].map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => {
-                    soundEngine.playTap();
-                    setMode(
-                      opt.id as
-                        | GameMode.FriendBattle
-                        | GameMode.HideSeek
-                        | GameMode.PvpBattle
-                    );
-                  }}
-                  className={`min-h-[46px] rounded-xl border px-2 text-xs font-semibold transition-colors ${
-                    mode === opt.id
-                      ? 'border-[#60A5FA] bg-[#3B82F6]/18 text-white'
-                      : 'border-white/10 bg-[#0B0D16] text-[#A8B0C8]'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+    <div className="fixed inset-0 flex h-dvh w-screen flex-col overflow-hidden bg-[#08090F] landscape-shell animate-screen-enter">
+      <div className="mx-auto flex h-full min-h-0 w-full max-w-5xl flex-col gap-2.5">
+        <div className="flex shrink-0 items-center gap-3">
+          <button
+            onClick={() => {
+              soundEngine.playTap();
+              onBack();
+            }}
+            aria-label="Go back"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#121521] text-white"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </button>
+          <div className="min-w-0">
+            <h1 className="truncate font-display text-lg font-bold leading-tight text-white sm:text-2xl">
+              Create Room
+            </h1>
+            <p className="truncate text-[11px] text-[#60A5FA]">
+              Firebase Cloud Firestore · Real multiplayer lobby
+            </p>
           </div>
+        </div>
 
-          {mode === GameMode.PvpBattle ? (
-            <div className="rounded-2xl border border-[#EF4444]/35 bg-[#EF4444]/10 p-3.5 text-xs leading-relaxed text-[#FECACA]">
-              <strong className="text-white">1v1 PvP Shooter:</strong> No time limit — detect your opponent with the camera to reveal their side health bar, shoot to drain HP, and last player standing wins!
-            </div>
-          ) : mode === GameMode.FriendBattle ? (
-            <div>
-              <span className="text-xs font-semibold text-[#CBD2E6]">Max Players</span>
-              <div className="mt-2.5 grid grid-cols-3 gap-2">
-                {[2, 3, 4].map((num) => (
+        {!authUser ? (
+          <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto no-scrollbar">
+            <AuthGateCard onSignedIn={() => {}} onOpenGuide={onOpenGuide} />
+          </div>
+        ) : (
+          <div className="flex min-h-0 flex-1 items-center justify-center">
+            <form
+              onSubmit={(e) => void handleSubmit(e)}
+              className="grid max-h-full w-full grid-cols-1 gap-3 overflow-y-auto no-scrollbar rounded-3xl border border-white/10 bg-[#111420] p-3.5 sm:grid-cols-2 sm:gap-5 sm:overflow-hidden sm:p-5"
+            >
+              <div className="flex min-h-0 flex-col justify-center gap-2.5 sm:gap-3">
+                <div>
+                  <span className="text-[11px] font-semibold text-[#CBD2E6]">Multiplayer Mode</span>
+                  <div className="mt-1.5 grid grid-cols-3 gap-2">
+                    {[
+                      { id: GameMode.PvpBattle, label: '1v1 PvP' },
+                      { id: GameMode.FriendBattle, label: 'Treasure Race' },
+                      { id: GameMode.HideSeek, label: 'Hide & Seek' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playTap();
+                          setMode(
+                            opt.id as
+                              | GameMode.FriendBattle
+                              | GameMode.HideSeek
+                              | GameMode.PvpBattle
+                          );
+                        }}
+                        className={`min-h-[40px] rounded-xl border px-1.5 text-[11px] font-semibold transition-colors sm:min-h-[42px] sm:text-xs ${
+                          mode === opt.id
+                            ? 'border-[#60A5FA] bg-[#3B82F6]/18 text-white'
+                            : 'border-white/10 bg-[#0B0D16] text-[#A8B0C8]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {mode === GameMode.PvpBattle ? (
+                  <div className="rounded-2xl border border-[#EF4444]/35 bg-[#EF4444]/10 p-3 text-xs leading-relaxed text-[#FECACA]">
+                    <strong className="text-white">1v1 Real-Camera Target:</strong> No time limit — move the target with finger drag or phone tilt, detect the real person on camera, and tap anywhere to fire!
+                  </div>
+                ) : mode === GameMode.FriendBattle ? (
+                  <div>
+                    <span className="text-[11px] font-semibold text-[#CBD2E6]">Max Players</span>
+                    <div className="mt-1.5 grid grid-cols-3 gap-2">
+                      {[2, 3, 4].map((num) => (
+                        <button
+                          key={num}
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playTap();
+                            setMaxPlayers(num);
+                          }}
+                          className={`min-h-[40px] rounded-xl border text-xs font-semibold tabular-nums sm:min-h-[42px] sm:text-sm ${
+                            maxPlayers === num
+                              ? 'border-[#F5B942] bg-[#F5B942]/15 text-white'
+                              : 'border-white/10 bg-[#0B0D16] text-[#A8B0C8]'
+                          }`}
+                        >
+                          {num} players
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div>
+                      <span className="text-[11px] font-semibold text-[#CBD2E6]">Treasure to Hide</span>
+                      <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                        {Object.values(TreasureKind).map((kind) => (
+                          <button
+                            key={kind}
+                            type="button"
+                            onClick={() => {
+                              soundEngine.playTap();
+                              setSelectedTreasure(kind);
+                            }}
+                            className={`min-h-[36px] rounded-xl border px-2.5 text-[11px] font-semibold sm:min-h-[40px] sm:text-xs ${
+                              selectedTreasure === kind
+                                ? 'border-[#A78BFA] bg-[#8B5CF6]/20 text-white'
+                                : 'border-white/10 bg-[#0B0D16] text-[#A8B0C8]'
+                            }`}
+                          >
+                            {TREASURE_META[kind].label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <label htmlFor="live-clue-input" className="text-[11px] font-semibold text-[#CBD2E6]">
+                        Clue for Seeker
+                      </label>
+                      <textarea
+                        id="live-clue-input"
+                        rows={2}
+                        maxLength={120}
+                        value={clueText}
+                        onChange={(e) => setClueText(e.target.value)}
+                        className="mt-1 w-full resize-none rounded-xl border border-white/12 bg-[#0B0D16] px-3 py-2 text-xs text-white outline-none focus:border-[#A78BFA] sm:text-sm"
+                      />
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <div className="flex flex-col justify-center gap-3 sm:border-l sm:border-white/8 sm:pl-5">
+                {error && (
+                  <p className="rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-2.5 text-xs text-[#FCA5A5]">
+                    {error}
+                  </p>
+                )}
+
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-white/8 bg-[#0B0D16] px-3 py-2.5 text-xs text-[#9CA6C2]">
+                  <span className="truncate">
+                    Signed in as{' '}
+                    <span className="font-semibold text-white">
+                      {authUser.isAnonymous ? 'Guest' : authUser.email || profile.username}
+                    </span>
+                  </span>
                   <button
-                    key={num}
                     type="button"
                     onClick={() => {
                       soundEngine.playTap();
-                      setMaxPlayers(num);
+                      void signOutFirebase();
                     }}
-                    className={`min-h-[44px] rounded-xl border text-sm font-semibold tabular-nums ${
-                      maxPlayers === num
-                        ? 'border-[#F5B942] bg-[#F5B942]/15 text-white'
-                        : 'border-white/10 bg-[#0B0D16] text-[#A8B0C8]'
-                    }`}
+                    className="shrink-0 font-semibold text-[#60A5FA] hover:text-[#93C5FD]"
                   >
-                    {num} players
+                    Switch Account
                   </button>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <>
-              <div>
-                <span className="text-xs font-semibold text-[#CBD2E6]">Treasure to Hide</span>
-                <div className="mt-2.5 grid grid-cols-2 gap-2">
-                  {Object.values(TreasureKind).map((kind) => (
-                    <button
-                      key={kind}
-                      type="button"
-                      onClick={() => {
-                        soundEngine.playTap();
-                        setSelectedTreasure(kind);
-                      }}
-                      className={`min-h-[44px] rounded-xl border px-3 text-xs font-semibold ${
-                        selectedTreasure === kind
-                          ? 'border-[#A78BFA] bg-[#8B5CF6]/20 text-white'
-                          : 'border-white/10 bg-[#0B0D16] text-[#A8B0C8]'
-                      }`}
-                    >
-                      {TREASURE_META[kind].label}
-                    </button>
-                  ))}
                 </div>
-              </div>
-              <div>
-                <label htmlFor="live-clue-input" className="text-xs font-semibold text-[#CBD2E6]">
-                  Clue for Seeker
-                </label>
-                <textarea
-                  id="live-clue-input"
-                  rows={2}
-                  maxLength={120}
-                  value={clueText}
-                  onChange={(e) => setClueText(e.target.value)}
-                  className="mt-2 w-full rounded-xl border border-white/12 bg-[#0B0D16] p-3 text-sm text-white outline-none focus:border-[#A78BFA]"
-                />
-              </div>
-            </>
-          )}
 
-          </div>
-
-          <div className="flex flex-col justify-between gap-4">
-            <div className="flex flex-col gap-3">
-              {error && (
-                <p className="rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-3 text-xs text-[#FCA5A5]">
-                  {error}
+                <p className="text-[11px] text-[#7E87A3]">
+                  Rooms automatically expire after 30 minutes of waiting.
                 </p>
-              )}
 
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-white/8 bg-[#0B0D16] px-3 py-2.5 text-xs text-[#9CA6C2]">
-                <span className="truncate">
-                  Signed in as{' '}
-                  <span className="font-semibold text-white">
-                    {authUser.isAnonymous ? 'Guest' : authUser.email || profile.username}
-                  </span>
-                </span>
                 <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.playTap();
-                    void signOutFirebase();
-                  }}
-                  className="shrink-0 font-semibold text-[#60A5FA] hover:text-[#93C5FD]"
+                  type="submit"
+                  disabled={submitting}
+                  className="min-h-[46px] w-full rounded-xl bg-[#F5B942] text-sm font-bold text-[#08090F] transition-colors hover:bg-[#FFD066] disabled:opacity-60 sm:min-h-[48px]"
                 >
-                  Switch Account
+                  {submitting ? 'Creating Room...' : 'Create Live Room'}
                 </button>
               </div>
-              <p className="text-[11px] text-[#7E87A3]">
-                Rooms automatically expire after 30 minutes of waiting.
-              </p>
-            </div>
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="min-h-[50px] w-full rounded-xl bg-[#F5B942] text-sm font-bold text-[#08090F] transition-colors hover:bg-[#FFD066] disabled:opacity-60"
-            >
-              {submitting ? 'Creating Room...' : 'Create Live Room'}
-            </button>
+            </form>
           </div>
-        </form>
-      )}
+        )}
+      </div>
     </div>
   );
 };
@@ -417,89 +423,97 @@ export const LiveJoinRoomScreen: React.FC<{
   };
 
   return (
-    <div className="mx-auto w-full max-w-3xl landscape-shell pb-10 animate-screen-enter">
-      <div className="flex items-center gap-3">
-        <button
-          onClick={() => {
-            soundEngine.playTap();
-            onBack();
-          }}
-          aria-label="Go back"
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-[#121521] text-white"
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </button>
-        <div>
-          <h1 className="font-display text-xl font-bold text-white sm:text-2xl">Join Room</h1>
-          <p className="text-[11px] text-[#60A5FA]">
-            Validates existence, expiry, capacity &amp; duplicates
-          </p>
-        </div>
-      </div>
-
-      {!authUser ? (
-        <AuthGateCard onSignedIn={() => {}} onOpenGuide={onOpenGuide} />
-      ) : (
-        <form
-          onSubmit={(e) => void handleSubmit(e)}
-          className="mt-4 grid grid-cols-1 gap-5 rounded-3xl border border-white/10 bg-[#111420] p-5 sm:grid-cols-2 sm:items-center sm:p-6"
-        >
-          <div>
-            <label htmlFor="live-room-code" className="block text-xs font-semibold text-[#CBD2E6]">
-              6-Character Room Code
-            </label>
-            <input
-              id="live-room-code"
-              type="text"
-              value={code}
-              onChange={(e) => {
-                setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6));
-                if (error) setError(null);
-              }}
-              placeholder="H9K2QP"
-              className="mt-2 min-h-[56px] w-full rounded-xl border border-white/12 bg-[#0B0D16] px-4 text-center font-mono text-2xl font-bold tracking-[0.3em] text-[#FFD066] placeholder-[#4B5563] outline-none focus:border-[#60A5FA]"
-            />
-
-            {error && (
-              <p className="mt-3 rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-3 text-xs text-[#FCA5A5]">
-                {error}
-              </p>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-3">
-            <button
-              type="submit"
-              disabled={submitting}
-              className="min-h-[50px] w-full rounded-xl bg-[#3B82F6] text-sm font-bold text-white hover:bg-[#60A5FA] disabled:opacity-60"
-            >
-              {submitting ? 'Joining Room...' : 'Join Live Room'}
-            </button>
-
-            <div className="flex items-center justify-between gap-2 border-t border-white/8 pt-3 text-xs text-[#9CA6C2]">
-              <span className="truncate">
-                Account:{' '}
-                <span className="font-semibold text-white">
-                  {authUser.isAnonymous ? 'Guest' : authUser.email || profile.username}
-                </span>
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  soundEngine.playTap();
-                  void signOutFirebase();
-                }}
-                className="shrink-0 font-semibold text-[#60A5FA] hover:text-[#93C5FD]"
-              >
-                Switch Account
-              </button>
-            </div>
-            <p className="text-[11px] leading-relaxed text-[#7E87A3]">
-              Use a different Google account or Guest login than the Host so both phones join as separate players.
+    <div className="fixed inset-0 flex h-dvh w-screen flex-col overflow-hidden bg-[#08090F] landscape-shell animate-screen-enter">
+      <div className="mx-auto flex h-full min-h-0 w-full max-w-4xl flex-col gap-2.5">
+        <div className="flex shrink-0 items-center gap-3">
+          <button
+            onClick={() => {
+              soundEngine.playTap();
+              onBack();
+            }}
+            aria-label="Go back"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#121521] text-white"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </button>
+          <div className="min-w-0">
+            <h1 className="truncate font-display text-lg font-bold leading-tight text-white sm:text-2xl">
+              Join Room
+            </h1>
+            <p className="truncate text-[11px] text-[#60A5FA]">
+              Validates existence, expiry, capacity &amp; duplicates
             </p>
           </div>
-        </form>
-      )}
+        </div>
+
+        {!authUser ? (
+          <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto no-scrollbar">
+            <AuthGateCard onSignedIn={() => {}} onOpenGuide={onOpenGuide} />
+          </div>
+        ) : (
+          <div className="flex min-h-0 flex-1 items-center justify-center">
+            <form
+              onSubmit={(e) => void handleSubmit(e)}
+              className="grid max-h-full w-full grid-cols-1 gap-4 overflow-y-auto no-scrollbar rounded-3xl border border-white/10 bg-[#111420] p-4 sm:grid-cols-2 sm:items-center sm:gap-6 sm:p-6"
+            >
+              <div>
+                <label htmlFor="live-room-code" className="block text-xs font-semibold text-[#CBD2E6]">
+                  6-Character Room Code
+                </label>
+                <input
+                  id="live-room-code"
+                  type="text"
+                  value={code}
+                  onChange={(e) => {
+                    setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6));
+                    if (error) setError(null);
+                  }}
+                  placeholder="H9K2QP"
+                  className="mt-2 min-h-[54px] w-full rounded-xl border border-white/12 bg-[#0B0D16] px-4 text-center font-mono text-2xl font-bold tracking-[0.3em] text-[#FFD066] placeholder-[#4B5563] outline-none focus:border-[#60A5FA]"
+                />
+
+                {error && (
+                  <p className="mt-2.5 rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-2.5 text-xs text-[#FCA5A5]">
+                    {error}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-3 sm:border-l sm:border-white/8 sm:pl-6">
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="min-h-[48px] w-full rounded-xl bg-[#3B82F6] text-sm font-bold text-white hover:bg-[#60A5FA] disabled:opacity-60"
+                >
+                  {submitting ? 'Joining Room...' : 'Join Live Room'}
+                </button>
+
+                <div className="flex items-center justify-between gap-2 border-t border-white/8 pt-2.5 text-xs text-[#9CA6C2]">
+                  <span className="truncate">
+                    Account:{' '}
+                    <span className="font-semibold text-white">
+                      {authUser.isAnonymous ? 'Guest' : authUser.email || profile.username}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playTap();
+                      void signOutFirebase();
+                    }}
+                    className="shrink-0 font-semibold text-[#60A5FA] hover:text-[#93C5FD]"
+                  >
+                    Switch Account
+                  </button>
+                </div>
+                <p className="text-[11px] leading-relaxed text-[#7E87A3]">
+                  Use a different Google account or Guest login than the Host so both phones join as separate players.
+                </p>
+              </div>
+            </form>
+          </div>
+        )}
+      </div>
     </div>
   );
 };
@@ -725,221 +739,219 @@ export const LiveLobbyScreen: React.FC<{
     room.expiresAt.toMillis() <= Date.now();
 
   return (
-    <div className="mx-auto w-full max-w-5xl landscape-shell pb-10 animate-screen-enter">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-xl font-bold text-white sm:text-2xl">
-            {room.mode === GameMode.HideSeek
-              ? 'Hide & Seek Lobby'
-              : room.mode === GameMode.PvpBattle
-              ? '1v1 PvP Battle Lobby'
-              : 'Friend Battle Lobby'}
-          </h1>
-          <p className="text-[11px] text-[#60A5FA]">
-            Host: {room.hostName} · Live Firestore sync
-          </p>
-        </div>
-        <button
-          onClick={() => void handleLeave()}
-          disabled={leaving}
-          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-white/14 bg-[#141724] px-3.5 text-xs font-semibold text-[#FCA5A5] hover:border-[#EF4444]/40 whitespace-nowrap shrink-0"
-        >
-          <LogOut className="h-4 w-4" />
-          <span>{leaving ? 'Leaving...' : 'Leave'}</span>
-        </button>
-      </div>
-
-      {(countdownSec !== null || room.status === 'starting' || room.status === 'playing') && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#F5B942]/60 bg-[#F5B942]/12 px-5 py-3">
-          <div>
-            <p className="text-xs font-semibold text-[#FFD066]">Game Starting Across All Devices</p>
-            <p className="mt-0.5 font-mono text-[10px] text-[#93C5FD]">
-              Room: {room.code} · Match: {room.currentMatchId || 'creating...'}
+    <div className="fixed inset-0 flex h-dvh w-screen flex-col overflow-hidden bg-[#08090F] landscape-shell animate-screen-enter">
+      <div className="mx-auto flex h-full min-h-0 w-full max-w-5xl flex-col gap-2">
+        <div className="flex shrink-0 items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="truncate font-display text-lg font-bold leading-tight text-white sm:text-2xl">
+              {room.mode === GameMode.HideSeek
+                ? 'Hide & Seek Lobby'
+                : room.mode === GameMode.PvpBattle
+                ? '1v1 PvP Battle Lobby'
+                : 'Treasure Race Lobby'}
+            </h1>
+            <p className="truncate text-[11px] text-[#60A5FA]">
+              Host: {room.hostName} · Live Firestore sync
             </p>
           </div>
-          <div className="flex items-center gap-3">
-            <span className="font-display text-4xl font-extrabold text-white tabular-nums">
-              {countdownSec ?? 'GO'}
-            </span>
-            {room.currentMatchId && (
-              <button
-                type="button"
-                onClick={() => launchMatchOnce(room)}
-                className="inline-flex min-h-[42px] items-center justify-center rounded-xl bg-[#F5B942] px-4 text-xs font-bold text-[#08090F] hover:bg-[#FFD066]"
-              >
-                Enter Game Now
-              </button>
-            )}
-          </div>
+          <button
+            onClick={() => void handleLeave()}
+            disabled={leaving}
+            className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl border border-white/14 bg-[#141724] px-3 text-xs font-semibold text-[#FCA5A5] hover:border-[#EF4444]/40 whitespace-nowrap"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span>{leaving ? 'Leaving...' : 'Leave'}</span>
+          </button>
         </div>
-      )}
 
-      <div className="mt-3.5 grid grid-cols-1 gap-4 rounded-3xl border border-white/10 bg-[#111420] p-4 sm:grid-cols-12 sm:p-5">
-        {/* Left Column: Room Code & Controls */}
-        <div className="flex flex-col justify-between gap-3 sm:col-span-5">
-          <div className="flex flex-col items-center rounded-2xl border border-white/8 bg-[#0B0D16] p-4 text-center">
-            <span className="text-[11px] font-medium text-[#9CA6C2]">Share Room Code</span>
-            <div className="mt-1 font-mono text-3xl font-bold tracking-[0.22em] text-[#FFD066]">
-              {room.code}
+        {(countdownSec !== null || room.status === 'starting' || room.status === 'playing') && (
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#F5B942]/60 bg-[#F5B942]/12 px-4 py-2">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#FFD066]">Game Starting Across All Devices</p>
+              <p className="truncate font-mono text-[10px] text-[#93C5FD]">
+                Room: {room.code} · Match: {room.currentMatchId || 'creating...'}
+              </p>
             </div>
-            <div className="mt-3 flex items-center gap-2">
-              <button
-                onClick={handleCopy}
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-white/12 bg-[#141724] px-3 text-xs font-semibold text-white"
-              >
-                {copied ? <Check className="h-3.5 w-3.5 text-[#34D399]" /> : <Copy className="h-3.5 w-3.5" />}
-                <span>{copied ? 'Copied' : 'Copy Code'}</span>
-              </button>
-              <button
-                onClick={() => void handleShare()}
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#1D243A] px-3 text-xs font-semibold text-[#93C5FD]"
-              >
-                <Share2 className="h-3.5 w-3.5" />
-                <span>{sharedNotice ? 'Copied' : 'Share'}</span>
-              </button>
-            </div>
-          </div>
-
-          {syncError && (
-            <div className="rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-2.5 text-xs text-[#FCA5A5]">
-              {syncError}
-            </div>
-          )}
-
-          {(room.status === 'ended' || isExpired) && (
-            <div className="rounded-xl border border-[#F5B942]/40 bg-[#F5B942]/10 p-2.5 text-xs text-[#FFD066]">
-              {room.status === 'ended'
-                ? 'The host closed this room.'
-                : 'This room has expired. Create a new room to play.'}
-            </div>
-          )}
-
-          {/* Controls moved inside left column for crisp single-screen landscape view */}
-          <div className="flex flex-col gap-2">
-            {!isHost && myPlayer && room.status === 'waiting' && (
-              <button
-                onClick={() => void handleToggleReady()}
-                className={`inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl text-sm font-bold transition-colors ${
-                  myPlayer.isReady
-                    ? 'border border-[#FFD066]/60 bg-[#1B1F30] text-[#FFD066]'
-                    : 'bg-[#F5B942] text-[#08090F] hover:bg-[#FFD066]'
-                }`}
-              >
-                <UserCheck className="h-4 w-4" />
-                <span>{myPlayer.isReady ? 'Cancel Ready' : 'I Am Ready'}</span>
-              </button>
-            )}
-
-            {!isHost && !myPlayer && room.status === 'waiting' && (
-              <div className="rounded-xl border border-white/10 bg-[#0B0D16] p-2.5 text-center text-xs text-[#9CA6C2]">
-                Loading your player status...
-              </div>
-            )}
-
-            {isHost && room.status === 'waiting' && (
-              <>
-                <div className="rounded-xl border border-[#FFD066]/25 bg-[#FFD066]/8 px-3 py-1.5 text-center text-[11px] text-[#FFD066]">
-                  You are the Host (Ready automatically)
-                </div>
+            <div className="flex shrink-0 items-center gap-3">
+              <span className="font-display text-3xl font-extrabold text-white tabular-nums">
+                {countdownSec ?? 'GO'}
+              </span>
+              {room.currentMatchId && (
                 <button
-                  onClick={() => void handleStart()}
-                  disabled={!canStart}
-                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#F5B942] text-sm font-bold text-[#08090F] transition-colors hover:bg-[#FFD066] disabled:cursor-not-allowed disabled:opacity-45"
+                  type="button"
+                  onClick={() => launchMatchOnce(room)}
+                  className="inline-flex min-h-[38px] items-center justify-center rounded-xl bg-[#F5B942] px-3.5 text-xs font-bold text-[#08090F] hover:bg-[#FFD066] whitespace-nowrap"
                 >
-                  <Play className="h-4 w-4 fill-current" />
-                  <span>{starting ? 'Starting...' : 'Start Game for Everyone'}</span>
+                  Enter Game Now
                 </button>
-                {!canStart && (
-                  <p className="text-center text-[11px] text-[#9CA6C2]">
-                    {players.length < 2
-                      ? 'Waiting for 1+ more player (use a different account or Guest).'
-                      : 'All connected players must tap Ready first.'}
-                  </p>
-                )}
-              </>
-            )}
-          </div>
-        </div>
-
-        {/* Right Column: Connected Players & Mode Info */}
-        <div className="flex flex-col justify-between gap-3 sm:col-span-7">
-
-        {/* Connected Players */}
-        <div className="mt-5">
-          <div className="flex items-center justify-between text-xs text-[#9CA6C2]">
-            <span>Connected Players</span>
-            <span className="font-mono tabular-nums">
-              {players.length} / {room.maxPlayers}
-            </span>
-          </div>
-
-          <div className="mt-3 flex flex-col gap-2.5">
-            {players.map((p) => {
-              const online = isPlayerEffectivelyOnline(p);
-              const isMe = p.uid === authUser.uid;
-              return (
-                <div
-                  key={p.uid}
-                  className={`flex items-center justify-between rounded-2xl border px-4 py-3 ${
-                    isMe
-                      ? 'border-[#F5B942]/45 bg-[#161B2D]'
-                      : 'border-white/10 bg-[#0B0D16]'
-                  }`}
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <AvatarBadge avatarId={p.avatarId} size="sm" />
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-semibold text-white">
-                        {p.username}
-                        {p.isHost ? ' · Host' : ''}
-                        {isMe ? ' (You)' : ''}
-                      </div>
-                      <div className="mt-0.5 flex items-center gap-1.5 text-[11px]">
-                        {online ? (
-                          <span className="inline-flex items-center gap-1 text-[#34D399]">
-                            <Wifi className="h-3 w-3" />
-                            Online
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-[#9CA3AF]">
-                            <WifiOff className="h-3 w-3" />
-                            Reconnecting
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  <span
-                    className={`shrink-0 text-xs font-semibold ${
-                      p.isReady ? 'text-[#FFD066]' : 'text-[#8B93AC]'
-                    }`}
-                  >
-                    {p.isReady ? 'Ready' : 'Not Ready'}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Mode details for Hide & Seek */}
-        {room.mode === GameMode.HideSeek && (
-          <div className="rounded-xl border border-white/10 bg-[#0B0D16] p-3 text-xs">
-            <div className="font-semibold text-[#A78BFA]">
-              Mode: Hide &amp; Seek · {TREASURE_META[room.selectedTreasure].label}
+              )}
             </div>
-            {isHost ? (
-              <p className="mt-1 text-[#CBD2E6]">Your clue: &ldquo;{room.clueText}&rdquo;</p>
-            ) : (
-              <p className="mt-1 text-[#CBD2E6]">Clue unlocks when the hunt starts!</p>
-            )}
           </div>
         )}
 
-        <p className="text-center text-[10px] text-[#7E87A3]">
-          Presence refreshes every 15s via Firestore heartbeat timestamps (online within 35s).
-        </p>
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-hidden rounded-3xl border border-white/10 bg-[#111420] p-3 sm:grid-cols-12 sm:gap-4 sm:p-4">
+          {/* Left Column: Room Code & Controls (Always visible without scroll) */}
+          <div className="flex min-h-0 flex-col justify-between gap-2.5 sm:col-span-5">
+            <div className="flex flex-col items-center rounded-2xl border border-white/8 bg-[#0B0D16] px-3 py-3 text-center">
+              <span className="text-[10px] font-medium uppercase tracking-wider text-[#9CA6C2]">
+                Share Room Code
+              </span>
+              <div className="mt-0.5 font-mono text-2xl font-bold tracking-[0.22em] text-[#FFD066] sm:text-3xl">
+                {room.code}
+              </div>
+              <div className="mt-2.5 flex items-center gap-2">
+                <button
+                  onClick={handleCopy}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-white/12 bg-[#141724] px-3 text-xs font-semibold text-white whitespace-nowrap"
+                >
+                  {copied ? <Check className="h-3.5 w-3.5 text-[#34D399]" /> : <Copy className="h-3.5 w-3.5" />}
+                  <span>{copied ? 'Copied' : 'Copy Code'}</span>
+                </button>
+                <button
+                  onClick={() => void handleShare()}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#1D243A] px-3 text-xs font-semibold text-[#93C5FD] whitespace-nowrap"
+                >
+                  <Share2 className="h-3.5 w-3.5" />
+                  <span>{sharedNotice ? 'Copied' : 'Share'}</span>
+                </button>
+              </div>
+            </div>
+
+            {syncError && (
+              <div className="rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-2 text-[11px] text-[#FCA5A5]">
+                {syncError}
+              </div>
+            )}
+
+            {(room.status === 'ended' || isExpired) && (
+              <div className="rounded-xl border border-[#F5B942]/40 bg-[#F5B942]/10 p-2 text-[11px] text-[#FFD066]">
+                {room.status === 'ended'
+                  ? 'The host closed this room.'
+                  : 'This room has expired. Create a new room to play.'}
+              </div>
+            )}
+
+            <div className="flex flex-col gap-1.5">
+              {!isHost && myPlayer && room.status === 'waiting' && (
+                <button
+                  onClick={() => void handleToggleReady()}
+                  className={`inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl text-sm font-bold transition-colors ${
+                    myPlayer.isReady
+                      ? 'border border-[#FFD066]/60 bg-[#1B1F30] text-[#FFD066]'
+                      : 'bg-[#F5B942] text-[#08090F] hover:bg-[#FFD066]'
+                  }`}
+                >
+                  <UserCheck className="h-4 w-4" />
+                  <span>{myPlayer.isReady ? 'Cancel Ready' : 'I Am Ready'}</span>
+                </button>
+              )}
+
+              {!isHost && !myPlayer && room.status === 'waiting' && (
+                <div className="rounded-xl border border-white/10 bg-[#0B0D16] p-2 text-center text-xs text-[#9CA6C2]">
+                  Loading your player status...
+                </div>
+              )}
+
+              {isHost && room.status === 'waiting' && (
+                <>
+                  <div className="rounded-xl border border-[#FFD066]/25 bg-[#FFD066]/8 px-3 py-1 text-center text-[11px] text-[#FFD066]">
+                    You are the Host (Ready automatically)
+                  </div>
+                  <button
+                    onClick={() => void handleStart()}
+                    disabled={!canStart}
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#F5B942] text-sm font-bold text-[#08090F] transition-colors hover:bg-[#FFD066] disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    <Play className="h-4 w-4 fill-current" />
+                    <span>{starting ? 'Starting...' : 'Start Game for Everyone'}</span>
+                  </button>
+                  {!canStart && (
+                    <p className="text-center text-[10px] leading-tight text-[#9CA6C2]">
+                      {players.length < 2
+                        ? 'Waiting for 1+ more player (use a different account or Guest).'
+                        : 'All connected players must tap Ready first.'}
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Right Column: Connected Players (internal scroll) & Mode Info */}
+          <div className="flex min-h-0 flex-col gap-2 overflow-hidden sm:col-span-7 sm:border-l sm:border-white/8 sm:pl-4">
+            <div className="flex shrink-0 items-center justify-between text-xs text-[#9CA6C2]">
+              <span>Connected Players</span>
+              <span className="font-mono tabular-nums">
+                {players.length} / {room.maxPlayers}
+              </span>
+            </div>
+
+            <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-0.5">
+              {players.map((p) => {
+                const online = isPlayerEffectivelyOnline(p);
+                const isMe = p.uid === authUser.uid;
+                return (
+                  <div
+                    key={p.uid}
+                    className={`flex shrink-0 items-center justify-between rounded-2xl border px-3.5 py-2.5 ${
+                      isMe
+                        ? 'border-[#F5B942]/45 bg-[#161B2D]'
+                        : 'border-white/10 bg-[#0B0D16]'
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <AvatarBadge avatarId={p.avatarId} size="sm" className="!h-9 !w-9 shrink-0" />
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-semibold text-white">
+                          {p.username}
+                          {p.isHost ? ' · Host' : ''}
+                          {isMe ? ' (You)' : ''}
+                        </div>
+                        <div className="flex items-center gap-1.5 text-[10px]">
+                          {online ? (
+                            <span className="inline-flex items-center gap-1 text-[#34D399]">
+                              <Wifi className="h-3 w-3" />
+                              Online
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[#9CA3AF]">
+                              <WifiOff className="h-3 w-3" />
+                              Reconnecting
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <span
+                      className={`shrink-0 text-xs font-semibold ${
+                        p.isReady ? 'text-[#FFD066]' : 'text-[#8B93AC]'
+                      }`}
+                    >
+                      {p.isReady ? 'Ready' : 'Not Ready'}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {room.mode === GameMode.HideSeek && (
+              <div className="shrink-0 rounded-xl border border-white/10 bg-[#0B0D16] px-3 py-2 text-[11px]">
+                <div className="font-semibold text-[#A78BFA]">
+                  Hide &amp; Seek · {TREASURE_META[room.selectedTreasure].label}
+                </div>
+                {isHost ? (
+                  <p className="mt-0.5 truncate text-[#CBD2E6]">Clue: &ldquo;{room.clueText}&rdquo;</p>
+                ) : (
+                  <p className="mt-0.5 text-[#CBD2E6]">Clue unlocks when the hunt starts!</p>
+                )}
+              </div>
+            )}
+
+            <p className="shrink-0 text-center text-[10px] text-[#7E87A3]">
+              Presence refreshes every 15s via Firestore heartbeat timestamps.
+            </p>
+          </div>
         </div>
       </div>
     </div>
