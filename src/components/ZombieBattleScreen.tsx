@@ -1318,16 +1318,29 @@ export function ZombieBattleScreen({
           }}
           className="pointer-events-none fixed z-[26] transition-transform duration-75"
         >
-          <div
-            className={`relative flex h-12 w-12 items-center justify-center rounded-full border-2 ${
-              reticleHeadLocked
-                ? 'border-[#FFD066] shadow-[0_0_16px_rgba(255,208,102,0.85)]'
+          <div className="relative flex h-12 w-12 items-center justify-center">
+            {(() => {
+              const tickColor = reticleHeadLocked
+                ? '#FFD066'
                 : reticleLocked
-                ? 'border-[#EF4444] shadow-[0_0_14px_rgba(239,68,68,0.75)]'
-                : 'border-white/75'
-            }`}
-          >
-            <span className="h-1.5 w-1.5 rounded-full bg-[#FFD066]" />
+                ? '#EF4444'
+                : '#4ADE80';
+              const gap = firingFlash ? 10 : 6;
+              return (
+                <svg viewBox="0 0 60 60" className="h-12 w-12 overflow-visible drop-shadow-[0_0_4px_rgba(0,0,0,0.9)]">
+                  <line x1="30" y1={30 - gap - 10} x2="30" y2={30 - gap} stroke="#000000" strokeWidth="4.4" strokeLinecap="square" />
+                  <line x1="30" y1={30 - gap - 10} x2="30" y2={30 - gap} stroke={tickColor} strokeWidth="2.2" strokeLinecap="square" />
+                  <line x1="30" y1={30 + gap} x2="30" y2={30 + gap + 10} stroke="#000000" strokeWidth="4.4" strokeLinecap="square" />
+                  <line x1="30" y1={30 + gap} x2="30" y2={30 + gap + 10} stroke={tickColor} strokeWidth="2.2" strokeLinecap="square" />
+                  <line x1={30 - gap - 10} y1="30" x2={30 - gap} y2="30" stroke="#000000" strokeWidth="4.4" strokeLinecap="square" />
+                  <line x1={30 - gap - 10} y1="30" x2={30 - gap} y2="30" stroke={tickColor} strokeWidth="2.2" strokeLinecap="square" />
+                  <line x1={30 + gap} y1="30" x2={30 + gap + 10} y2="30" stroke="#000000" strokeWidth="4.4" strokeLinecap="square" />
+                  <line x1={30 + gap} y1="30" x2={30 + gap + 10} y2="30" stroke={tickColor} strokeWidth="2.2" strokeLinecap="square" />
+                  <circle cx="30" cy="30" r="2.6" fill="#000000" />
+                  <circle cx="30" cy="30" r="1.4" fill={tickColor} />
+                </svg>
+              );
+            })()}
             {hitmarker !== 'none' && (
               <svg viewBox="0 0 40 40" className="absolute inset-0 h-full w-full">
                 <path

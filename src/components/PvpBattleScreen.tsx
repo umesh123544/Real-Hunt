@@ -1622,47 +1622,38 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
           className="pointer-events-none absolute z-[24] transition-transform duration-75"
         >
           <div
-            className={`relative flex h-16 w-16 items-center justify-center sm:h-20 sm:w-20 ${
+            className={`relative flex h-12 w-12 items-center justify-center ${
               shaking ? 'animate-pvp-shake' : ''
             }`}
           >
-            {/* Outer tactical target ring */}
-            <div
-              className={`absolute inset-0 rounded-full border-2 transition-colors ${
-                headLocked
-                  ? 'border-[#DC2626] shadow-[0_0_26px_rgba(220,38,38,0.85)]'
-                  : personLocked
-                  ? 'border-[#EF4444] shadow-[0_0_22px_rgba(239,68,68,0.7)]'
-                  : 'border-white/75 shadow-[0_0_12px_rgba(0,0,0,0.65)]'
-              }`}
-            />
-            {/* Corner precision tick lines */}
-            <span
-              className={`absolute -top-2 h-3.5 w-[2px] rounded-full ${
-                personLocked ? 'bg-[#EF4444]' : 'bg-[#FFD066]'
-              }`}
-            />
-            <span
-              className={`absolute -bottom-2 h-3.5 w-[2px] rounded-full ${
-                personLocked ? 'bg-[#EF4444]' : 'bg-[#FFD066]'
-              }`}
-            />
-            <span
-              className={`absolute -left-2 h-[2px] w-3.5 rounded-full ${
-                personLocked ? 'bg-[#EF4444]' : 'bg-[#FFD066]'
-              }`}
-            />
-            <span
-              className={`absolute -right-2 h-[2px] w-3.5 rounded-full ${
-                personLocked ? 'bg-[#EF4444]' : 'bg-[#FFD066]'
-              }`}
-            />
-            {/* Center precision dot */}
-            <span
-              className={`h-2 w-2 rounded-full ${
-                personLocked ? 'bg-[#EF4444] shadow-[0_0_10px_#EF4444]' : 'bg-[#FFD066]'
-              }`}
-            />
+            {/* CS:GO-style crisp outlined 4-tick dynamic crosshair (green → red on lock → gold on headshot) */}
+            {(() => {
+              const tickColor = headLocked
+                ? '#FFD066'
+                : personLocked
+                ? '#EF4444'
+                : '#4ADE80';
+              const gap = recoil ? 10 : 6;
+              return (
+                <svg viewBox="0 0 60 60" className="h-12 w-12 overflow-visible drop-shadow-[0_0_4px_rgba(0,0,0,0.9)]">
+                  {/* Top tick */}
+                  <line x1="30" y1={30 - gap - 10} x2="30" y2={30 - gap} stroke="#000000" strokeWidth="4.4" strokeLinecap="square" />
+                  <line x1="30" y1={30 - gap - 10} x2="30" y2={30 - gap} stroke={tickColor} strokeWidth="2.2" strokeLinecap="square" />
+                  {/* Bottom tick */}
+                  <line x1="30" y1={30 + gap} x2="30" y2={30 + gap + 10} stroke="#000000" strokeWidth="4.4" strokeLinecap="square" />
+                  <line x1="30" y1={30 + gap} x2="30" y2={30 + gap + 10} stroke={tickColor} strokeWidth="2.2" strokeLinecap="square" />
+                  {/* Left tick */}
+                  <line x1={30 - gap - 10} y1="30" x2={30 - gap} y2="30" stroke="#000000" strokeWidth="4.4" strokeLinecap="square" />
+                  <line x1={30 - gap - 10} y1="30" x2={30 - gap} y2="30" stroke={tickColor} strokeWidth="2.2" strokeLinecap="square" />
+                  {/* Right tick */}
+                  <line x1={30 + gap} y1="30" x2={30 + gap + 10} y2="30" stroke="#000000" strokeWidth="4.4" strokeLinecap="square" />
+                  <line x1={30 + gap} y1="30" x2={30 + gap + 10} y2="30" stroke={tickColor} strokeWidth="2.2" strokeLinecap="square" />
+                  {/* Pinpoint center dot */}
+                  <circle cx="30" cy="30" r="2.6" fill="#000000" />
+                  <circle cx="30" cy="30" r="1.4" fill={tickColor} />
+                </svg>
+              );
+            })()}
             {/* Hitmarker X confirmation */}
             {hitmarker !== 'none' && (
               <svg viewBox="0 0 40 40" className="absolute -inset-2 h-[calc(100%+16px)] w-[calc(100%+16px)]">
