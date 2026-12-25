@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Maximize2, RotateCw } from 'lucide-react';
+import { RotateCw } from 'lucide-react';
 import {
   isPortraitPhoneViewport,
   requestLandscapeFullscreen,
@@ -57,7 +57,7 @@ export const LandscapeGuard: React.FC = () => {
           Rotate to Landscape
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-[#A8B0C8]">
-          CROSSHUNT is built for wide landscape play. Turn your phone sideways for the full camera arena, guns, and thumb controls.
+          Built for wide landscape play. Turn your phone sideways for the full camera arena, guns, and thumb controls.
         </p>
 
         <div className="mt-6 flex flex-col gap-2.5">
@@ -66,8 +66,8 @@ export const LandscapeGuard: React.FC = () => {
             onClick={() => void handleLock()}
             className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#F5B942] text-sm font-bold text-[#08090F] hover:bg-[#FFD066]"
           >
-            <Maximize2 className="h-4 w-4" />
-            <span>Enter Landscape Fullscreen</span>
+            <RotateCw className="h-4 w-4" />
+            <span>Switch to Landscape</span>
           </button>
           <button
             type="button"
@@ -82,41 +82,5 @@ export const LandscapeGuard: React.FC = () => {
         </div>
       </div>
     </div>
-  );
-};
-
-/** Compact optional Fullscreen / Landscape toggle button for headers & HUDs */
-export const LandscapeFullscreenButton: React.FC<{ className?: string }> = ({
-  className = '',
-}) => {
-  const [isFs, setIsFs] = useState(
-    () => typeof document !== 'undefined' && Boolean(document.fullscreenElement)
-  );
-
-  useEffect(() => {
-    const sync = () => setIsFs(Boolean(document.fullscreenElement));
-    document.addEventListener('fullscreenchange', sync);
-    return () => document.removeEventListener('fullscreenchange', sync);
-  }, []);
-
-  const handleClick = async () => {
-    soundEngine.playTap();
-    if (isFs && document.exitFullscreen) {
-      await document.exitFullscreen().catch(() => {});
-    } else {
-      await requestLandscapeFullscreen();
-    }
-  };
-
-  return (
-    <button
-      type="button"
-      onClick={() => void handleClick()}
-      aria-label={isFs ? 'Exit fullscreen landscape' : 'Enter fullscreen landscape'}
-      title={isFs ? 'Exit fullscreen' : 'Landscape fullscreen'}
-      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-[#121521] text-[#CBD2E6] hover:border-white/30 hover:text-white ${className}`}
-    >
-      <Maximize2 className="h-4 w-4" />
-    </button>
   );
 };

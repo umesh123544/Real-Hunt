@@ -18,10 +18,8 @@ import {
   GameSettings,
   PlayerProfile,
 } from '../types/game';
-import { RealHuntLogo } from './RealHuntLogo';
 import { GameArtwork } from './GameArtwork';
 import { AvatarBadge } from './AvatarBadge';
-import { LandscapeFullscreenButton } from './LandscapeGuard';
 import { PWAInstallButton } from './PWAInstallButton';
 import { soundEngine } from '../lib/audio';
 import { requestLandscapeFullscreen } from '../lib/orientation';
@@ -343,8 +341,6 @@ export const GameLauncherScreen: React.FC<GameLauncherScreenProps> = ({
       {/* FLOATING TOP GAME BAR (Minimal, Unboxed, Pure Game App Feel) */}
       <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-between gap-2 px-4 py-2.5 pt-safe px-safe sm:px-6">
         <div className="pointer-events-auto flex items-center gap-2.5">
-          <RealHuntLogo size="sm" />
-          <span className="hidden h-4 w-px bg-white/15 sm:inline-block" aria-hidden="true" />
           <button
             type="button"
             onClick={() => {
@@ -353,8 +349,13 @@ export const GameLauncherScreen: React.FC<GameLauncherScreenProps> = ({
             }}
             className="flex min-h-[38px] items-center gap-2 rounded-xl pr-2 text-left transition-opacity hover:opacity-85"
           >
-            <AvatarBadge avatarId={profile.avatarId} size="sm" className="!h-8 !w-8 shrink-0" />
-            <span className="max-w-[100px] truncate text-xs font-bold text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)] sm:max-w-[140px]">
+            <AvatarBadge
+              avatarId={profile.avatarId}
+              photoUrl={profile.photoUrl}
+              size="sm"
+              className="!h-8 !w-8 shrink-0"
+            />
+            <span className="max-w-[120px] truncate text-xs font-bold text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)] sm:max-w-[160px]">
               {profile.username}
             </span>
           </button>
@@ -400,7 +401,6 @@ export const GameLauncherScreen: React.FC<GameLauncherScreenProps> = ({
           >
             <Trophy className="h-4 w-4" />
           </button>
-          <LandscapeFullscreenButton className="!h-10 !w-10 !border-0 !bg-[#08090F]/65 hover:!bg-[#08090F]/90" />
           <button
             type="button"
             onClick={onToggleMute}

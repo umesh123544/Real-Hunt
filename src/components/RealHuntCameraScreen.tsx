@@ -40,7 +40,6 @@ import {
   MappedDetection,
   RealHuntObjectOverlay,
 } from './RealHuntObjectOverlay';
-import { LandscapeFullscreenButton } from './LandscapeGuard';
 import { requestLandscapeFullscreen } from '../lib/orientation';
 import { soundEngine } from '../lib/audio';
 
@@ -792,7 +791,6 @@ export const RealHuntCameraScreen: React.FC<RealHuntCameraScreenProps> = ({
 
           {/* Right: Controls */}
           <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
-            <LandscapeFullscreenButton className="!h-10 !w-10 sm:!h-11 sm:!w-11 !bg-[#0B0D16]/90" />
             <button
               onClick={onToggleMute}
               aria-label={settings.sfxEnabled ? 'Mute sound' : 'Unmute sound'}

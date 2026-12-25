@@ -20,7 +20,7 @@ export const SplashScreen: React.FC<{ onDone: () => void }> = ({ onDone }) => {
       className="fixed inset-0 flex cursor-pointer items-center justify-center bg-[#08090F] px-safe"
     >
       <div className="animate-screen-enter flex flex-col items-center text-center">
-        <RealHuntLogo size="lg" showTagline />
+        <RealHuntLogo size="lg" />
         <div className="mt-6 h-1 w-48 overflow-hidden rounded-full bg-[#1B1F30]">
           <div className="h-full w-full origin-left bg-gradient-to-r from-[#3B82F6] via-[#8B5CF6] to-[#F5B942] transition-transform duration-1000" />
         </div>
@@ -43,16 +43,15 @@ export const WelcomeScreen: React.FC<{
       {/* Full-bleed twilight plaza key art backdrop */}
       <GameArtwork
         src={GAME_IMAGES.hero}
-        alt="REAL HUNT golden treasure chest and sapphire diamond floating in twilight city plaza"
+        alt="Golden treasure chest and sapphire diamond floating in twilight city plaza"
         className="absolute inset-0 h-full w-full object-cover object-center"
-        fallbackTitle="REAL HUNT"
+        fallbackTitle="Play Now"
       />
       <div className="absolute inset-0 bg-gradient-to-b from-[#08090F]/70 via-[#08090F]/35 to-[#08090F]" />
       <div className="absolute inset-0 bg-gradient-to-r from-[#08090F]/80 via-transparent to-[#08090F]/45" />
 
-      {/* Top minimal brand row */}
-      <div className="relative z-10 flex items-center justify-between px-safe pt-safe">
-        <RealHuntLogo size="sm" />
+      {/* Top minimal bar */}
+      <div className="relative z-10 flex items-center justify-end px-safe pt-safe">
         <button
           onClick={() => {
             soundEngine.unlock();
@@ -133,8 +132,7 @@ export const PlayerSetupScreen: React.FC<{
       <div className="w-full max-w-3xl animate-screen-enter rounded-3xl border border-white/10 bg-[#111420] p-5 sm:p-7">
         <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:items-center sm:gap-7">
           <div>
-            <RealHuntLogo size="sm" />
-            <h1 className="mt-4 font-display text-2xl font-bold text-white sm:text-3xl">
+            <h1 className="font-display text-2xl font-bold text-white sm:text-3xl">
               Create Your Hunter
             </h1>
             <p className="mt-1 text-xs leading-relaxed text-[#A8B0C8] sm:text-sm">

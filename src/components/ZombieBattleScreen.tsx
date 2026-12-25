@@ -35,7 +35,6 @@ import {
 import { SideZoomSlider, SniperScopeOverlay } from './PvpScopeOverlay';
 import { FirstPersonGunHand } from './FirstPersonGunHand';
 import { MatchOutcomeBanner, MatchOutcomeOverlay } from './MatchOutcomeBanner';
-import { LandscapeFullscreenButton } from './LandscapeGuard';
 
 interface ZombieBattleScreenProps {
   profile: PlayerProfile;
@@ -1483,8 +1482,6 @@ export function ZombieBattleScreen({
               <VolumeX className="h-4 w-4 text-[#9CA3AF]" />
             )}
           </button>
-
-          <LandscapeFullscreenButton className="!h-9 !w-9 !rounded-xl !border-white/15 !bg-[#0B0D16]/80" />
 
           <button
             type="button"

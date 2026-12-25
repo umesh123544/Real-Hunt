@@ -30,7 +30,6 @@ import {
 } from '../three/TreasureOverlayScene';
 import { soundEngine } from '../lib/audio';
 import { requestLandscapeFullscreen } from '../lib/orientation';
-import { LandscapeFullscreenButton } from './LandscapeGuard';
 import {
   CenterCollectButton,
   CenterTargetInfo,
@@ -498,7 +497,6 @@ export const CameraGameScreen: React.FC<CameraGameScreenProps> = ({
           </div>
 
           <div className="pointer-events-auto flex items-center gap-1.5">
-            <LandscapeFullscreenButton className="!h-10 !w-10 sm:!h-11 sm:!w-11 !bg-[#0B0D16]/88" />
             <button
               onClick={onToggleMute}
               aria-label={settings.sfxEnabled ? 'Mute sound' : 'Unmute sound'}

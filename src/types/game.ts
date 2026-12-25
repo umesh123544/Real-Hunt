@@ -63,6 +63,9 @@ export interface PlayerProfile {
   unlockedWeapons?: string[];
   equippedWeapon?: string;
   attachedScopes?: string[];
+  photoUrl?: string;
+  email?: string;
+  authProvider?: 'google' | 'guest' | 'local';
   createdAt: string;
 }
 

@@ -675,7 +675,7 @@ export function FirstPersonGunHand({
               : Math.max(Math.min(1, r), boltReloadPull) * rig.slideKickDist;
           rig.slideOrBolt.position.z = kick;
           if (curWeapon.id === 'shotgun') {
-            rig.leftArmGroup.position.set(0, leftHandOffsetY, leftHandOffsetZ + kick * 0.85);
+            rig.leftArmGroup.position.set(0, leftHandOffsetY, leftHandOffsetZ + kick);
           } else {
             rig.leftArmGroup.position.set(0, leftHandOffsetY, leftHandOffsetZ);
           }

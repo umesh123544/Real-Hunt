@@ -23,12 +23,10 @@ import {
   TREASURE_META,
   TreasureKind,
 } from '../types/game';
-import { RealHuntLogo } from './RealHuntLogo';
 import { GameArtwork } from './GameArtwork';
 import { AvatarBadge } from './AvatarBadge';
 import { soundEngine } from '../lib/audio';
 import { generateRoomCode } from '../lib/storage';
-import { LandscapeFullscreenButton } from './LandscapeGuard';
 
 const DAILY_GOAL = 12;
 
@@ -62,9 +60,19 @@ export const DashboardScreen: React.FC<{
     <div className="mx-auto w-full max-w-6xl landscape-shell pb-16 sm:pb-8">
       {/* Top compact header */}
       <header className="flex items-center justify-between gap-3 border-b border-white/8 pb-2.5">
-        <RealHuntLogo size="sm" />
+        <button
+          onClick={() => {
+            soundEngine.playTap();
+            onOpenProfile();
+          }}
+          className="flex min-h-[36px] items-center gap-2 rounded-xl border border-white/10 bg-[#121521] py-0.5 pl-1 pr-2.5 text-left transition-colors hover:border-white/25"
+        >
+          <AvatarBadge avatarId={profile.avatarId} photoUrl={profile.photoUrl} size="sm" className="!h-7 !w-7" />
+          <span className="max-w-[140px] truncate text-xs font-semibold text-white">
+            {profile.username}
+          </span>
+        </button>
         <div className="flex items-center gap-2">
-          <LandscapeFullscreenButton className="!h-9 !w-9" />
           <button
             onClick={() => {
               soundEngine.playTap();
@@ -74,18 +82,6 @@ export const DashboardScreen: React.FC<{
             className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#121521] text-[#CBD2E6] transition-colors hover:border-white/25 hover:text-white"
           >
             <Settings className="h-4 w-4" />
-          </button>
-          <button
-            onClick={() => {
-              soundEngine.playTap();
-              onOpenProfile();
-            }}
-            className="flex min-h-[36px] items-center gap-2 rounded-xl border border-white/10 bg-[#121521] py-0.5 pl-1 pr-2.5 text-left transition-colors hover:border-white/25"
-          >
-            <AvatarBadge avatarId={profile.avatarId} size="sm" className="!h-7 !w-7" />
-            <span className="max-w-[110px] truncate text-xs font-semibold text-white">
-              {profile.username}
-            </span>
           </button>
         </div>
       </header>
@@ -98,7 +94,7 @@ export const DashboardScreen: React.FC<{
           <section className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#111420]">
             <GameArtwork
               src={GAME_IMAGES.hero}
-              alt="REAL HUNT golden chest and diamond key art"
+              alt="Golden chest and diamond key art"
               className="absolute inset-0 h-full w-full object-cover opacity-55"
             />
             <div className="absolute inset-0 bg-gradient-to-r from-[#08090F]/95 via-[#08090F]/72 to-[#08090F]/30" />
@@ -345,7 +341,7 @@ export const DashboardScreen: React.FC<{
             <div className="mt-3 flex items-center justify-between border-t border-white/8 pt-3 text-sm">
               <div className="flex items-center gap-2.5">
                 <span className="font-mono text-xs text-[#FFD066]">01</span>
-                <AvatarBadge avatarId={profile.avatarId} size="sm" className="!h-7 !w-7" />
+                <AvatarBadge avatarId={profile.avatarId} photoUrl={profile.photoUrl} size="sm" className="!h-7 !w-7" />
                 <span className="font-medium text-white truncate max-w-[130px]">
                   {profile.username}
                 </span>
@@ -406,7 +402,6 @@ export const ModeSelectionScreen: React.FC<{
             <p className="text-[11px] text-[#9CA6C2]">Pick your challenge length and mode</p>
           </div>
         </div>
-        <LandscapeFullscreenButton className="!h-10 !w-10" />
       </div>
 
       {/* Difficulty Selector */}
@@ -822,7 +817,7 @@ export const LobbyScreen: React.FC<{
           <div className="mt-2.5 flex flex-col gap-2">
             <div className="flex items-center justify-between rounded-xl border border-[#F5B942]/35 bg-[#161B2D] px-4 py-3">
               <div className="flex items-center gap-3">
-                <AvatarBadge avatarId={profile.avatarId} size="sm" />
+                <AvatarBadge avatarId={profile.avatarId} photoUrl={profile.photoUrl} size="sm" />
                 <div>
                   <div className="text-sm font-semibold text-white">{profile.username}</div>
                   <div className="text-[11px] text-[#FFD066]">Host · Ready on this device</div>

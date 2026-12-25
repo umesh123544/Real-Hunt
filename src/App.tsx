@@ -28,9 +28,10 @@ import {
 } from './lib/storage';
 import { PvpWeaponId } from './lib/pvpWeapons';
 import { soundEngine } from './lib/audio';
+import { requestLandscapeFullscreen } from './lib/orientation';
 import { doc, getDoc } from 'firebase/firestore';
 import { db, subscribeAuth, testFirestoreConnection } from './lib/firebase';
-import { MultiplayerRoomDoc } from './lib/multiplayerService';
+import { MultiplayerRoomDoc, syncPlayerProfile } from './lib/multiplayerService';
 
 const ACTIVE_SESSION_KEY = 'real_hunt_active_session_v1';
 
@@ -92,6 +93,7 @@ import {
   CameraPermissionScreen,
   FirebaseGuideScreen,
   GameResultScreen,
+  ProfileSaveExtras,
   ProfileScreen,
   ScoreboardScreen,
   SettingsScreen,
@@ -135,7 +137,57 @@ export default function App() {
     void testFirestoreConnection();
     return subscribeAuth((user) => {
       setAuthUser(user);
+      if (user && !user.isAnonymous) {
+        setProfile((prev) => {
+          const base = prev ?? createDefaultProfile(user.displayName?.trim().slice(0, 18) || 'Hunter');
+          const hasCustomPhoto = Boolean(base.photoUrl && base.photoUrl.startsWith('data:'));
+          const nextPhoto = hasCustomPhoto ? base.photoUrl : base.photoUrl ?? user.photoURL ?? undefined;
+          const nextEmail = user.email ?? base.email;
+          const nextUsername =
+            base.username === 'Hunter' && user.displayName
+              ? user.displayName.trim().slice(0, 18)
+              : base.username;
+          if (
+            nextPhoto === base.photoUrl &&
+            nextEmail === base.email &&
+            nextUsername === base.username &&
+            base.authProvider === 'google'
+          ) {
+            return prev;
+          }
+          const updated: PlayerProfile = {
+            ...base,
+            username: nextUsername,
+            photoUrl: nextPhoto,
+            email: nextEmail,
+            authProvider: 'google',
+          };
+          saveProfile(updated);
+          return updated;
+        });
+      }
     });
+  }, []);
+
+  // Always keep the game in fullscreen mode (auto-enter on load + silently re-enter on user gestures)
+  useEffect(() => {
+    void requestLandscapeFullscreen();
+    const ensureFullscreen = (ev: Event) => {
+      if (document.fullscreenElement) return;
+      const target = ev.target as HTMLElement | null;
+      if (target && target.tagName === 'INPUT' && (target as HTMLInputElement).type === 'file') {
+        return;
+      }
+      void requestLandscapeFullscreen();
+    };
+    window.addEventListener('pointerdown', ensureFullscreen, { capture: true, passive: true });
+    window.addEventListener('touchstart', ensureFullscreen, { capture: true, passive: true });
+    window.addEventListener('click', ensureFullscreen, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', ensureFullscreen, { capture: true });
+      window.removeEventListener('touchstart', ensureFullscreen, { capture: true });
+      window.removeEventListener('click', ensureFullscreen, { capture: true });
+    };
   }, []);
 
   // Refresh recovery: restore active shared match or lobby without restarting the match
@@ -250,13 +302,34 @@ export default function App() {
   );
 
   const handleSaveProfile = useCallback(
-    (username: string, avatarId: AvatarId) => {
-      const base = profile ?? createDefaultProfile(username);
-      const updated: PlayerProfile = { ...base, username, avatarId };
+    (username: string, avatarId: AvatarId, extras?: ProfileSaveExtras) => {
+      const base = profileRef.current ?? createDefaultProfile(username);
+      const updated: PlayerProfile = {
+        ...base,
+        username,
+        avatarId,
+        photoUrl:
+          extras && 'photoUrl' in extras
+            ? extras.photoUrl === null
+              ? undefined
+              : extras.photoUrl ?? base.photoUrl
+            : base.photoUrl,
+        email:
+          extras && 'email' in extras
+            ? extras.email === null
+              ? undefined
+              : extras.email ?? base.email
+            : base.email,
+        authProvider: extras?.authProvider ?? base.authProvider,
+      };
+      profileRef.current = updated;
       setProfile(updated);
       saveProfile(updated);
+      if (authUser) {
+        void syncPlayerProfile(updated).catch(() => {});
+      }
     },
-    [profile]
+    [authUser]
   );
 
   const handleStartGame = useCallback((withCamera: boolean) => {
@@ -603,6 +676,7 @@ export default function App() {
       {screen === AppScreen.Profile && (
         <ProfileScreen
           profile={activeProfile}
+          authUser={authUser}
           onSaveProfile={handleSaveProfile}
           onBack={() => setScreen(AppScreen.Dashboard)}
         />

@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { AvatarId, GAME_IMAGES } from '../types/game';
 import { GameArtwork } from './GameArtwork';
 
 interface AvatarBadgeProps {
   avatarId: AvatarId;
+  photoUrl?: string | null;
   size?: 'sm' | 'md' | 'lg';
   className?: string;
 }
@@ -41,22 +42,41 @@ export const AVATAR_OPTIONS = Object.values(AvatarId).map((id) => ({
 
 export const AvatarBadge: React.FC<AvatarBadgeProps> = ({
   avatarId,
+  photoUrl,
   size = 'md',
   className = '',
 }) => {
   const style = AVATAR_STYLES[avatarId] ?? AVATAR_STYLES[AvatarId.Explorer];
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [photoUrl]);
+
   const dim =
     size === 'sm' ? 'h-10 w-10' : size === 'lg' ? 'h-20 w-20' : 'h-12 w-12';
+
+  const showPhoto = Boolean(photoUrl && !imgFailed);
 
   return (
     <div
       className={`relative shrink-0 overflow-hidden rounded-full bg-[#141724] ring-2 ${style.ring} ${dim} ${className}`}
     >
-      <GameArtwork
-        src={GAME_IMAGES.avatarDefault}
-        alt={`${style.label} avatar`}
-        className={`h-full w-full object-cover ${style.filterClass}`}
-      />
+      {showPhoto ? (
+        <img
+          src={photoUrl!}
+          alt="Player profile"
+          referrerPolicy="no-referrer"
+          onError={() => setImgFailed(true)}
+          className="h-full w-full object-cover object-center"
+        />
+      ) : (
+        <GameArtwork
+          src={GAME_IMAGES.avatarDefault}
+          alt={`${style.label} avatar`}
+          className={`h-full w-full object-cover ${style.filterClass}`}
+        />
+      )}
     </div>
   );
 };

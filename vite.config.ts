@@ -25,7 +25,7 @@ export default defineConfig(() => {
             'Lock · Shoot · Loot. Full-screen landscape camera 1v1 PvP gun battle, real-object hunt, and hide & seek.',
           start_url: '/',
           scope: '/',
-          display: 'standalone',
+          display: 'fullscreen',
           orientation: 'landscape',
           background_color: '#08090F',
           theme_color: '#08090F',

@@ -17,7 +17,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
     if (variant === 'settings') {
       return (
         <div className="rounded-xl border border-[#34D399]/30 bg-[#34D399]/10 px-3 py-2 text-xs font-medium text-[#6EE7B7]">
-          CROSSHUNT is installed on this device.
+          App is installed on this device.
         </div>
       );
     }
@@ -44,7 +44,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         <button
           type="button"
           onClick={() => void handleClick()}
-          aria-label="Install CROSSHUNT app"
+          aria-label="Install game app"
           className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[#F5B942] px-3 text-xs font-extrabold text-[#08090F] transition-transform hover:bg-[#FFD066] active:scale-95 whitespace-nowrap"
         >
           <Download className="h-3.5 w-3.5" />
@@ -59,7 +59,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           <Download className="h-4 w-4" />
           <span>
             {isInstallable
-              ? 'Install CROSSHUNT App'
+              ? 'Install Game App'
               : isIOS
               ? 'Install on iPhone / iPad'
               : 'How to Install App'}
@@ -71,7 +71,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Install CROSSHUNT"
+          aria-label="Install game"
           className="fixed inset-0 z-[90] flex items-center justify-center bg-[#08090F]/85 p-4 landscape-shell"
         >
           <div className="w-full max-w-sm rounded-3xl border border-white/15 bg-[#111420] p-5 text-left shadow-2xl">
@@ -79,12 +79,12 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               <div className="flex items-center gap-2.5">
                 <img
                   src="/pwa-192x192.png"
-                  alt="CROSSHUNT"
+                  alt="App icon"
                   className="h-11 w-11 rounded-xl border border-[#F5B942]/40 object-cover"
                 />
                 <div>
                   <h3 className="font-display text-base font-extrabold text-white">
-                    Install CROSSHUNT
+                    Install Game App
                   </h3>
                   <p className="text-[11px] text-[#9CA6C2]">
                     Full-screen landscape game app
@@ -119,7 +119,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                 <li className="flex items-center gap-2">
                   <span className="font-mono font-bold text-[#FFD066]">3.</span>
                   <span>
-                    Open <strong className="text-white">CROSSHUNT</strong> from your Home Screen.
+                    Open the <strong className="text-white">Game App</strong> from your Home Screen.
                   </span>
                 </li>
               </ol>
@@ -135,7 +135,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                 </li>
                 <li className="flex items-center gap-2">
                   <span className="font-mono font-bold text-[#FFD066]">3.</span>
-                  <span>Launch CROSSHUNT full-screen like a native game.</span>
+                  <span>Launch full-screen like a native game.</span>
                 </li>
               </ol>
             )}

@@ -58,7 +58,6 @@ import {
 } from './PvpCombatVfx';
 import { SideZoomSlider, SniperScopeOverlay } from './PvpScopeOverlay';
 import { FirstPersonGunHand } from './FirstPersonGunHand';
-import { LandscapeFullscreenButton } from './LandscapeGuard';
 import { AvatarBadge } from './AvatarBadge';
 import { requestLandscapeFullscreen } from '../lib/orientation';
 import { soundEngine } from '../lib/audio';
@@ -1956,7 +1955,6 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
             >
               <LocateFixed className="h-4 w-4" />
             </button>
-            <LandscapeFullscreenButton className="!h-10 !w-10 !bg-[#0B0D16]/85 sm:!h-11 sm:!w-11" />
             <button
               type="button"
               onClick={onToggleMute}
