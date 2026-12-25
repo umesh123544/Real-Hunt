@@ -514,7 +514,8 @@ export function FirstPersonGunHand({
     bounceLight.position.set(0.6, -1.8, 1.4);
     scene.add(bounceLight);
 
-    const mats = createGunMaterials();
+    const maxAniso = renderer.capabilities.getMaxAnisotropy();
+    const mats = createGunMaterials(maxAniso);
     const s = stateRef.current;
     s.scene = scene;
     s.mats = mats;
@@ -685,6 +686,17 @@ export function FirstPersonGunHand({
 
         if (rig.magazine) {
           rig.magazine.position.y = magOffsetY;
+        }
+
+        // Physical trigger-finger squeeze inward onto the steel trigger blade on every shot
+        if (rig.triggerFingerGroup) {
+          rig.triggerFingerGroup.rotation.y = Math.min(0.16, r * 0.14);
+        }
+
+        // Live sweeping orange second hand on the left tactical field wristwatch
+        if (rig.watchSecondHand) {
+          const secs = Date.now() / 1000;
+          rig.watchSecondHand.rotation.y = -(secs % 60) * ((Math.PI * 2) / 60);
         }
       }
 

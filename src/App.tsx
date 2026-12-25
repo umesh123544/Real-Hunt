@@ -28,7 +28,7 @@ import {
 } from './lib/storage';
 import { PvpWeaponId } from './lib/pvpWeapons';
 import { soundEngine } from './lib/audio';
-import { requestLandscapeFullscreen } from './lib/orientation';
+import { isFullscreenActive, requestLandscapeFullscreen } from './lib/orientation';
 import { doc, getDoc } from 'firebase/firestore';
 import { db, subscribeAuth, testFirestoreConnection } from './lib/firebase';
 import { MultiplayerRoomDoc, syncPlayerProfile } from './lib/multiplayerService';
@@ -169,24 +169,42 @@ export default function App() {
     });
   }, []);
 
-  // Always keep the game in fullscreen mode (auto-enter on load + silently re-enter on user gestures)
+  // Always keep the game in immersive fullscreen mode (auto-enter + reliable gesture re-entry)
   useEffect(() => {
-    void requestLandscapeFullscreen();
+    let inFlight = false;
+    const triggerFullscreen = () => {
+      if (inFlight || isFullscreenActive()) return;
+      inFlight = true;
+      void requestLandscapeFullscreen().finally(() => {
+        inFlight = false;
+      });
+    };
+
+    triggerFullscreen();
+
     const ensureFullscreen = (ev: Event) => {
-      if (document.fullscreenElement) return;
+      if (isFullscreenActive()) return;
       const target = ev.target as HTMLElement | null;
       if (target && target.tagName === 'INPUT' && (target as HTMLInputElement).type === 'file') {
         return;
       }
-      void requestLandscapeFullscreen();
+      triggerFullscreen();
     };
-    window.addEventListener('pointerdown', ensureFullscreen, { capture: true, passive: true });
-    window.addEventListener('touchstart', ensureFullscreen, { capture: true, passive: true });
-    window.addEventListener('click', ensureFullscreen, { capture: true, passive: true });
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        triggerFullscreen();
+      }
+    };
+
+    // Android Chrome reliably grants transient activation on click & touchend (not passive pointerdown)
+    window.addEventListener('touchend', ensureFullscreen, { capture: true });
+    window.addEventListener('click', ensureFullscreen, { capture: true });
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      window.removeEventListener('pointerdown', ensureFullscreen, { capture: true });
-      window.removeEventListener('touchstart', ensureFullscreen, { capture: true });
+      window.removeEventListener('touchend', ensureFullscreen, { capture: true });
       window.removeEventListener('click', ensureFullscreen, { capture: true });
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, []);
 

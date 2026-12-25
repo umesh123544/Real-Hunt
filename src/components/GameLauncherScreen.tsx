@@ -219,17 +219,17 @@ export const GameLauncherScreen: React.FC<GameLauncherScreenProps> = ({
                 className="pointer-events-none absolute inset-0"
               />
 
-              {/* Slide Content Anchored Bottom-Left & Action Right */}
-              <div className="relative z-10 flex h-full w-full flex-col justify-end px-5 pb-16 pt-16 sm:px-14 sm:pb-20 pt-safe px-safe">
+              {/* Slide Content Anchored Bottom-Left & Action Right with guaranteed header/rail clearance */}
+              <div className="relative z-10 flex h-full w-full flex-col justify-end pt-[max(4.5rem,calc(env(safe-area-inset-top)+3.75rem))] pb-[max(3.75rem,calc(env(safe-area-inset-bottom)+3.25rem))] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] sm:px-12 sm:pb-16">
                 <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                   <div className="max-w-xl">
                     <p
                       style={{ color: slide.accent }}
-                      className="text-xs font-extrabold uppercase tracking-[0.14em]"
+                      className="text-[11px] font-extrabold uppercase tracking-[0.14em] sm:text-xs"
                     >
                       {slide.kicker}
                     </p>
-                    <h1 className="mt-1 font-display text-4xl font-extrabold leading-[1.0] tracking-tight text-white drop-shadow-[0_6px_24px_rgba(0,0,0,0.85)] sm:text-6xl">
+                    <h1 className="mt-1 font-display text-3xl font-extrabold leading-[1.02] tracking-tight text-white drop-shadow-[0_6px_24px_rgba(0,0,0,0.85)] sm:text-5xl">
                       {slide.title}
                     </h1>
                     <p className="mt-2 text-xs font-semibold text-[#E5E7EB]/90 sm:text-sm">
@@ -339,7 +339,7 @@ export const GameLauncherScreen: React.FC<GameLauncherScreenProps> = ({
       </div>
 
       {/* FLOATING TOP GAME BAR (Minimal, Unboxed, Pure Game App Feel) */}
-      <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-between gap-2 px-4 py-2.5 pt-safe px-safe sm:px-6">
+      <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-between gap-2 pb-2 pt-[max(0.6rem,env(safe-area-inset-top))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))]">
         <div className="pointer-events-auto flex items-center gap-2.5">
           <button
             type="button"
@@ -430,7 +430,7 @@ export const GameLauncherScreen: React.FC<GameLauncherScreenProps> = ({
       {/* FLOATING BOTTOM GAME SWITCHER RAIL (Swipe hint + quick jump) */}
       <nav
         aria-label="Choose game mode"
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex items-center justify-center pb-3 pb-safe px-safe"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex items-center justify-center pb-[max(0.65rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]"
       >
         <div className="no-scrollbar pointer-events-auto flex max-w-full flex-nowrap items-center gap-4 overflow-x-auto px-4 sm:gap-7">
           {GAME_SLIDES.map((slide, idx) => {

@@ -25,6 +25,7 @@ export default defineConfig(() => {
             'Lock · Shoot · Loot. Full-screen landscape camera 1v1 PvP gun battle, real-object hunt, and hide & seek.',
           start_url: '/',
           scope: '/',
+          display_override: ['fullscreen', 'standalone'],
           display: 'fullscreen',
           orientation: 'landscape',
           background_color: '#08090F',
@@ -51,7 +52,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+          maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           runtimeCaching: [
             {

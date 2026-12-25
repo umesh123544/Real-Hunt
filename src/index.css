@@ -29,6 +29,9 @@
   html,
   body,
   #root {
+    margin: 0;
+    padding: 0;
+    width: 100%;
     min-height: 100%;
     min-height: 100dvh;
     background-color: #08090f;
@@ -57,9 +60,8 @@
     padding-top: max(0.6rem, env(safe-area-inset-top));
     padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
   }
-}
 
-@layer utilities {
+  /* Safe-area defaults kept in components layer so explicit Tailwind utilities (e.g. pt-16, sm:px-14) always win */
   .pb-safe {
     padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
   }
@@ -84,6 +86,9 @@
   .pb-safe-nav {
     padding-bottom: calc(4.25rem + env(safe-area-inset-bottom));
   }
+}
+
+@layer utilities {
 
   .no-scrollbar::-webkit-scrollbar {
     display: none;
