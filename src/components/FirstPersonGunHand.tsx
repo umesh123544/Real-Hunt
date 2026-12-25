@@ -1,5 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { PvpWeaponId, PvpWeaponSpec } from '../lib/pvpWeapons';
+import { useEffect, useRef } from 'react';
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { PvpWeaponSpec } from '../lib/pvpWeapons';
+import { createGunMaterials, GunMaterialLib } from '../lib/fpGun3dMaterials';
+import { buildWeaponRig3D, WeaponRig3D } from '../lib/fpGun3dModels';
 
 interface FirstPersonGunHandProps {
   weapon: PvpWeaponSpec;
@@ -13,142 +17,213 @@ interface FirstPersonGunHandProps {
   targetLocked?: boolean;
 }
 
-interface WeaponViewAsset {
-  src: string;
-  muzzleLeftPct: number;
-  muzzleTopPct: number;
-  shellLeftPct: number;
-  shellTopPct: number;
-  wrapperClass: string;
-  pivotOrigin: string;
-  flashScale: number;
-  imgFilter?: string;
+interface EjectedShell {
+  mesh: THREE.Mesh;
+  vel: THREE.Vector3;
+  rotVel: THREE.Vector3;
+  age: number;
+  life: number;
 }
 
-const WEAPON_ASSETS: Record<PvpWeaponId, WeaponViewAsset> = {
-  pistol: {
-    src: '/assets/weapons/fp_pistol.webp',
-    muzzleLeftPct: 48,
-    muzzleTopPct: 43,
-    shellLeftPct: 58,
-    shellTopPct: 44,
-    wrapperClass:
-      'pointer-events-none fixed bottom-0 right-[10%] z-[22] w-[260px] overflow-visible select-none sm:right-[16%] sm:w-[340px] md:w-[395px]',
-    pivotOrigin: '60% 96%',
-    flashScale: 0.78,
-  },
-  smg: {
-    src: '/assets/weapons/fp_smg.webp',
-    muzzleLeftPct: 8,
-    muzzleTopPct: 24,
-    shellLeftPct: 54,
-    shellTopPct: 38,
-    wrapperClass:
-      'pointer-events-none fixed bottom-0 right-[-2%] z-[22] w-[320px] overflow-visible select-none sm:right-0 sm:w-[440px] md:w-[520px]',
-    pivotOrigin: '80% 96%',
-    flashScale: 0.85,
-  },
-  rifle: {
-    src: '/assets/weapons/fp_rifle.webp',
-    muzzleLeftPct: 4,
-    muzzleTopPct: 22,
-    shellLeftPct: 46,
-    shellTopPct: 36,
-    wrapperClass:
-      'pointer-events-none fixed bottom-0 right-[-3%] z-[22] w-[345px] overflow-visible select-none sm:right-0 sm:w-[475px] md:w-[560px]',
-    pivotOrigin: '82% 96%',
-    flashScale: 1.08,
-  },
-  shotgun: {
-    src: '/assets/weapons/fp_shotgun.webp',
-    muzzleLeftPct: 3,
-    muzzleTopPct: 22,
-    shellLeftPct: 52,
-    shellTopPct: 38,
-    wrapperClass:
-      'pointer-events-none fixed bottom-0 right-[-3%] z-[22] w-[355px] overflow-visible select-none sm:right-0 sm:w-[490px] md:w-[575px]',
-    pivotOrigin: '82% 96%',
-    flashScale: 1.25,
-  },
-  lmg: {
-    src: '/assets/weapons/fp_lmg.webp',
-    muzzleLeftPct: 4,
-    muzzleTopPct: 27,
-    shellLeftPct: 52,
-    shellTopPct: 34,
-    wrapperClass:
-      'pointer-events-none fixed bottom-0 right-[-3%] z-[22] w-[355px] overflow-visible select-none sm:right-0 sm:w-[490px] md:w-[575px]',
-    pivotOrigin: '82% 96%',
-    flashScale: 1.15,
-  },
-  m24: {
-    src: '/assets/weapons/fp_sniper.webp',
-    muzzleLeftPct: 6,
-    muzzleTopPct: 27,
-    shellLeftPct: 52,
-    shellTopPct: 42,
-    wrapperClass:
-      'pointer-events-none fixed bottom-0 right-[-3%] z-[22] w-[345px] overflow-visible select-none sm:right-0 sm:w-[475px] md:w-[560px]',
-    pivotOrigin: '80% 96%',
-    flashScale: 1.18,
-  },
-  sniper: {
-    src: '/assets/weapons/fp_sniper.webp',
-    muzzleLeftPct: 6,
-    muzzleTopPct: 27,
-    shellLeftPct: 52,
-    shellTopPct: 42,
-    wrapperClass:
-      'pointer-events-none fixed bottom-0 right-[-3%] z-[22] w-[350px] overflow-visible select-none sm:right-0 sm:w-[485px] md:w-[570px]',
-    pivotOrigin: '80% 96%',
-    flashScale: 1.32,
-    imgFilter: 'hue-rotate(18deg) saturate(1.16) contrast(1.06)',
-  },
-};
-
-const ALL_PRELOAD_SRCS = Array.from(
-  new Set(Object.values(WEAPON_ASSETS).map((a) => a.src))
-);
+interface SmokeWisp {
+  sprite: THREE.Sprite;
+  vel: THREE.Vector3;
+  age: number;
+  life: number;
+  startScale: number;
+  endScale: number;
+}
 
 /**
- * Photorealistic CS-style first-person weapon & gloved hands viewmodel using
- * crisp transparent WebP renders derived from the user's reference screenshots.
- * Full gesture & camera tracking:
- *  - Exact atan2 barrel aiming + 3D perspective pitch/yaw (rotateX / rotateY / rotateZ)
- *  - Wide responsive drag translation + subtle swipe wrist lag
- *  - Relative mobile gyroscope camera tilt (deviceorientation, Android/Chrome)
- *  - Target-lock stabilization
- *  - Volumetric orange muzzle fireball, smoke plume, hot embers & dynamic warm light bounce
+ * Soft drifting translucent propellant smoke texture for barrel/ejection wisps.
+ */
+function createSmokeTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const c = size / 2;
+  const g = ctx.createRadialGradient(c, c, 4, c, c, c);
+  g.addColorStop(0, 'rgba(226,232,240,0.42)');
+  g.addColorStop(0.42, 'rgba(148,163,184,0.22)');
+  g.addColorStop(0.76, 'rgba(71,85,105,0.08)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Generates a crisp radial burst canvas texture for the additive 3D muzzle flash planes.
+ */
+function createMuzzleFlashTexture(isSniper: boolean): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const c = size / 2;
+
+  const grad = ctx.createRadialGradient(c, c, 2, c, c, c);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.18, isSniper ? 'rgba(186,230,253,0.95)' : 'rgba(254,240,138,0.95)');
+  grad.addColorStop(0.45, isSniper ? 'rgba(56,189,248,0.68)' : 'rgba(249,115,22,0.72)');
+  grad.addColorStop(0.75, isSniper ? 'rgba(14,165,233,0.18)' : 'rgba(194,65,12,0.2)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Sharp spiky flame rays for CS-style muzzle blast silhouette
+  ctx.save();
+  ctx.translate(c, c);
+  for (let i = 0; i < 10; i++) {
+    ctx.rotate((Math.PI * 2) / 10 + (Math.random() - 0.5) * 0.14);
+    const len = c * (0.58 + Math.random() * 0.38);
+    const w = 10 + Math.random() * 14;
+    const g = ctx.createLinearGradient(0, 0, len, 0);
+    g.addColorStop(0, 'rgba(255,255,240,0.95)');
+    g.addColorStop(0.5, isSniper ? 'rgba(125,211,252,0.6)' : 'rgba(251,146,60,0.62)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(0, -w * 0.45);
+    ctx.lineTo(len, 0);
+    ctx.lineTo(0, w * 0.45);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Generates an elongated axial cone flash texture viewed from the side/3-quarter angle.
+ */
+function createMuzzleConeTexture(isSniper: boolean): THREE.CanvasTexture {
+  const w = 256;
+  const h = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  const g = ctx.createLinearGradient(0, h / 2, w, h / 2);
+  g.addColorStop(0, 'rgba(255,255,255,0.98)');
+  g.addColorStop(0.28, isSniper ? 'rgba(186,230,253,0.85)' : 'rgba(251,191,36,0.88)');
+  g.addColorStop(0.65, isSniper ? 'rgba(56,189,248,0.42)' : 'rgba(234,88,12,0.45)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(4, h * 0.46);
+  ctx.quadraticCurveTo(w * 0.45, h * 0.08, w - 6, h * 0.5);
+  ctx.quadraticCurveTo(w * 0.45, h * 0.92, 4, h * 0.54);
+  ctx.closePath();
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Live Three.js WebGL first-person weapon & gloved hands viewmodel rendered on a
+ * transparent full-screen canvas over the camera feed.
+ *
+ * Key guarantees:
+ *  - Real PBR 3D steel, walnut wood, polymer, leather/camo gloves, skin wrists & glass optic scope
+ *  - Long continuous TubeGeometry forearms anchored behind & below the camera (NEVER detaches or shows stumps)
+ *  - Smooth damped aim tracking (aimXPct/aimYPct + mobile gyroscope tilt + target lock)
+ *  - Dynamic orange/blue muzzle flash planes + live PointLight illuminating the 3D gun metal & gloves
+ *  - Real tumbling 3D brass & red 12-gauge shell casings ejected with gravity
+ *  - Multi-stage animated 3D reload (weapon tilt, mag drop/insert, left hand swap, slide/bolt/pump rack)
  */
 export function FirstPersonGunHand({
   weapon,
   ammo,
   reloading,
   reloadKey,
-  firing,
   fireCount,
   aimXPct,
   aimYPct,
   targetLocked = false,
 }: FirstPersonGunHandProps) {
-  const asset = WEAPON_ASSETS[weapon.id];
-  const lowAmmoThreshold = Math.max(2, Math.ceil(weapon.magSize * 0.25));
-  const isLowAmmo = !reloading && ammo > 0 && ammo <= lowAmmoThreshold;
-  const isEmpty = !reloading && ammo <= 0;
+  const hostRef = useRef<HTMLDivElement | null>(null);
 
-  // Quietly preload all weapon cutouts so mid-match switching is instant
-  useEffect(() => {
-    ALL_PRELOAD_SRCS.forEach((src) => {
-      const img = new Image();
-      img.src = src;
-    });
-  }, []);
+  // Latest React props mirrored into refs so the WebGL render loop never restarts on every frame
+  const aimRef = useRef({ x: aimXPct, y: aimYPct, locked: targetLocked });
+  const weaponRef = useRef(weapon);
+  const reloadRef = useRef({ reloading, reloadKey, startedAt: 0 });
+  const gyroRef = useRef({ x: 0, y: 0 });
 
-  // Relative mobile camera tilt (gyroscope) — zero popups, safe no-op on desktop
-  const [gyroOffset, setGyroOffset] = useState({ x: 0, y: 0 });
-  const gyroBaseRef = useRef<{ beta: number; gamma: number } | null>(null);
-  const gyroSmoothRef = useRef({ x: 0, y: 0 });
+  // Live imperative handles shared between weapon rebuild effect and render loop
+  const stateRef = useRef<{
+    scene: THREE.Scene | null;
+    mats: GunMaterialLib | null;
+    rig: WeaponRig3D | null;
+    flashGroup: THREE.Group | null;
+    flashLight: THREE.PointLight | null;
+    flashTexWarm: THREE.CanvasTexture | null;
+    flashTexCool: THREE.CanvasTexture | null;
+    coneTexWarm: THREE.CanvasTexture | null;
+    coneTexCool: THREE.CanvasTexture | null;
+    smokeTex: THREE.CanvasTexture | null;
+    shellGeo: THREE.CylinderGeometry | null;
+    keyLight: THREE.DirectionalLight | null;
+    shells: EjectedShell[];
+    smokeWisps: SmokeWisp[];
+    recoilAmount: number;
+    flashTimer: number;
+    pumpTimer: number;
+    lastFireCount: number;
+    lastReloadKey: number;
+  }>({
+    scene: null,
+    mats: null,
+    rig: null,
+    flashGroup: null,
+    flashLight: null,
+    flashTexWarm: null,
+    flashTexCool: null,
+    coneTexWarm: null,
+    coneTexCool: null,
+    smokeTex: null,
+    shellGeo: null,
+    keyLight: null,
+    shells: [],
+    smokeWisps: [],
+    recoilAmount: 0,
+    flashTimer: 0,
+    pumpTimer: 0,
+    lastFireCount: fireCount,
+    lastReloadKey: reloadKey,
+  });
 
+  // Sync volatile props into refs cleanly
+  aimRef.current.x = aimXPct;
+  aimRef.current.y = aimYPct;
+  aimRef.current.locked = targetLocked;
+  weaponRef.current = weapon;
+
+  if (reloading && reloadKey !== stateRef.current.lastReloadKey) {
+    stateRef.current.lastReloadKey = reloadKey;
+    reloadRef.current = { reloading: true, reloadKey, startedAt: performance.now() };
+  } else if (reloading && !reloadRef.current.reloading) {
+    reloadRef.current = { reloading: true, reloadKey, startedAt: performance.now() };
+  } else if (!reloading && reloadRef.current.reloading) {
+    reloadRef.current.reloading = false;
+  }
+
+  // Subtle mobile gyroscope camera tilt (Android Chrome — zero popups, safe no-op on desktop)
   useEffect(() => {
     if (typeof window === 'undefined' || !('DeviceOrientationEvent' in window)) return;
     const hasAutoAccess =
@@ -156,210 +231,600 @@ export function FirstPersonGunHand({
         .requestPermission !== 'function';
     if (!hasAutoAccess) return;
 
-    const handleOrientation = (e: DeviceOrientationEvent) => {
+    let baseBeta: number | null = null;
+    let baseGamma: number | null = null;
+
+    const onOrientation = (e: DeviceOrientationEvent) => {
       if (e.beta === null || e.gamma === null) return;
-      if (!gyroBaseRef.current) {
-        gyroBaseRef.current = { beta: e.beta, gamma: e.gamma };
+      if (baseBeta === null || baseGamma === null) {
+        baseBeta = e.beta;
+        baseGamma = e.gamma;
         return;
       }
-      gyroBaseRef.current.beta += (e.beta - gyroBaseRef.current.beta) * 0.015;
-      gyroBaseRef.current.gamma += (e.gamma - gyroBaseRef.current.gamma) * 0.015;
+      baseBeta += (e.beta - baseBeta) * 0.015;
+      baseGamma += (e.gamma - baseGamma) * 0.015;
+      const dGamma = Math.max(-18, Math.min(18, e.gamma - baseGamma));
+      const dBeta = Math.max(-15, Math.min(15, e.beta - baseBeta));
+      gyroRef.current.x = dGamma / 18;
+      gyroRef.current.y = dBeta / 15;
+    };
 
-      const dGamma = Math.max(-18, Math.min(18, e.gamma - gyroBaseRef.current.gamma));
-      const dBeta = Math.max(-16, Math.min(16, e.beta - gyroBaseRef.current.beta));
+    window.addEventListener('deviceorientation', onOrientation, true);
+    return () => window.removeEventListener('deviceorientation', onOrientation, true);
+  }, []);
 
-      const targetX = dGamma * 1.4;
-      const targetY = dBeta * 1.1;
-      const nextX = gyroSmoothRef.current.x + (targetX - gyroSmoothRef.current.x) * 0.28;
-      const nextY = gyroSmoothRef.current.y + (targetY - gyroSmoothRef.current.y) * 0.28;
-      if (
-        Math.abs(nextX - gyroSmoothRef.current.x) > 0.15 ||
-        Math.abs(nextY - gyroSmoothRef.current.y) > 0.15
-      ) {
-        gyroSmoothRef.current = { x: nextX, y: nextY };
-        setGyroOffset({ x: nextX, y: nextY });
+  // Helper to attach/rebuild active weapon rig inside the live scene
+  const rebuildRig = (targetWeapon: PvpWeaponSpec) => {
+    const s = stateRef.current;
+    if (!s.scene || !s.mats) return;
+
+    if (s.rig) {
+      if (s.flashGroup && s.flashGroup.parent) {
+        s.flashGroup.parent.remove(s.flashGroup);
+      }
+      s.scene.remove(s.rig.root);
+      s.rig.dispose();
+      s.rig = null;
+    }
+
+    const rig = buildWeaponRig3D(targetWeapon.id, s.mats);
+    s.scene.add(rig.root);
+    s.rig = rig;
+
+    // Attach dynamic 3D muzzle flash group + PointLight directly to the barrel muzzle tip
+    const isSniper = targetWeapon.id === 'sniper' || targetWeapon.id === 'm24';
+    const flashGroup = new THREE.Group();
+    const starTex = isSniper ? s.flashTexCool : s.flashTexWarm;
+    const coneTex = isSniper ? s.coneTexCool : s.coneTexWarm;
+
+    if (starTex && coneTex) {
+      const flashScale =
+        targetWeapon.id === 'shotgun'
+          ? 0.42
+          : targetWeapon.id === 'sniper' || targetWeapon.id === 'm24'
+          ? 0.4
+          : targetWeapon.id === 'lmg'
+          ? 0.36
+          : targetWeapon.id === 'rifle'
+          ? 0.34
+          : 0.25;
+
+      const starMat = new THREE.MeshBasicMaterial({
+        map: starTex,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const starFront = new THREE.Mesh(new THREE.PlaneGeometry(flashScale, flashScale), starMat);
+      starFront.position.set(0, 0, -0.02);
+      flashGroup.add(starFront);
+
+      const coneMat = new THREE.MeshBasicMaterial({
+        map: coneTex,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const coneH = new THREE.Mesh(
+        new THREE.PlaneGeometry(flashScale * 1.45, flashScale * 0.7),
+        coneMat
+      );
+      coneH.rotation.y = Math.PI / 2;
+      coneH.position.set(0, 0, -flashScale * 0.62);
+      flashGroup.add(coneH);
+
+      const coneV = new THREE.Mesh(
+        new THREE.PlaneGeometry(flashScale * 1.45, flashScale * 0.7),
+        coneMat
+      );
+      coneV.rotation.y = Math.PI / 2;
+      coneV.rotation.x = Math.PI / 2;
+      coneV.position.set(0, 0, -flashScale * 0.62);
+      flashGroup.add(coneV);
+    }
+
+    const flashLight = new THREE.PointLight(isSniper ? 0x93c5fd : 0xffa43b, 0, 5.5, 1.8);
+    flashLight.position.set(0, 0.04, -0.06);
+    flashGroup.add(flashLight);
+
+    flashGroup.visible = false;
+    rig.muzzleTip.add(flashGroup);
+
+    // Dispose old flash meshes if swapping guns
+    if (s.flashGroup) {
+      s.flashGroup.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.geometry.dispose();
+          if (obj.material instanceof THREE.Material) obj.material.dispose();
+        }
+      });
+    }
+
+    s.flashGroup = flashGroup;
+    s.flashLight = flashLight;
+  };
+
+  // Trigger recoil kick, muzzle flash burst & real 3D tumbling shell casing on every shot
+  useEffect(() => {
+    const s = stateRef.current;
+    if (fireCount <= s.lastFireCount) {
+      s.lastFireCount = fireCount;
+      return;
+    }
+    s.lastFireCount = fireCount;
+
+    const w = weaponRef.current;
+    s.recoilAmount = Math.min(1.35, s.recoilAmount + (w.id === 'shotgun' ? 1.15 : w.id === 'sniper' || w.id === 'm24' ? 1.25 : 0.85));
+    s.flashTimer = w.id === 'shotgun' ? 0.11 : 0.085;
+    if (w.id === 'shotgun') {
+      s.pumpTimer = 0.34;
+    }
+
+    if (s.flashGroup) {
+      s.flashGroup.visible = true;
+      s.flashGroup.rotation.z = Math.random() * Math.PI * 2;
+      const sc = 0.9 + Math.random() * 0.32;
+      s.flashGroup.scale.set(sc, sc, sc);
+    }
+
+    // Spawn real 3D ejected brass or red 12ga shell from the weapon's ejection port
+    if (s.scene && s.rig && s.mats && s.shellGeo) {
+      const worldPos = new THREE.Vector3();
+      s.rig.ejectionPort.getWorldPosition(worldPos);
+      const isShotgun = w.id === 'shotgun';
+      const shellMat = isShotgun ? s.mats.shellRed : s.mats.brass;
+      const shellMesh = new THREE.Mesh(s.shellGeo, shellMat);
+      shellMesh.scale.set(isShotgun ? 1.55 : 0.9, isShotgun ? 1.65 : 1.0, isShotgun ? 1.55 : 0.9);
+      shellMesh.position.copy(worldPos);
+      s.scene.add(shellMesh);
+
+      // Keep active shell pool bounded for smooth mobile FPS
+      if (s.shells.length > 14) {
+        const oldest = s.shells.shift();
+        if (oldest) s.scene.remove(oldest.mesh);
+      }
+
+      s.shells.push({
+        mesh: shellMesh,
+        vel: new THREE.Vector3(
+          1.45 + Math.random() * 0.65,
+          1.15 + Math.random() * 0.55,
+          0.35 + (Math.random() - 0.5) * 0.45
+        ),
+        rotVel: new THREE.Vector3(
+          (Math.random() - 0.5) * 26,
+          (Math.random() - 0.5) * 22,
+          18 + Math.random() * 14
+        ),
+        age: 0,
+        life: 0.68,
+      });
+
+      // Spawn drifting translucent gunsmoke wisps at muzzle tip & ejection port
+      if (s.smokeTex) {
+        const muzzleWorld = new THREE.Vector3();
+        s.rig.muzzleTip.getWorldPosition(muzzleWorld);
+        const spawnWisp = (origin: THREE.Vector3, baseScale: number, life: number) => {
+          const mat = new THREE.SpriteMaterial({
+            map: s.smokeTex!,
+            transparent: true,
+            depthWrite: false,
+            opacity: 0.52,
+          });
+          const sp = new THREE.Sprite(mat);
+          sp.position.copy(origin);
+          sp.scale.setScalar(baseScale);
+          s.scene!.add(sp);
+          if (s.smokeWisps.length > 22) {
+            const old = s.smokeWisps.shift();
+            if (old) {
+              s.scene!.remove(old.sprite);
+              old.sprite.material.dispose();
+            }
+          }
+          s.smokeWisps.push({
+            sprite: sp,
+            vel: new THREE.Vector3(
+              (Math.random() - 0.5) * 0.22,
+              0.28 + Math.random() * 0.24,
+              (Math.random() - 0.5) * 0.16
+            ),
+            age: 0,
+            life,
+            startScale: baseScale,
+            endScale: baseScale * 3.1,
+          });
+        };
+        spawnWisp(muzzleWorld, w.id === 'shotgun' ? 0.16 : 0.11, 0.85);
+        spawnWisp(worldPos, 0.065, 0.62);
+      }
+    }
+  }, [fireCount]);
+
+  // Rebuild 3D rig instantly whenever player switches weapons
+  useEffect(() => {
+    rebuildRig(weapon);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [weapon.id]);
+
+  // Initialize Three.js WebGL scene once on mount
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+
+    // Detect software WebGL renderer (SwiftShader/llvmpipe) to pace frames gracefully
+    const probeCanvas = document.createElement('canvas');
+    const probeGl =
+      probeCanvas.getContext('webgl2') || probeCanvas.getContext('webgl');
+    let isSoftwareGl = false;
+    if (probeGl) {
+      const dbg = probeGl.getExtension('WEBGL_debug_renderer_info');
+      const rendererStr = dbg
+        ? String(probeGl.getParameter(dbg.UNMASKED_RENDERER_WEBGL))
+        : String(probeGl.getParameter(probeGl.RENDERER));
+      isSoftwareGl = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(rendererStr);
+    }
+
+    const renderer = new THREE.WebGLRenderer({
+      alpha: true,
+      antialias: !isSoftwareGl,
+      powerPreference: 'high-performance',
+    });
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.24;
+    renderer.setClearColor(0x000000, 0);
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    renderer.domElement.className = 'block h-full w-full pointer-events-none';
+    host.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const width = host.clientWidth || window.innerWidth;
+    const height = host.clientHeight || window.innerHeight;
+    renderer.setSize(width, height, false);
+
+    // Wide 64° FOV gives authentic FPS perspective with forearms anchored cleanly past bottom edge
+    const camera = new THREE.PerspectiveCamera(64, width / Math.max(1, height), 0.05, 25);
+    camera.position.set(0, 0, 0);
+    camera.lookAt(0, 0, -2);
+
+    // Studio PBR environment reflections so brushed steel, chrome, brass & sapphire optics pop
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const roomEnv = new RoomEnvironment();
+    const envTarget = pmrem.fromScene(roomEnv, 0.04);
+    scene.environment = envTarget.texture;
+    roomEnv.dispose();
+    pmrem.dispose();
+
+    // Crisp studio four-point lighting so beveled edges, rivets, wood & leather knuckles pop
+    const hemiLight = new THREE.HemisphereLight(0xe4eeff, 0x3b2f26, 1.15);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfff4e0, 2.75);
+    keyLight.position.set(-1.8, 2.6, 2.4);
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x93c5fd, 1.6);
+    rimLight.position.set(2.4, 2.0, -1.8);
+    scene.add(rimLight);
+
+    const bounceLight = new THREE.DirectionalLight(0xffd6a6, 0.65);
+    bounceLight.position.set(0.6, -1.8, 1.4);
+    scene.add(bounceLight);
+
+    const mats = createGunMaterials();
+    const s = stateRef.current;
+    s.scene = scene;
+    s.mats = mats;
+    s.keyLight = keyLight;
+    s.flashTexWarm = createMuzzleFlashTexture(false);
+    s.flashTexCool = createMuzzleFlashTexture(true);
+    s.coneTexWarm = createMuzzleConeTexture(false);
+    s.coneTexCool = createMuzzleConeTexture(true);
+    s.smokeTex = createSmokeTexture();
+    s.shellGeo = new THREE.CylinderGeometry(0.009, 0.009, 0.036, 10);
+
+    rebuildRig(weaponRef.current);
+
+    const onResize = () => {
+      if (!host) return;
+      const w = host.clientWidth || window.innerWidth;
+      const h = host.clientHeight || window.innerHeight;
+      camera.aspect = w / Math.max(1, h);
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+    };
+    window.addEventListener('resize', onResize);
+
+    // Smooth damped animation state
+    let yawSmooth = 0;
+    let pitchSmooth = 0;
+    let shiftXSmooth = 0;
+    let shiftYSmooth = 0;
+    let rollSmooth = 0;
+    let prevAimX = aimRef.current.x;
+    let elapsed = 0;
+    let disposed = false;
+    let rafId = 0;
+    let swTimerId: number | null = null;
+    const clock = new THREE.Clock();
+
+    const stepFrame = () => {
+      if (disposed) return;
+      const dt = Math.min(0.05, clock.getDelta());
+      elapsed += dt;
+
+      const rig = s.rig;
+      const curWeapon = weaponRef.current;
+
+      if (rig) {
+        const nx = (aimRef.current.x - 50) / 50; // -1..1
+        const ny = (aimRef.current.y - 50) / 50; // -1..1
+        const lockDamp = aimRef.current.locked ? 0.55 : 1.0;
+
+        // Swipe velocity bank (subtle wrist roll following drag momentum)
+        const dx = aimRef.current.x - prevAimX;
+        prevAimX = aimRef.current.x;
+        const targetRoll = Math.max(-0.08, Math.min(0.08, -dx * 0.008));
+
+        // 3D barrel tracks aim point (negative-Z points at crosshair: +yaw swings left, +pitch tilts up)
+        const targetYaw = -nx * 0.44 - gyroRef.current.x * 0.09;
+        const targetPitch = -ny * 0.28 + gyroRef.current.y * 0.07;
+
+        // Gentle clamped lateral/vertical parallax so forearms stay strictly past bottom edge
+        const targetShiftX = nx * 0.095 + gyroRef.current.x * 0.025;
+        const targetShiftY = -ny * 0.045 - gyroRef.current.y * 0.018;
+
+        const lerpRate = Math.min(1, dt * 14);
+        yawSmooth += (targetYaw - yawSmooth) * lerpRate;
+        pitchSmooth += (targetPitch - pitchSmooth) * lerpRate;
+        shiftXSmooth += (targetShiftX - shiftXSmooth) * lerpRate;
+        shiftYSmooth += (targetShiftY - shiftYSmooth) * lerpRate;
+        rollSmooth += (targetRoll - rollSmooth) * Math.min(1, dt * 10);
+
+        // Breathing idle sway (steadier while locked onto a target)
+        const breathX = Math.sin(elapsed * 1.45) * 0.0045 * lockDamp;
+        const breathY = Math.sin(elapsed * 2.9) * 0.0038 * lockDamp;
+
+        // Decay recoil smoothly
+        s.recoilAmount = Math.max(0, s.recoilAmount - dt * 8.2);
+        const r = s.recoilAmount;
+        const recoilKickZ = r * (curWeapon.id === 'shotgun' ? 0.13 : curWeapon.id === 'sniper' || curWeapon.id === 'm24' ? 0.14 : 0.075);
+        const recoilPitch = r * (curWeapon.id === 'shotgun' ? 0.17 : curWeapon.id === 'sniper' || curWeapon.id === 'm24' ? 0.18 : 0.085);
+        const recoilYaw = (Math.random() - 0.5) * r * 0.012;
+
+        // Multi-stage 3D reload choreography
+        let relTiltX = 0;
+        let relTiltZ = 0;
+        let relDropY = 0;
+        let magOffsetY = 0;
+        let leftHandOffsetY = 0;
+        let leftHandOffsetZ = 0;
+        let boltReloadPull = 0;
+
+        if (reloadRef.current.reloading) {
+          const p = Math.min(
+            1,
+            (performance.now() - reloadRef.current.startedAt) / Math.max(400, curWeapon.reloadMs)
+          );
+          const ease = (t: number) => t * t * (3 - 2 * t);
+
+          if (p < 0.22) {
+            // Tilt gun up & slightly inward to expose magwell
+            const k = ease(p / 0.22);
+            relTiltX = k * 0.22;
+            relTiltZ = k * 0.34;
+            relDropY = -k * 0.045;
+          } else if (p < 0.52) {
+            // Drop old magazine down with left gloved hand
+            const k = ease((p - 0.22) / 0.3);
+            relTiltX = 0.22;
+            relTiltZ = 0.34;
+            relDropY = -0.045;
+            magOffsetY = -k * 0.36;
+            leftHandOffsetY = -k * 0.22;
+            leftHandOffsetZ = k * 0.12;
+          } else if (p < 0.78) {
+            // Bring fresh magazine firmly back up into receiver
+            const k = ease((p - 0.52) / 0.26);
+            relTiltX = 0.22;
+            relTiltZ = 0.34 * (1 - k * 0.35);
+            relDropY = -0.045;
+            magOffsetY = -(1 - k) * 0.36;
+            leftHandOffsetY = -(1 - k) * 0.22;
+            leftHandOffsetZ = (1 - k) * 0.12;
+          } else {
+            // Rack slide/bolt/pump & settle smoothly back on target
+            const k = (p - 0.78) / 0.22;
+            const settle = ease(k);
+            relTiltX = 0.22 * (1 - settle);
+            relTiltZ = 0.22 * (1 - settle);
+            relDropY = -0.045 * (1 - settle);
+            boltReloadPull = Math.sin(k * Math.PI) * 0.95;
+          }
+        }
+
+        // Clamp Y so the forearms can NEVER rise up to expose their rear anchor!
+        const finalY = Math.max(
+          rig.restPos.y - 0.09,
+          Math.min(rig.restPos.y + 0.06, rig.restPos.y + shiftYSmooth + breathY + relDropY)
+        );
+        rig.root.position.set(
+          rig.restPos.x + shiftXSmooth + breathX,
+          finalY,
+          rig.restPos.z + recoilKickZ
+        );
+        rig.root.rotation.set(
+          rig.restRot.x + pitchSmooth + recoilPitch + relTiltX,
+          rig.restRot.y + yawSmooth + recoilYaw,
+          rig.restRot.z + rollSmooth + relTiltZ
+        );
+
+        // Animated reciprocating slide / charging bolt / shotgun pump
+        if (s.pumpTimer > 0) {
+          s.pumpTimer = Math.max(0, s.pumpTimer - dt);
+        }
+        const pumpCycle = s.pumpTimer > 0 ? Math.sin((1 - s.pumpTimer / 0.34) * Math.PI) : 0;
+
+        if (rig.slideOrBolt) {
+          const kick =
+            curWeapon.id === 'shotgun'
+              ? Math.max(pumpCycle, boltReloadPull) * rig.slideKickDist
+              : Math.max(Math.min(1, r), boltReloadPull) * rig.slideKickDist;
+          rig.slideOrBolt.position.z = kick;
+          if (curWeapon.id === 'shotgun') {
+            rig.leftArmGroup.position.set(0, leftHandOffsetY, leftHandOffsetZ + kick * 0.85);
+          } else {
+            rig.leftArmGroup.position.set(0, leftHandOffsetY, leftHandOffsetZ);
+          }
+        } else {
+          rig.leftArmGroup.position.set(0, leftHandOffsetY, leftHandOffsetZ);
+        }
+
+        if (rig.magazine) {
+          rig.magazine.position.y = magOffsetY;
+        }
+      }
+
+      // Dynamic 3D muzzle flash fade + real PointLight bounce onto steel/wood/gloves
+      if (s.flashTimer > 0) {
+        s.flashTimer = Math.max(0, s.flashTimer - dt);
+        const intensity = Math.min(1, s.flashTimer / 0.085);
+        if (s.flashGroup) s.flashGroup.visible = true;
+        if (s.flashLight) s.flashLight.intensity = intensity * 9.5;
+      } else {
+        if (s.flashGroup) s.flashGroup.visible = false;
+        if (s.flashLight) s.flashLight.intensity = 0;
+      }
+
+      // Update tumbling 3D ejected shell casings under gravity
+      for (let i = s.shells.length - 1; i >= 0; i--) {
+        const sh = s.shells[i];
+        sh.age += dt;
+        if (sh.age >= sh.life) {
+          scene.remove(sh.mesh);
+          s.shells.splice(i, 1);
+          continue;
+        }
+        sh.vel.y -= 9.8 * dt;
+        sh.mesh.position.addScaledVector(sh.vel, dt);
+        sh.mesh.rotation.x += sh.rotVel.x * dt;
+        sh.mesh.rotation.y += sh.rotVel.y * dt;
+        sh.mesh.rotation.z += sh.rotVel.z * dt;
+      }
+
+      // Subtle aim-reactive specular light glide across beveled steel, watch & brass!
+      if (s.keyLight) {
+        const lnx = (aimRef.current.x - 50) / 50;
+        const lny = (aimRef.current.y - 50) / 50;
+        s.keyLight.position.set(-1.8 + lnx * 0.9, 2.6 - lny * 0.6, 2.4);
+      }
+
+      // Update drifting translucent gunsmoke wisps
+      for (let i = s.smokeWisps.length - 1; i >= 0; i--) {
+        const w = s.smokeWisps[i];
+        w.age += dt;
+        if (w.age >= w.life) {
+          scene.remove(w.sprite);
+          w.sprite.material.dispose();
+          s.smokeWisps.splice(i, 1);
+          continue;
+        }
+        const t = w.age / w.life;
+        w.sprite.position.addScaledVector(w.vel, dt);
+        w.vel.multiplyScalar(1 - dt * 1.6);
+        const sc = w.startScale + (w.endScale - w.startScale) * t;
+        w.sprite.scale.setScalar(sc);
+        w.sprite.material.opacity = (1 - t) * (1 - t) * 0.48;
+      }
+
+      renderer.render(scene, camera);
+
+      if (disposed) return;
+      if (isSoftwareGl) {
+        swTimerId = window.setTimeout(() => {
+          rafId = requestAnimationFrame(stepFrame);
+        }, 70);
+      } else {
+        rafId = requestAnimationFrame(stepFrame);
       }
     };
 
-    window.addEventListener('deviceorientation', handleOrientation, true);
-    return () => window.removeEventListener('deviceorientation', handleOrientation, true);
+    rafId = requestAnimationFrame(stepFrame);
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(rafId);
+      if (swTimerId !== null) clearTimeout(swTimerId);
+      window.removeEventListener('resize', onResize);
+
+      s.shells.forEach((sh) => scene.remove(sh.mesh));
+      s.shells = [];
+      s.smokeWisps.forEach((w) => {
+        scene.remove(w.sprite);
+        w.sprite.material.dispose();
+      });
+      s.smokeWisps = [];
+
+      if (s.flashGroup) {
+        s.flashGroup.traverse((obj) => {
+          if (obj instanceof THREE.Mesh) {
+            obj.geometry.dispose();
+            if (obj.material instanceof THREE.Material) obj.material.dispose();
+          }
+        });
+        s.flashGroup = null;
+      }
+      if (s.rig) {
+        scene.remove(s.rig.root);
+        s.rig.dispose();
+        s.rig = null;
+      }
+      s.flashTexWarm?.dispose();
+      s.flashTexCool?.dispose();
+      s.coneTexWarm?.dispose();
+      s.coneTexCool?.dispose();
+      s.smokeTex?.dispose();
+      s.shellGeo?.dispose();
+      s.keyLight = null;
+      mats.dispose();
+      envTarget.dispose();
+      renderer.dispose();
+      if (renderer.domElement.parentNode === host) {
+        host.removeChild(renderer.domElement);
+      }
+      s.scene = null;
+      s.mats = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Swipe velocity wrist lag
-  const prevAimRef = useRef({ x: aimXPct, y: aimYPct });
-  const wristLag = useMemo(() => {
-    const dx = aimXPct - prevAimRef.current.x;
-    prevAimRef.current = { x: aimXPct, y: aimYPct };
-    return Math.max(-6, Math.min(6, dx * 0.65));
-  }, [aimXPct, aimYPct]);
-
-  // Exact target vector kinematics: gun & hands visibly translate AND rotate right toward target!
-  const aimKinematics = useMemo(() => {
-    const nx = (aimXPct - 50) / 50; // -1..+1
-    const ny = (aimYPct - 50) / 50; // -1..+1
-    const lockDamp = targetLocked ? 0.92 : 1;
-
-    const pivotX = weapon.id === 'pistol' ? 62 : 80;
-    const pivotY = 98;
-    const neutralAngle = Math.atan2(48 - pivotY, 50 - pivotX) * (180 / Math.PI);
-    const targetAngle = Math.atan2(aimYPct - pivotY, aimXPct - pivotX) * (180 / Math.PI);
-    const aimAngleZ = Math.max(-26, Math.min(24, (targetAngle - neutralAngle) * 0.78));
-
-    const maxShiftX = weapon.id === 'pistol' ? 116 : 92;
-    const maxShiftY = weapon.id === 'pistol' ? 58 : 48;
-    const translateX = nx * maxShiftX * lockDamp + gyroOffset.x * 1.15;
-    const translateY = ny * maxShiftY * lockDamp + gyroOffset.y * 0.9;
-
-    const rotateY = nx * (weapon.id === 'pistol' ? 22 : 16) + gyroOffset.x * 0.35;
-    const rotateX = -ny * (weapon.id === 'pistol' ? 15 : 12) - gyroOffset.y * 0.28;
-    const rotateZ = aimAngleZ + wristLag * (targetLocked ? 0.45 : 1) + gyroOffset.x * 0.18;
-
-    return { translateX, translateY, rotateX, rotateY, rotateZ };
-  }, [aimXPct, aimYPct, gyroOffset.x, gyroOffset.y, targetLocked, weapon.id, wristLag]);
-
-  // Crisp recoil kickback
-  const recoilTx = firing ? Math.min(22, weapon.recoilKickPx * 0.56) : 0;
-  const recoilTy = firing ? Math.min(18, weapon.recoilKickPx * 0.42) : 0;
-  const recoilRot = firing ? Math.min(6.8, weapon.recoilRotDeg * 0.52) : 0;
-  const recoilScale = firing ? 1.038 : 1;
-
-  const reloadDurStyle = { animationDuration: `${weapon.reloadMs}ms` };
-  const isSniper = weapon.id === 'sniper' || weapon.id === 'm24';
-
-  // Build composite filter string for dynamic fire light bounce + grounding shadow
-  const imgFilter = [
-    asset.imgFilter ?? '',
-    firing
-      ? `brightness(1.22) contrast(1.06) drop-shadow(-14px 4px 26px ${
-          isSniper ? 'rgba(186,230,253,0.68)' : 'rgba(251,146,60,0.72)'
-        }) drop-shadow(0 18px 28px rgba(0,0,0,0.82))`
-      : 'drop-shadow(0 18px 28px rgba(0,0,0,0.82))',
-  ]
-    .filter(Boolean)
-    .join(' ');
+  const lowAmmoThreshold = Math.max(2, Math.ceil(weapon.magSize * 0.25));
+  const isLowAmmo = !reloading && ammo > 0 && ammo <= lowAmmoThreshold;
+  const isEmpty = !reloading && ammo <= 0;
 
   return (
-    <div aria-hidden="true" className={asset.wrapperClass}>
-      <div
-        style={{
-          transformOrigin: asset.pivotOrigin,
-          transform: `perspective(760px) translate3d(${aimKinematics.translateX + recoilTx}px, ${aimKinematics.translateY + recoilTy}px, 0) rotateX(${aimKinematics.rotateX}deg) rotateY(${aimKinematics.rotateY}deg) rotateZ(${aimKinematics.rotateZ + recoilRot}deg) scale(${recoilScale})`,
-        }}
-        className={`relative w-full will-change-transform ${
-          firing
-            ? 'transition-transform duration-[45ms] ease-out'
-            : 'transition-transform duration-[70ms] ease-out'
-        }`}
-      >
-        <div className={reloading ? 'w-full' : 'animate-fp-breath w-full'}>
-          <div
-            key={reloading ? `reload-${reloadKey}` : 'ready'}
-            style={reloading ? reloadDurStyle : undefined}
-            className={`relative w-full ${reloading ? 'animate-fp-gun-reload' : ''}`}
-          >
-            {/* Dynamic Volumetric Muzzle Flash + Propellant Smoke Plume + Hot Embers */}
-            {firing && (
-              <div
-                key={`muzzle-${fireCount}`}
-                style={{
-                  left: `${asset.muzzleLeftPct}%`,
-                  top: `${asset.muzzleTopPct}%`,
-                  marginLeft: '-74px',
-                  marginTop: '-70px',
-                  transform: `scale(${asset.flashScale})`,
-                }}
-                className="animate-fp-muzzle pointer-events-none absolute z-30 h-[144px] w-[148px]"
-              >
-                <svg viewBox="0 0 160 150" className="h-full w-full overflow-visible">
-                  <defs>
-                    <radialGradient id="mfRealOuter" cx="55%" cy="50%" r="50%">
-                      <stop offset="0%" stopColor="#FFF7ED" stopOpacity="0.98" />
-                      <stop offset="28%" stopColor={isSniper ? '#BAE6FD' : '#FBBF24'} stopOpacity="0.92" />
-                      <stop offset="56%" stopColor={isSniper ? '#38BDF8' : '#EA580C'} stopOpacity="0.64" />
-                      <stop offset="82%" stopColor="#7C2D12" stopOpacity="0.22" />
-                      <stop offset="100%" stopColor="#431407" stopOpacity="0" />
-                    </radialGradient>
-                    <radialGradient id="mfRealSmoke" cx="42%" cy="52%" r="50%">
-                      <stop offset="0%" stopColor="#CBD5E1" stopOpacity="0.46" />
-                      <stop offset="55%" stopColor="#475569" stopOpacity="0.24" />
-                      <stop offset="100%" stopColor="#0F172A" stopOpacity="0" />
-                    </radialGradient>
-                  </defs>
-                  <ellipse cx="62" cy="76" rx="64" ry="42" fill="url(#mfRealSmoke)" />
-                  <ellipse cx="44" cy="62" rx="46" ry="30" fill="url(#mfRealSmoke)" opacity="0.7" />
-                  <circle cx="88" cy="74" r="56" fill="url(#mfRealOuter)" />
-                  <path
-                    d="M88 74 L74 12 L94 58 L138 30 L102 68 L156 72 L104 82 L134 118 L92 86 L72 138 L80 86 L18 82 L76 66 L36 34 Z"
-                    fill={isSniper ? '#BAE6FD' : '#F59E0B'}
-                    opacity="0.92"
-                  />
-                  <path
-                    d="M88 74 L80 34 L94 64 L122 50 L98 72 L132 76 L96 80 L114 102 L90 82 L80 112 L84 80 L44 76 L80 68 L58 50 Z"
-                    fill="#FFFBEB"
-                  />
-                  <circle cx="88" cy="74" r="13" fill="#FFFFFF" />
-                  <circle cx="38" cy="48" r="2.2" fill="#FDE68A" />
-                  <circle cx="24" cy="94" r="1.8" fill="#FB923C" />
-                  <circle cx="128" cy="36" r="1.7" fill="#FEF08A" />
-                  <circle cx="52" cy="116" r="1.6" fill="#F97316" />
-                </svg>
-              </div>
-            )}
+    <div
+      aria-hidden="true"
+      className="pointer-events-none fixed inset-0 z-[22] h-dvh w-screen overflow-hidden select-none"
+    >
+      <div ref={hostRef} className="pointer-events-none h-full w-full" />
 
-            {/* Spinning Ejected Brass / Red 12ga Shell Casing */}
-            {firing && (
-              <span
-                key={`shell-${fireCount}`}
-                style={{
-                  left: `${asset.shellLeftPct}%`,
-                  top: `${asset.shellTopPct}%`,
-                  backgroundColor: weapon.shellColor,
-                }}
-                className="animate-shell-eject absolute z-20 block h-2 w-4 rounded-[2px] border border-black/50 shadow-[0_0_8px_rgba(245,185,66,0.65)]"
-              />
-            )}
-
-            {/* Warm radial muzzle illumination bounce overlay across gun front when firing */}
-            {firing && (
-              <div
-                style={{
-                  left: `${asset.muzzleLeftPct}%`,
-                  top: `${asset.muzzleTopPct}%`,
-                  background: isSniper
-                    ? 'radial-gradient(circle, rgba(186,230,253,0.45) 0%, rgba(56,189,248,0) 70%)'
-                    : 'radial-gradient(circle, rgba(251,191,36,0.52) 0%, rgba(234,88,12,0.18) 38%, rgba(234,88,12,0) 72%)',
-                }}
-                className="pointer-events-none absolute z-[25] h-48 w-64 -translate-x-1/4 -translate-y-1/2 mix-blend-screen"
-              />
-            )}
-
-            {/* Photorealistic transparent weapon & hands WebP cutout */}
-            <img
-              src={asset.src}
-              alt=""
-              draggable={false}
-              decoding="async"
-              style={{ filter: imgFilter }}
-              className="pointer-events-none block h-auto w-full select-none object-contain transition-[filter] duration-[50ms]"
-            />
-
-            {/* Crisp low-ammo / reload micro indicator */}
-            {(isLowAmmo || isEmpty || reloading) && (
-              <div
-                className={`pointer-events-none absolute right-[12%] top-[4%] z-30 rounded border bg-[#090C12]/88 px-2 py-0.5 font-mono text-[10px] font-extrabold uppercase tracking-wider shadow-lg ${
-                  reloading
-                    ? 'border-[#38BDF8] text-[#7DD3FC]'
-                    : isEmpty
-                    ? 'border-[#EF4444] text-[#FCA5A5]'
-                    : 'border-[#FACC15] text-[#FDE047]'
-                }`}
-              >
-                {reloading ? 'RELOAD' : isEmpty ? 'EMPTY' : 'LOW AMMO'}
-              </div>
-            )}
-          </div>
+      {(isLowAmmo || isEmpty || reloading) && (
+        <div
+          className={`pointer-events-none absolute bottom-[68px] right-4 z-30 rounded border bg-[#090C12]/88 px-2 py-0.5 font-mono text-[10px] font-extrabold uppercase tracking-wider shadow-lg ${
+            reloading
+              ? 'border-[#38BDF8] text-[#7DD3FC]'
+              : isEmpty
+              ? 'border-[#EF4444] text-[#FCA5A5]'
+              : 'border-[#FACC15] text-[#FDE047]'
+          }`}
+        >
+          {reloading ? 'RELOAD' : isEmpty ? 'EMPTY' : 'LOW AMMO'}
         </div>
-      </div>
+      )}
     </div>
   );
 }
