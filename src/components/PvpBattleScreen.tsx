@@ -1690,6 +1690,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
             fireCount={fireCount}
             aimXPct={aimPos.xPct}
             aimYPct={aimPos.yPct}
+            targetLocked={personLocked}
           />
         )}
 

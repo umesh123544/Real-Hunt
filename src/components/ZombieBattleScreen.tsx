@@ -1366,6 +1366,7 @@ export function ZombieBattleScreen({
           fireCount={fireCount}
           aimXPct={aimPos.xPct}
           aimYPct={aimPos.yPct}
+          targetLocked={reticleLocked}
         />
       )}
 
