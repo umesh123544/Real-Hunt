@@ -101,6 +101,7 @@ import { RealHuntCameraScreen } from './components/RealHuntCameraScreen';
 import { FriendBattleScreen } from './components/FriendBattleScreen';
 import { HideSeekScreen } from './components/HideSeekScreen';
 import { PvpBattleScreen } from './components/PvpBattleScreen';
+import { ZombieBattleScreen } from './components/ZombieBattleScreen';
 import { WeaponArmoryModal } from './components/PvpCombatVfx';
 import { LandscapeGuard } from './components/LandscapeGuard';
 import { OfflineIndicator } from './components/PWAInstallButton';
@@ -376,6 +377,10 @@ export default function App() {
             setSelectedMode(mode);
             setScreen(AppScreen.CameraPermission);
           }}
+          onPlayZombieSolo={() => {
+            setSelectedMode(GameMode.PvpBattle);
+            setScreen(AppScreen.ZombieBattle);
+          }}
           onCreateRoom={(mode) => {
             setSelectedMode(mode);
             setScreen(AppScreen.CreateRoom);
@@ -530,6 +535,20 @@ export default function App() {
             setActiveRoom(null);
             setScreen(AppScreen.Dashboard);
           }}
+        />
+      )}
+
+      {screen === AppScreen.ZombieBattle && (
+        <ZombieBattleScreen
+          profile={activeProfile}
+          settings={settings}
+          onBuyWeapon={handleBuyWeapon}
+          onBuyScope={handleBuyScope}
+          onEquipWeapon={handleEquipWeapon}
+          onAwardMatchCoins={handleAwardPvpCoins}
+          onToggleMute={handleToggleMute}
+          onToggleShowGunHand={handleToggleShowGunHand}
+          onExit={() => setScreen(AppScreen.Dashboard)}
         />
       )}
 

@@ -561,9 +561,6 @@ export const HideSeekScreen: React.FC<HideSeekScreenProps> = ({
           <div className={`grid w-full grid-cols-1 gap-5 rounded-3xl border ${cardBorder} bg-[#111420] p-5 sm:grid-cols-12 sm:p-6`}>
             <div className="sm:col-span-7">
               <div className="flex items-start gap-3.5">
-                <div className={`flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl ${iconBg}`}>
-                  <Trophy className="h-7 w-7" />
-                </div>
                 <div className="min-w-0">
                   <MatchOutcomeBanner
                     outcome={iWon ? 'win' : 'lose'}

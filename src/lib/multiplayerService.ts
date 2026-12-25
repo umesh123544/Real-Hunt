@@ -110,8 +110,14 @@ export async function createMultiplayerRoom(
 
   const hostName = safeUsername(params.profile.username);
   const clampedMax =
-    params.mode === GameMode.HideSeek || params.mode === GameMode.PvpBattle
+    params.mode === GameMode.HideSeek
       ? 2
+      : params.mode === GameMode.PvpBattle
+      ? params.maxPlayers >= 8
+        ? 8
+        : params.maxPlayers >= 4
+        ? 4
+        : 2
       : Math.min(4, Math.max(2, params.maxPlayers));
   const clue = params.clueText.trim().slice(0, 120);
 

@@ -13,10 +13,14 @@ import { MultiplayerRoomDoc, RoomPlayerDoc } from './multiplayerService';
 
 import { PVP_WEAPONS, PvpWeaponId } from './pvpWeapons';
 
+export type BattleTeam = 'A' | 'B';
+export type BattleTeamFormat = '1v1' | '2v2' | '4v4';
+
 export interface PvpPlayerState {
   uid: string;
   username: string;
   avatarId: AvatarId;
+  team?: BattleTeam;
   hp: number;
   maxHp: number;
   posX: number; // -1..1 horizontal arena position
@@ -50,6 +54,8 @@ export interface PvpMatchDoc {
   playerIds: string[];
   players: Record<string, PvpPlayerState>;
   winnerId: string; // uid or 'tie' or ''
+  winnerTeam?: 'A' | 'B' | 'tie' | '';
+  teamFormat?: BattleTeamFormat;
   rematchVotes: string[];
   nextMatchId: string;
   leaveNotice?: PvpLeaveNotice | null;
@@ -70,12 +76,14 @@ function safeName(raw: string): string {
 function makeInitialPlayer(
   uid: string,
   username: string,
-  avatarId: AvatarId
+  avatarId: AvatarId,
+  team: BattleTeam = 'A'
 ): PvpPlayerState {
   return {
     uid,
     username: safeName(username),
     avatarId,
+    team,
     hp: PVP_MAX_HP,
     maxHp: PVP_MAX_HP,
     posX: 0,
@@ -100,7 +108,7 @@ export async function createPvpMatch(
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('Please sign in first.');
   if (players.length < 2) {
-    throw new Error('1v1 PvP Battle requires 2 players in the room.');
+    throw new Error('Battle Ground requires at least 2 players in the room.');
   }
 
   // Idempotency guard
@@ -118,8 +126,20 @@ export async function createPvpMatch(
     }
   }
 
-  const p1 = players.find((p) => p.uid === room.hostId) ?? players[0];
-  const p2 = players.find((p) => p.uid !== p1.uid) ?? players[1];
+  // Sort host first, then alternate players evenly into Team A and Team B
+  const ordered = [...players]
+    .sort((a, b) => Number(b.uid === room.hostId) - Number(a.uid === room.hostId))
+    .slice(0, 8);
+
+  const playerIds = ordered.map((p) => p.uid);
+  const playerMap: Record<string, PvpPlayerState> = {};
+  ordered.forEach((p, idx) => {
+    const team: BattleTeam = idx % 2 === 0 ? 'A' : 'B';
+    playerMap[p.uid] = makeInitialPlayer(p.uid, p.username, p.avatarId, team);
+  });
+
+  const teamFormat: BattleTeamFormat =
+    room.maxPlayers >= 8 ? '4v4' : room.maxPlayers >= 4 ? '2v2' : '1v1';
 
   const now = Math.floor(Date.now());
   const matchId = `pvp_${room.code}_${now.toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
@@ -134,12 +154,11 @@ export async function createPvpMatch(
     durationSec: PVP_DURATION_SEC,
     startAtMs,
     endAtMs,
-    playerIds: [p1.uid, p2.uid],
-    players: {
-      [p1.uid]: makeInitialPlayer(p1.uid, p1.username, p1.avatarId),
-      [p2.uid]: makeInitialPlayer(p2.uid, p2.username, p2.avatarId),
-    },
+    playerIds,
+    players: playerMap,
     winnerId: '',
+    winnerTeam: '',
+    teamFormat,
     rematchVotes: [],
     nextMatchId: '',
   };
@@ -278,10 +297,25 @@ export async function firePvpShot(
         return { hit: false, damage: 0, blocked: false, dodged: false, crit: false };
       }
 
-      const oppId = m.playerIds.find((id) => id !== uid);
       const me = m.players[uid];
+      if (!me) {
+        return { hit: false, damage: 0, blocked: false, dodged: false, crit: false };
+      }
+      const myTeam: BattleTeam = me.team ?? 'A';
+      // Prefer targeting an alive player on the opposite team (supports 1v1, 2v2, 4v4)
+      const enemyIds = m.playerIds.filter((id) => {
+        if (id === uid) return false;
+        const p = m.players[id];
+        if (!p) return false;
+        const pTeam: BattleTeam = p.team ?? (id === m.playerIds[0] ? 'A' : 'B');
+        return pTeam !== myTeam && p.hp > 0;
+      });
+      const oppId =
+        enemyIds[0] ??
+        m.playerIds.find((id) => id !== uid && (m.players[id]?.hp ?? 0) > 0) ??
+        m.playerIds.find((id) => id !== uid);
       const opp = oppId ? m.players[oppId] : undefined;
-      if (!me || !opp || !oppId) {
+      if (!opp || !oppId) {
         return { hit: false, damage: 0, blocked: false, dodged: false, crit: false };
       }
 
@@ -326,22 +360,33 @@ export async function firePvpShot(
         lastHitCrit: isCritical,
       };
 
-      const ended = nextOppHp <= 0;
+      const nextPlayers = {
+        ...m.players,
+        [uid]: nextMe,
+        [oppId]: nextOpp,
+      };
+
+      // End match when all players on the enemy team are eliminated
+      const remainingEnemies = m.playerIds.filter((id) => {
+        if (id === uid) return false;
+        const p = nextPlayers[id];
+        if (!p) return false;
+        const pTeam: BattleTeam = p.team ?? (id === m.playerIds[0] ? 'A' : 'B');
+        return pTeam !== myTeam && p.hp > 0;
+      });
+      const ended = remainingEnemies.length === 0;
       tx.update(ref, {
-        players: {
-          ...m.players,
-          [uid]: nextMe,
-          [oppId]: nextOpp,
-        },
+        players: nextPlayers,
         status: ended ? 'ended' : 'active',
         winnerId: ended ? uid : '',
+        winnerTeam: ended ? myTeam : '',
         updatedAt: serverTimestamp(),
       });
 
       return { hit: true, damage, blocked: oppShielded, dodged: false, crit: isCritical };
     });
   } catch (error) {
-    console.error('[PVP BATTLE] Shot transaction error:', error);
+    console.error('[BATTLE GROUND] Shot transaction error:', error);
     return { hit: false, damage: 0, blocked: false, dodged: false, crit: false };
   }
 }
@@ -355,14 +400,30 @@ export async function finalizePvpTimeout(matchId: string): Promise<void> {
       const m = snap.data() as PvpMatchDoc;
       if (m.status === 'ended') return;
 
-      const [idA, idB] = m.playerIds;
-      const hpA = m.players[idA]?.hp ?? 0;
-      const hpB = m.players[idB]?.hp ?? 0;
-      const winnerId = hpA > hpB ? idA : hpB > hpA ? idB : 'tie';
+      let hpTeamA = 0;
+      let hpTeamB = 0;
+      m.playerIds.forEach((pid, idx) => {
+        const p = m.players[pid];
+        if (!p) return;
+        const team: BattleTeam = p.team ?? (idx % 2 === 0 ? 'A' : 'B');
+        if (team === 'A') hpTeamA += p.hp;
+        else hpTeamB += p.hp;
+      });
+      const winnerTeam: 'A' | 'B' | 'tie' =
+        hpTeamA > hpTeamB ? 'A' : hpTeamB > hpTeamA ? 'B' : 'tie';
+      const winnerId =
+        winnerTeam === 'tie'
+          ? 'tie'
+          : m.playerIds.find((pid, idx) => {
+              const p = m.players[pid];
+              const team: BattleTeam = p?.team ?? (idx % 2 === 0 ? 'A' : 'B');
+              return team === winnerTeam;
+            }) ?? 'tie';
 
       tx.update(ref, {
         status: 'ended',
         winnerId,
+        winnerTeam,
         updatedAt: serverTimestamp(),
       });
     });
@@ -400,9 +461,13 @@ export async function launchPvpRematch(prev: PvpMatchDoc): Promise<PvpMatchDoc> 
   const startAtMs = now + 4000;
   const endAtMs = 0;
 
-  const [idA, idB] = prev.playerIds;
-  const pA = prev.players[idA];
-  const pB = prev.players[idB];
+  const nextPlayers: Record<string, PvpPlayerState> = {};
+  prev.playerIds.forEach((pid, idx) => {
+    const p = prev.players[pid];
+    if (!p) return;
+    const team: BattleTeam = p.team ?? (idx % 2 === 0 ? 'A' : 'B');
+    nextPlayers[pid] = makeInitialPlayer(pid, p.username, p.avatarId, team);
+  });
 
   const nextMatch: PvpMatchDoc = {
     matchId: nextMatchId,
@@ -413,11 +478,10 @@ export async function launchPvpRematch(prev: PvpMatchDoc): Promise<PvpMatchDoc> 
     startAtMs,
     endAtMs,
     playerIds: prev.playerIds,
-    players: {
-      [idA]: makeInitialPlayer(idA, pA.username, pA.avatarId),
-      [idB]: makeInitialPlayer(idB, pB.username, pB.avatarId),
-    },
+    players: nextPlayers,
     winnerId: '',
+    winnerTeam: '',
+    teamFormat: prev.teamFormat ?? (prev.playerIds.length >= 6 ? '4v4' : prev.playerIds.length >= 3 ? '2v2' : '1v1'),
     rematchVotes: [],
     nextMatchId: '',
   };
@@ -498,11 +562,12 @@ export async function restartPvpMatch(matchId: string): Promise<void> {
       const m = snap.data() as PvpMatchDoc;
       if (!m.players[uid]) return;
       const resetPlayers: Record<string, PvpPlayerState> = {};
-      m.playerIds.forEach((pid) => {
+      m.playerIds.forEach((pid, idx) => {
         const prev = m.players[pid];
         if (!prev) return;
+        const team: BattleTeam = prev.team ?? (idx % 2 === 0 ? 'A' : 'B');
         resetPlayers[pid] = {
-          ...makeInitialPlayer(pid, prev.username, prev.avatarId),
+          ...makeInitialPlayer(pid, prev.username, prev.avatarId, team),
           weaponId: prev.weaponId ?? 'pistol',
           lastShotWeapon: prev.weaponId ?? 'pistol',
         };
@@ -511,6 +576,7 @@ export async function restartPvpMatch(matchId: string): Promise<void> {
         players: resetPlayers,
         status: 'active',
         winnerId: '',
+        winnerTeam: '',
         startAtMs: Date.now() + 3000,
         leaveNotice: null,
         updatedAt: serverTimestamp(),

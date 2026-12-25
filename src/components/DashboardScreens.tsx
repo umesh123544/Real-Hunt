@@ -259,12 +259,12 @@ export const DashboardScreen: React.FC<{
                   <div className="absolute inset-0 bg-gradient-to-t from-[#111420] via-transparent to-transparent" />
                 </div>
                 <div className="flex flex-1 flex-col p-4">
-                  <h3 className="font-display text-lg font-bold text-white">Friend Battle</h3>
+                  <h3 className="font-display text-lg font-bold text-white">Battle Ground</h3>
                   <p className="mt-1 text-xs leading-relaxed text-[#A8B0C8]">
-                    Battle 1v1 in a camera PvP shooter or race 2–4 friends for treasures with live sync.
+                    Play solo vs zombies on live camera, or host 1v1, 2v2, and 4v4 Battle Ground squad matches.
                   </p>
                   <span className="mt-3 text-xs font-semibold text-[#60A5FA]">
-                    Live 1v1 PvP · 2–4p Race
+                    Solo Zombies · 1v1 / 2v2 / 4v4
                   </span>
                 </div>
               </button>

@@ -4,14 +4,12 @@ import {
   Coins,
   Compass,
   Crosshair,
-  Crown,
   FlipHorizontal2,
   Hand,
   LocateFixed,
   RotateCcw,
   Shield,
   ShoppingBag,
-  Trophy,
   Volume2,
   VolumeX,
   X,
@@ -867,9 +865,36 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     [clearReloadTimer, selectedWeapon]
   );
 
-  const oppId = match?.playerIds.find((id) => id !== authUser.uid) ?? '';
   const me = match?.players[authUser.uid];
-  const opp = oppId ? match?.players[oppId] : undefined;
+  const myTeam = me?.team ?? 'A';
+  const formatLabel =
+    match?.teamFormat ??
+    ((match?.playerIds.length ?? 2) >= 6
+      ? '4v4'
+      : (match?.playerIds.length ?? 2) >= 3
+      ? '2v2'
+      : '1v1');
+  const enemyPlayers = match
+    ? match.playerIds
+        .map((id) => match.players[id])
+        .filter((p): p is NonNullable<typeof p> => Boolean(p && p.uid !== authUser.uid && (p.team ?? (p.uid === match.playerIds[0] ? 'A' : 'B')) !== myTeam))
+    : [];
+  const teamAAlive = match
+    ? match.playerIds.filter((id, idx) => {
+        const p = match.players[id];
+        return p && (p.team ?? (idx % 2 === 0 ? 'A' : 'B')) === 'A' && p.hp > 0;
+      }).length
+    : 1;
+  const teamBAlive = match
+    ? match.playerIds.filter((id, idx) => {
+        const p = match.players[id];
+        return p && (p.team ?? (idx % 2 === 0 ? 'A' : 'B')) === 'B' && p.hp > 0;
+      }).length
+    : 1;
+  const opp =
+    enemyPlayers.find((p) => p.hp > 0) ??
+    enemyPlayers[0] ??
+    match?.players[match.playerIds.find((id) => id !== authUser.uid) ?? ''];
 
   const vw = typeof window !== 'undefined' ? window.innerWidth : 800;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 400;
@@ -1222,7 +1247,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   if (!match || !me || !opp) {
     return (
       <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#08090F] p-6 text-center px-safe">
-        <p className="font-display text-xl font-bold text-white">Entering 1v1 Arena...</p>
+        <p className="font-display text-xl font-bold text-white">Entering Battle Ground...</p>
         <p className="mt-2 font-mono text-xs text-[#60A5FA]">
           Room {roomCode} · {matchId}
         </p>
@@ -1240,8 +1265,12 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     match.status === 'ended' && outcomeDoneMatchId !== match.matchId;
 
   if (match.status === 'ended' && !showOutcomeIntro) {
-    const isTie = match.winnerId === 'tie';
-    const iWon = match.winnerId === authUser.uid;
+    const isTie = match.winnerId === 'tie' || match.winnerTeam === 'tie';
+    const iWon =
+      !isTie &&
+      (match.winnerTeam
+        ? match.winnerTeam === myTeam
+        : match.winnerId === authUser.uid);
     const rewardCoins = isTie ? PVP_TIE_COINS : iWon ? PVP_WIN_COINS : PVP_PLAY_COINS;
     const votedSet = new Set(match.rematchVotes);
     const iVoted = votedSet.has(authUser.uid);
@@ -1253,11 +1282,13 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       : iWon
       ? 'border-[#F5B942]/45'
       : 'border-[#EF4444]/45';
-    const iconBg = isTie
-      ? 'bg-[#3B82F6]/20 text-[#93C5FD]'
-      : iWon
-      ? 'bg-[#F5B942]/20 text-[#FFD066]'
-      : 'bg-[#EF4444]/20 text-[#FCA5A5]';
+    const allMatchPlayers = match.playerIds
+      .map((id, idx) => {
+        const p = match.players[id];
+        return p ? { ...p, team: p.team ?? (idx % 2 === 0 ? 'A' : 'B') } : null;
+      })
+      .filter((p): p is NonNullable<typeof p> => Boolean(p))
+      .sort((a, b) => b.hp - a.hp || b.damageDealt - a.damageDealt);
 
     return (
       <div className="fixed inset-0 z-50 flex h-dvh w-screen items-center justify-center overflow-hidden bg-[#08090F] landscape-shell">
@@ -1266,13 +1297,6 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         >
           <div className="sm:col-span-7">
             <div className="flex items-start gap-3.5">
-              <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${iconBg}`}>
-                {isTie ? (
-                  <Crown className="h-6 w-6" />
-                ) : (
-                  <Trophy className="h-6 w-6" />
-                )}
-              </div>
               <div className="min-w-0">
                 <MatchOutcomeBanner
                   outcome={outcome}
@@ -1281,12 +1305,12 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
                     isTie
                       ? 'Evenly Matched'
                       : iWon
-                      ? `${me.username} · KO Victory`
-                      : `${opp.username} Wins · Eliminated`
+                      ? `Team ${myTeam} Victory · ${formatLabel}`
+                      : `Team ${myTeam === 'A' ? 'B' : 'A'} Wins · Eliminated`
                   }
                 />
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-[#9CA6C2]">
-                  <span>Room {roomCode} · Last Survivor Wins</span>
+                  <span>Battle Ground · {formatLabel} · Room {roomCode}</span>
                   <span className="inline-flex items-center gap-1 rounded-md border border-[#F5B942]/40 bg-[#F5B942]/14 px-2 py-0.5 font-mono text-[10px] font-extrabold text-[#FFD066]">
                     <Coins className="h-3 w-3" />
                     +{rewardCoins} coins
@@ -1296,9 +1320,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
             </div>
 
             <div className="mt-4 flex flex-col gap-2">
-              {[me, opp]
-                .sort((a, b) => b.hp - a.hp)
-                .map((p, idx) => (
+              {allMatchPlayers.map((p, idx) => (
                   <div
                     key={p.uid}
                     className={`flex items-center justify-between rounded-2xl border px-3.5 py-2.5 ${
@@ -1308,6 +1330,15 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
                     }`}
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-extrabold ${
+                          p.team === 'A'
+                            ? 'bg-[#3B82F6]/20 text-[#93C5FD]'
+                            : 'bg-[#EF4444]/20 text-[#FCA5A5]'
+                        }`}
+                      >
+                        {p.team}
+                      </span>
                       <span className="font-mono text-xs font-bold text-[#FFD066]">#{idx + 1}</span>
                       <AvatarBadge avatarId={p.avatarId} size="sm" />
                       <div className="min-w-0">
@@ -1440,7 +1471,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
           <div className="max-w-sm rounded-3xl border border-white/12 bg-[#111420] p-5">
             <Camera className="mx-auto h-9 w-9 text-[#F5B942]" />
             <h2 className="mt-3 font-display text-lg font-bold text-white">
-              Camera Required for 1v1
+              Camera Required for Battle Ground
             </h2>
             <p className="mt-1.5 text-xs leading-relaxed text-[#A8B0C8]">
               Real-person camera detection needs camera permission to detect your opponent and trigger blood &amp; HP damage.
@@ -1745,7 +1776,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       {preCountdown !== null && !armoryOpen && (
         <div className="pointer-events-auto absolute inset-0 z-40 flex flex-col items-center justify-center bg-[#08090F]/78 px-4 text-center">
           <p className="text-xs font-semibold tracking-wider text-[#FFD066]">
-            1v1 Real-Camera Target Battle
+            Battle Ground · {formatLabel} · Real-Camera Match
           </p>
           <div className="mt-1 font-display text-7xl font-extrabold text-white tabular-nums sm:text-8xl">
             {preCountdown}
@@ -1879,7 +1910,14 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
                 : 'Point Camera at Person'}
             </div>
             <div className="font-display text-xs font-bold tracking-wide text-[#FFD066]">
-              1v1 · LAST STANDING
+              BATTLE GROUND · {formatLabel}{' '}
+              {formatLabel !== '1v1' && (
+                <span className="ml-1 font-mono text-[10px]">
+                  <span className="text-[#93C5FD]">A:{teamAAlive}</span>
+                  {' '}·{' '}
+                  <span className="text-[#FCA5A5]">B:{teamBAlive}</span>
+                </span>
+              )}
             </div>
           </div>
 

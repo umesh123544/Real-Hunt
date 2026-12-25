@@ -107,9 +107,9 @@ service cloud.firestore {
         && isValidMode(data.mode)
         && isValidDifficulty(data.difficulty)
         && isValidStatus(data.status)
-        && data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 4
+        && data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 8
         && data.playerIds is list
-        && data.playerIds.size() >= 0 && data.playerIds.size() <= 4
+        && data.playerIds.size() >= 0 && data.playerIds.size() <= 8
         && (data.playerIds.size() == 0 || data.playerIds[0] is string)
         && data.playerCount is int && data.playerCount == data.playerIds.size()
         && data.playerCount <= data.maxPlayers
@@ -711,7 +711,7 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // ---- 1v1 PvP Virtual Shooter Matches (/pvpMatches/{matchId}) ----
+    // ---- Battle Ground Shooter Matches (1v1, 2v2, 4v4) (/pvpMatches/{matchId}) ----
     function isValidPvpMatch(data, matchId) {
       return data.keys().hasAll([
           'matchId', 'roomCode', 'hostId', 'status', 'durationSec',
@@ -721,7 +721,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'matchId', 'roomCode', 'hostId', 'status', 'durationSec',
           'startAtMs', 'endAtMs', 'playerIds', 'players',
-          'winnerId', 'rematchVotes', 'nextMatchId', 'leaveNotice', 'createdAt', 'updatedAt'
+          'winnerId', 'winnerTeam', 'teamFormat', 'rematchVotes', 'nextMatchId',
+          'leaveNotice', 'createdAt', 'updatedAt'
         ])
         && data.matchId == matchId && isValidId(matchId)
         && isValidRoomCode(data.roomCode)
@@ -730,10 +731,12 @@ service cloud.firestore {
         && data.durationSec is number && (data.durationSec == 0 || data.durationSec == 90)
         && data.startAtMs is number && data.startAtMs > 0
         && data.endAtMs is number && (data.endAtMs == 0 || data.endAtMs > data.startAtMs)
-        && data.playerIds is list && data.playerIds.size() == 2
+        && data.playerIds is list && data.playerIds.size() >= 2 && data.playerIds.size() <= 8
         && data.players is map
         && data.winnerId is string && data.winnerId.size() <= 128
-        && data.rematchVotes is list && data.rematchVotes.size() <= 2
+        && (!('winnerTeam' in data) || data.winnerTeam in ['', 'A', 'B', 'tie'])
+        && (!('teamFormat' in data) || data.teamFormat in ['1v1', '2v2', '4v4'])
+        && data.rematchVotes is list && data.rematchVotes.size() <= 8
         && data.nextMatchId is string && data.nextMatchId.size() <= 128
         && data.createdAt is timestamp
         && data.updatedAt == request.time;
@@ -769,7 +772,7 @@ service cloud.firestore {
             && incoming().players is map
             && incoming().startAtMs is number
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'players', 'status', 'winnerId', 'startAtMs', 'leaveNotice', 'updatedAt'
+              'players', 'status', 'winnerId', 'winnerTeam', 'startAtMs', 'leaveNotice', 'updatedAt'
             ])
           )
           ||

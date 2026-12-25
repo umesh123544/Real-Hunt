@@ -12,6 +12,7 @@ export enum AppScreen {
   FriendBattle = 'friend-battle',
   HideSeek = 'hide-seek',
   PvpBattle = 'pvp-battle',
+  ZombieBattle = 'zombie-battle',
   Scoreboard = 'scoreboard',
   Results = 'results',
   Profile = 'profile',

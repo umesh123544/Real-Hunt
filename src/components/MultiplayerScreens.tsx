@@ -169,7 +169,9 @@ export const LiveCreateRoomScreen: React.FC<{
       ? GameMode.FriendBattle
       : GameMode.PvpBattle
   );
-  const [maxPlayers, setMaxPlayers] = useState(4);
+  const [maxPlayers, setMaxPlayers] = useState(
+    initialMode === GameMode.PvpBattle ? 2 : 4
+  );
   const [selectedTreasure, setSelectedTreasure] = useState<TreasureKind>(
     TreasureKind.Diamond
   );
@@ -243,7 +245,7 @@ export const LiveCreateRoomScreen: React.FC<{
                   <span className="text-[11px] font-semibold text-[#CBD2E6]">Multiplayer Mode</span>
                   <div className="mt-1.5 grid grid-cols-3 gap-2">
                     {[
-                      { id: GameMode.PvpBattle, label: '1v1 PvP' },
+                      { id: GameMode.PvpBattle, label: 'Battle Ground' },
                       { id: GameMode.FriendBattle, label: 'Treasure Race' },
                       { id: GameMode.HideSeek, label: 'Hide & Seek' },
                     ].map((opt) => (
@@ -252,12 +254,17 @@ export const LiveCreateRoomScreen: React.FC<{
                         type="button"
                         onClick={() => {
                           soundEngine.playTap();
-                          setMode(
-                            opt.id as
-                              | GameMode.FriendBattle
-                              | GameMode.HideSeek
-                              | GameMode.PvpBattle
-                          );
+                          const nextMode = opt.id as
+                            | GameMode.FriendBattle
+                            | GameMode.HideSeek
+                            | GameMode.PvpBattle;
+                          setMode(nextMode);
+                          if (nextMode === GameMode.PvpBattle && maxPlayers !== 2 && maxPlayers !== 4 && maxPlayers !== 8) {
+                            setMaxPlayers(2);
+                          }
+                          if (nextMode === GameMode.FriendBattle && maxPlayers > 4) {
+                            setMaxPlayers(4);
+                          }
                         }}
                         className={`min-h-[40px] rounded-xl border px-1.5 text-[11px] font-semibold transition-colors sm:min-h-[42px] sm:text-xs ${
                           mode === opt.id
@@ -272,8 +279,45 @@ export const LiveCreateRoomScreen: React.FC<{
                 </div>
 
                 {mode === GameMode.PvpBattle ? (
-                  <div className="rounded-2xl border border-[#EF4444]/35 bg-[#EF4444]/10 p-3 text-xs leading-relaxed text-[#FECACA]">
-                    <strong className="text-white">1v1 Real-Camera Target:</strong> No time limit — move the target with finger drag or phone tilt, detect the real person on camera, and tap anywhere to fire!
+                  <div className="flex flex-col gap-2.5">
+                    <div>
+                      <span className="text-[11px] font-semibold text-[#CBD2E6]">
+                        Battle Ground Format
+                      </span>
+                      <div className="mt-1.5 grid grid-cols-3 gap-2">
+                        {[
+                          { label: '1v1', sub: '2 Players', max: 2 },
+                          { label: '2v2', sub: '4 Players', max: 4 },
+                          { label: '4v4', sub: '8 Players', max: 8 },
+                        ].map((fmt) => {
+                          const active = maxPlayers === fmt.max;
+                          return (
+                            <button
+                              key={fmt.label}
+                              type="button"
+                              onClick={() => {
+                                soundEngine.playTap();
+                                setMaxPlayers(fmt.max);
+                              }}
+                              className={`flex min-h-[48px] flex-col items-center justify-center rounded-xl border px-2 py-1.5 transition-colors ${
+                                active
+                                  ? 'border-[#EF4444] bg-[#EF4444]/20 text-white shadow-[0_0_14px_rgba(239,68,68,0.28)]'
+                                  : 'border-white/10 bg-[#0B0D16] text-[#A8B0C8]'
+                              }`}
+                            >
+                              <span className="font-display text-sm font-extrabold">{fmt.label}</span>
+                              <span className="text-[10px] font-semibold opacity-75">{fmt.sub}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div className="rounded-2xl border border-[#EF4444]/35 bg-[#EF4444]/10 p-2.5 text-[11px] leading-relaxed text-[#FECACA]">
+                      <strong className="text-white">
+                        Battle Ground ({maxPlayers === 8 ? '4v4' : maxPlayers === 4 ? '2v2' : '1v1'}):
+                      </strong>{' '}
+                      Players auto-split into Team A vs Team B. Use live camera, drag/tilt to aim, and eliminate the enemy squad!
+                    </div>
                   </div>
                 ) : mode === GameMode.FriendBattle ? (
                   <div>
@@ -747,11 +791,13 @@ export const LiveLobbyScreen: React.FC<{
               {room.mode === GameMode.HideSeek
                 ? 'Hide & Seek Lobby'
                 : room.mode === GameMode.PvpBattle
-                ? '1v1 PvP Battle Lobby'
+                ? `Battle Ground · ${
+                    room.maxPlayers >= 8 ? '4v4' : room.maxPlayers >= 4 ? '2v2' : '1v1'
+                  }`
                 : 'Treasure Race Lobby'}
             </h1>
             <p className="truncate text-[11px] text-[#60A5FA]">
-              Host: {room.hostName} · Live Firestore sync
+              Host: {room.hostName} · {room.playerIds.length}/{room.maxPlayers} players · Live sync
             </p>
           </div>
           <button

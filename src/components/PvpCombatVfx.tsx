@@ -873,7 +873,7 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
         {/* Compact Footer */}
         <div className="flex shrink-0 items-center justify-between gap-2 border-t border-white/10 px-3.5 py-1.5 sm:px-5 sm:py-2">
           <span className="truncate text-[10px] text-[#9CA6C2] sm:text-[11px]">
-            Win 1v1 PvP (+180 coins) or Real Hunt to unlock more guns.
+            Win Battle Ground (+180 coins) or Solo Zombies to unlock more guns.
           </span>
           <button
             type="button"

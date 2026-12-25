@@ -44,16 +44,16 @@ interface GameSlideConfig {
 const GAME_SLIDES: GameSlideConfig[] = [
   {
     id: GameMode.PvpBattle,
-    railLabel: '1v1 PvP',
-    kicker: '1v1 Camera Shooter',
-    title: 'PvP Gun Battle',
-    meta: 'Gesture Target · Tap Fire · Blood FX',
-    tagline: 'Aim the target with your finger or phone tilt, lock onto the real person on camera, and tap to fire.',
+    railLabel: 'Battle Ground',
+    kicker: 'Battle Ground · Camera Shooter',
+    title: 'Battle Ground',
+    meta: '1v1 · 2v2 · 4v4 · Solo Zombies',
+    tagline: 'Play Solo against attacking zombies on live camera, or host a 1v1, 2v2, or 4v4 squad Battle Ground match.',
     image: GAME_IMAGES.modePvpBattle,
     accent: '#EF4444',
     ctaBg: '#EF4444',
     ctaText: '#FFFFFF',
-    primaryLabel: 'Create 1v1',
+    primaryLabel: 'Host Match',
     isMultiplayer: true,
   },
   {
@@ -106,6 +106,7 @@ interface GameLauncherScreenProps {
   selectedDifficulty: DifficultyLevel;
   onSelectDifficulty: (diff: DifficultyLevel) => void;
   onPlaySolo: (mode: GameMode) => void;
+  onPlayZombieSolo: () => void;
   onCreateRoom: (mode: GameMode) => void;
   onJoinRoom: () => void;
   onOpenScoreboard: () => void;
@@ -121,6 +122,7 @@ export const GameLauncherScreen: React.FC<GameLauncherScreenProps> = ({
   selectedDifficulty,
   onSelectDifficulty,
   onPlaySolo,
+  onPlayZombieSolo,
   onCreateRoom,
   onJoinRoom,
   onOpenScoreboard,
@@ -271,7 +273,23 @@ export const GameLauncherScreen: React.FC<GameLauncherScreenProps> = ({
                   </div>
 
                   {/* Primary Launch Actions */}
-                  <div className="flex shrink-0 items-center gap-2.5">
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    {slide.id === GameMode.PvpBattle && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.unlock();
+                          soundEngine.playTap();
+                          void requestLandscapeFullscreen();
+                          onPlayZombieSolo();
+                        }}
+                        className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#F5B942] px-5 font-display text-sm font-extrabold uppercase tracking-wide text-[#08090F] shadow-[0_10px_26px_rgba(245,185,66,0.42)] transition-transform active:scale-95 whitespace-nowrap sm:min-h-[50px] sm:px-6 sm:text-base"
+                      >
+                        <Play className="h-4 w-4 fill-current sm:h-5 sm:w-5" />
+                        <span>Play Solo</span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => {
@@ -289,12 +307,12 @@ export const GameLauncherScreen: React.FC<GameLauncherScreenProps> = ({
                         color: slide.ctaText,
                         boxShadow: `0 10px 30px ${slide.accent}48`,
                       }}
-                      className="inline-flex min-h-[50px] min-w-[148px] items-center justify-center gap-2 rounded-2xl px-7 font-display text-base font-extrabold uppercase tracking-wide transition-transform active:scale-95 whitespace-nowrap"
+                      className="inline-flex min-h-[48px] min-w-[134px] items-center justify-center gap-2 rounded-2xl px-5 font-display text-sm font-extrabold uppercase tracking-wide transition-transform active:scale-95 whitespace-nowrap sm:min-h-[50px] sm:min-w-[148px] sm:px-7 sm:text-base"
                     >
                       {slide.id === GameMode.PvpBattle ? (
-                        <Swords className="h-5 w-5" />
+                        <Swords className="h-4 w-4 sm:h-5 sm:w-5" />
                       ) : (
-                        <Play className="h-5 w-5 fill-current" />
+                        <Play className="h-4 w-4 fill-current sm:h-5 sm:w-5" />
                       )}
                       <span>{slide.primaryLabel}</span>
                     </button>
@@ -308,7 +326,7 @@ export const GameLauncherScreen: React.FC<GameLauncherScreenProps> = ({
                           void requestLandscapeFullscreen();
                           onJoinRoom();
                         }}
-                        className="inline-flex min-h-[50px] items-center justify-center gap-2 rounded-2xl border border-white/25 bg-[#0B0D16]/75 px-5 font-display text-sm font-bold uppercase tracking-wide text-white transition-colors hover:border-white/50 active:scale-95 whitespace-nowrap"
+                        className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-white/25 bg-[#0B0D16]/75 px-4 font-display text-xs font-bold uppercase tracking-wide text-white transition-colors hover:border-white/50 active:scale-95 whitespace-nowrap sm:min-h-[50px] sm:px-5 sm:text-sm"
                       >
                         <Users className="h-4 w-4 text-[#93C5FD]" />
                         <span>Join</span>

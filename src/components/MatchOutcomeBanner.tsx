@@ -1,5 +1,4 @@
 import React, { useEffect } from 'react';
-import { Crown, Trophy } from 'lucide-react';
 import { soundEngine } from '../lib/audio';
 
 export type MatchOutcome = 'win' | 'lose' | 'draw';
@@ -205,24 +204,7 @@ export const MatchOutcomeOverlay: React.FC<MatchOutcomeOverlayProps> = ({
         } sm:h-36`}
       />
 
-      {/* Emblem icon */}
-      <div
-        className={`relative mb-2 flex h-12 w-12 items-center justify-center rounded-2xl border shadow-lg sm:h-14 sm:w-14 ${
-          outcome === 'win'
-            ? 'border-[#FFD066]/60 bg-[#F5B942]/22 text-[#FFD066]'
-            : outcome === 'lose'
-            ? 'border-[#EF4444]/60 bg-[#7F1D1D]/55 text-[#FECACA]'
-            : 'border-[#60A5FA]/60 bg-[#1E3A8A]/45 text-[#BFDBFE]'
-        }`}
-      >
-        {outcome === 'draw' ? (
-          <Crown className="h-6 w-6 sm:h-7 sm:w-7" />
-        ) : (
-          <Trophy className="h-6 w-6 sm:h-7 sm:w-7" />
-        )}
-      </div>
-
-      {/* Giant Black Ops One slam headline */}
+      {/* Giant Black Ops One slam headline (no cup icon) */}
       <div
         className={`relative font-outcome text-5xl uppercase tracking-[0.06em] whitespace-nowrap sm:text-7xl md:text-8xl leading-none ${textClass}`}
       >

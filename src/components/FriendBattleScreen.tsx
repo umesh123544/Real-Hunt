@@ -527,9 +527,6 @@ export const FriendBattleScreen: React.FC<FriendBattleScreenProps> = ({
               {/* Left Column: Winner Header & Ranked Final Standings */}
               <div className="sm:col-span-7">
                 <div className="flex items-start gap-3.5 text-left">
-                  <div className={`flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl ${iconBg}`}>
-                    {isTie ? <Crown className="h-7 w-7" /> : <Trophy className="h-7 w-7" />}
-                  </div>
                   <div className="min-w-0">
                     <MatchOutcomeBanner
                       outcome={outcome}
