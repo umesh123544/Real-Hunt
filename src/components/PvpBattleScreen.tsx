@@ -6,6 +6,7 @@ import {
   Crosshair,
   Crown,
   FlipHorizontal2,
+  Hand,
   LocateFixed,
   RotateCcw,
   Shield,
@@ -58,6 +59,7 @@ import {
   WeaponArmoryModal,
 } from './PvpCombatVfx';
 import { SideZoomSlider, SniperScopeOverlay } from './PvpScopeOverlay';
+import { FirstPersonGunHand } from './FirstPersonGunHand';
 import { LandscapeFullscreenButton } from './LandscapeGuard';
 import { AvatarBadge } from './AvatarBadge';
 import { requestLandscapeFullscreen } from '../lib/orientation';
@@ -74,6 +76,7 @@ interface PvpBattleScreenProps {
   onEquipWeapon: (weaponId: PvpWeaponId) => void;
   onAwardMatchCoins: (coins: number, won: boolean) => void;
   onToggleMute: () => void;
+  onToggleShowGunHand: () => void;
   onSwitchMatch: (nextMatchId: string) => void;
   onExit: () => void;
 }
@@ -129,6 +132,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   onEquipWeapon,
   onAwardMatchCoins,
   onToggleMute,
+  onToggleShowGunHand,
   onSwitchMatch,
   onExit,
 }) => {
@@ -200,6 +204,8 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   // Live combat state
   const [ammo, setAmmo] = useState(() => PVP_WEAPONS[getEquippedWeapon(profile)].magSize);
   const [reloading, setReloading] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [fireCount, setFireCount] = useState(0);
   const [shieldReadyAt, setShieldReadyAt] = useState(0);
   const [hitFlash, setHitFlash] = useState(0);
   const [headshotBannerId, setHeadshotBannerId] = useState(0);
@@ -346,20 +352,31 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   }, []);
 
   const spawnBloodBurst = useCallback(
-    (xPct: number, yPct: number, crit: boolean) => {
+    (xPct: number, yPct: number, crit: boolean, weaponId: PvpWeaponId = 'rifle') => {
       const id = vfxIdRef.current++;
       const burst: BloodBurst = {
         id,
         xPct,
         yPct,
         crit,
-        scale: 0.95 + Math.random() * 0.36,
+        scale: 0.94 + Math.random() * 0.28,
         rotation: Math.floor(Math.random() * 360),
+        weaponId,
       };
-      setBloodBursts((prev) => [...prev.slice(-5), burst]);
+      const lifetimeMs =
+        weaponId === 'smg'
+          ? 920
+          : weaponId === 'pistol'
+          ? 1120
+          : weaponId === 'sniper'
+          ? 2000
+          : weaponId === 'm24' || weaponId === 'shotgun'
+          ? 1820
+          : 1560;
+      setBloodBursts((prev) => [...prev.slice(-6), burst]);
       window.setTimeout(() => {
         setBloodBursts((prev) => prev.filter((b) => b.id !== id));
-      }, 1550);
+      }, lifetimeMs);
     },
     []
   );
@@ -836,7 +853,8 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       if (reloadingRef.current || ammoRef.current >= w.magSize) return;
       reloadingRef.current = true;
       setReloading(true);
-      soundEngine.playReload(w.id);
+      setReloadKey((k) => k + 1);
+      soundEngine.playReload(w.id, w.reloadMs);
       clearReloadTimer();
       reloadTimerRef.current = window.setTimeout(() => {
         setAmmo(w.magSize);
@@ -918,6 +936,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     soundEngine.playGunshot(activeWeapon.id, autoFiringRef.current);
     spawnShotPulse(shotX, shotY, hitRealPerson);
     setRecoil(true);
+    setFireCount((n) => n + 1);
     if (activeWeapon.shakeIntensity >= 5) {
       triggerShake();
     }
@@ -935,7 +954,8 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
 
     if (nextAmmo <= 0) {
       stopAutoFire();
-      triggerReload();
+      const emptyWeaponId = activeWeapon.id;
+      window.setTimeout(() => triggerReload(emptyWeaponId), 140);
     }
 
     const oppCurrentlyShielded = Boolean(opp && opp.shieldUntilMs > now);
@@ -948,9 +968,41 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         spawnSparkBurst(shotX, shotY);
         setHitmarker('blocked');
       } else {
-        // Play realistic bullet-hitting-person foley right after gunshot (~48ms travel time)
-        window.setTimeout(() => soundEngine.playBloodImpact(critHit), 48);
-        spawnBloodBurst(shotX, shotY, critHit);
+        // Play caliber-matched bullet-hitting-person foley right after gunshot (~48ms travel time)
+        const hitWeaponId = activeWeapon.id;
+        window.setTimeout(() => soundEngine.playBloodImpact(critHit, hitWeaponId), 48);
+        spawnBloodBurst(shotX, shotY, critHit, hitWeaponId);
+
+        if (hitWeaponId === 'shotgun') {
+          // Staggered buckshot pellet splatters across a wide spread
+          window.setTimeout(() => {
+            spawnBloodBurst(
+              shotX + (Math.random() - 0.5) * 14,
+              shotY + (Math.random() - 0.5) * 11,
+              false,
+              'pistol'
+            );
+          }, 28);
+          window.setTimeout(() => {
+            spawnBloodBurst(
+              shotX + (Math.random() - 0.5) * 16,
+              shotY + (Math.random() - 0.5) * 12,
+              false,
+              'smg'
+            );
+          }, 62);
+        } else if (hitWeaponId === 'sniper' || hitWeaponId === 'm24') {
+          // High-velocity exit spray offset to sell sniper penetration power
+          window.setTimeout(() => {
+            spawnBloodBurst(
+              shotX + (Math.random() > 0.5 ? 6 : -6),
+              shotY + (Math.random() - 0.5) * 5,
+              critHit,
+              'rifle'
+            );
+          }, 42);
+        }
+
         if (critHit) {
           playedHeadshotCallout = true;
           window.setTimeout(() => soundEngine.playHeadshotVoice(), 110);
@@ -958,7 +1010,8 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
           spawnBloodBurst(
             shotX + (Math.random() - 0.5) * 8,
             shotY + (Math.random() - 0.5) * 8,
-            false
+            false,
+            hitWeaponId === 'smg' ? 'pistol' : hitWeaponId
           );
         }
         setHitmarker(critHit ? 'crit' : 'normal');
@@ -980,8 +1033,8 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         pushPop(`-${res.damage} BLOCKED`, '#60A5FA', shotX, shotY);
       } else {
         if (!playedLocalImpact || oppCurrentlyShielded) {
-          soundEngine.playBloodImpact(res.crit);
-          spawnBloodBurst(shotX, shotY, res.crit);
+          soundEngine.playBloodImpact(res.crit, activeWeapon.id);
+          spawnBloodBurst(shotX, shotY, res.crit, activeWeapon.id);
           setHitmarker(res.crit ? 'crit' : 'normal');
         }
         if (res.crit && !playedHeadshotCallout) {
@@ -1600,6 +1653,24 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         </div>
       )}
 
+      {/* Optional First-Person Gun & Tactical Hand Viewmodel (toggleable in HUD & Settings) */}
+      {settings.showGunHand &&
+        !scopeActive &&
+        !armoryOpen &&
+        preCountdown === null &&
+        match.status === 'active' && (
+          <FirstPersonGunHand
+            weapon={activeWeapon}
+            ammo={ammo}
+            reloading={reloading}
+            reloadKey={reloadKey}
+            firing={recoil}
+            fireCount={fireCount}
+            aimXPct={aimPos.xPct}
+            aimYPct={aimPos.yPct}
+          />
+        )}
+
       {/* Compact side vertical up/down camera & scope zoom slider */}
       {preCountdown === null && !armoryOpen && (
         <SideZoomSlider
@@ -1814,6 +1885,22 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
 
           {/* Right compact tool icons */}
           <div className="pointer-events-auto flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playTap();
+                onToggleShowGunHand();
+              }}
+              aria-label={settings.showGunHand ? 'Hide gun and hand' : 'Show gun and hand'}
+              title={settings.showGunHand ? 'Gun & Hand ON' : 'Gun & Hand OFF'}
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border bg-[#0B0D16]/85 sm:h-11 sm:w-11 ${
+                settings.showGunHand
+                  ? 'border-[#FFD066]/65 text-[#FFD066]'
+                  : 'border-white/12 text-[#9CA3AF]'
+              }`}
+            >
+              <Hand className="h-4 w-4" />
+            </button>
             <button
               type="button"
               onClick={() => void handleToggleGyro()}

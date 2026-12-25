@@ -433,7 +433,9 @@ export const SettingsScreen: React.FC<{
 }> = ({ settings, onUpdateSettings, onResetLocalData, onOpenGuide, onBack }) => {
   const [confirmReset, setConfirmReset] = useState(false);
 
-  const toggle = (key: 'sfxEnabled' | 'musicEnabled' | 'vibrationEnabled' | 'reducedEffects') => {
+  const toggle = (
+    key: 'sfxEnabled' | 'musicEnabled' | 'vibrationEnabled' | 'reducedEffects' | 'showGunHand'
+  ) => {
     soundEngine.playTap();
     onUpdateSettings({ ...settings, [key]: !settings[key] });
   };
@@ -458,14 +460,19 @@ export const SettingsScreen: React.FC<{
         <div className="rounded-3xl border border-white/10 bg-[#111420] p-4 sm:col-span-7 sm:p-5">
           <div className="flex items-center gap-2 text-sm font-semibold text-white">
             <Volume2 className="h-4 w-4 text-[#60A5FA]" />
-            <span>Audio &amp; Feedback</span>
+            <span>Audio &amp; Gameplay View</span>
           </div>
           <div className="mt-4 divide-y divide-white/8">
             {[
               {
+                key: 'showGunHand' as const,
+                title: 'Show Gun & Hand View',
+                desc: 'Display first-person gun, hand & reload animation on camera',
+              },
+              {
                 key: 'sfxEnabled' as const,
-                title: 'Collection Sound Effects',
-                desc: 'Chimes for coins, keys, diamonds, chests, and victory',
+                title: 'Collection & Gun Sound Effects',
+                desc: 'Gunfire, reload clicks, headshot voice, chimes, and victory',
               },
               {
                 key: 'musicEnabled' as const,

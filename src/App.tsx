@@ -229,6 +229,14 @@ export default function App() {
     });
   }, []);
 
+  const handleToggleShowGunHand = useCallback(() => {
+    setSettings((prev) => {
+      const next = { ...prev, showGunHand: !prev.showGunHand };
+      saveSettings(next);
+      return next;
+    });
+  }, []);
+
   const handleCompleteSetup = useCallback(
     (username: string, avatarId: AvatarId) => {
       const base = profile ?? createDefaultProfile(username);
@@ -511,6 +519,7 @@ export default function App() {
           onEquipWeapon={handleEquipWeapon}
           onAwardMatchCoins={handleAwardPvpCoins}
           onToggleMute={handleToggleMute}
+          onToggleShowGunHand={handleToggleShowGunHand}
           onSwitchMatch={(nextMatchId) => {
             setActiveBattleMatchId(nextMatchId);
             saveActiveSession(activeRoom.code, nextMatchId);

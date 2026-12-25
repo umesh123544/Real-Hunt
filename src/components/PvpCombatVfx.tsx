@@ -11,6 +11,7 @@ export interface BloodBurst {
   crit: boolean;
   scale: number;
   rotation: number;
+  weaponId?: PvpWeaponId;
 }
 
 export interface TracerBurst {
@@ -37,6 +38,131 @@ interface BloodSplatterLayerProps {
   bursts: BloodBurst[];
   sparks: SparkBurst[];
 }
+
+const BLOOD_WEAPON_PROFILES: Record<
+  PvpWeaponId,
+  {
+    scaleMult: number;
+    mistPx: number;
+    critMistPx: number;
+    splashMs: number;
+    mistMs: number;
+    dripMs: number;
+    dripLens: [string, string, string];
+    dripWidths: [string, string, string];
+    showExitSpray: boolean;
+    dropletMult: number;
+    glowAlpha: number;
+    mistInnerAlpha: number;
+    exitColor: string;
+  }
+> = {
+  smg: {
+    scaleMult: 0.66,
+    mistPx: 118,
+    critMistPx: 168,
+    splashMs: 780,
+    mistMs: 620,
+    dripMs: 880,
+    dripLens: ['h-8', 'h-11', 'h-7'],
+    dripWidths: ['w-[2.5px]', 'w-[3px]', 'w-[2px]'],
+    showExitSpray: false,
+    dropletMult: 0.78,
+    glowAlpha: 0.56,
+    mistInnerAlpha: 0.42,
+    exitColor: '#DC2626',
+  },
+  pistol: {
+    scaleMult: 0.8,
+    mistPx: 142,
+    critMistPx: 196,
+    splashMs: 980,
+    mistMs: 740,
+    dripMs: 1080,
+    dripLens: ['h-10', 'h-14', 'h-9'],
+    dripWidths: ['w-[3px]', 'w-[3.5px]', 'w-[2.5px]'],
+    showExitSpray: false,
+    dropletMult: 0.88,
+    glowAlpha: 0.64,
+    mistInnerAlpha: 0.48,
+    exitColor: '#B91C1C',
+  },
+  rifle: {
+    scaleMult: 1.06,
+    mistPx: 192,
+    critMistPx: 256,
+    splashMs: 1360,
+    mistMs: 960,
+    dripMs: 1460,
+    dripLens: ['h-14', 'h-20', 'h-12'],
+    dripWidths: ['w-[4px]', 'w-[4px]', 'w-[3px]'],
+    showExitSpray: false,
+    dropletMult: 1.0,
+    glowAlpha: 0.78,
+    mistInnerAlpha: 0.56,
+    exitColor: '#DC2626',
+  },
+  lmg: {
+    scaleMult: 1.2,
+    mistPx: 222,
+    critMistPx: 282,
+    splashMs: 1460,
+    mistMs: 1060,
+    dripMs: 1560,
+    dripLens: ['h-16', 'h-24', 'h-14'],
+    dripWidths: ['w-[4.5px]', 'w-[5px]', 'w-[3.5px]'],
+    showExitSpray: false,
+    dropletMult: 1.12,
+    glowAlpha: 0.84,
+    mistInnerAlpha: 0.62,
+    exitColor: '#991B1B',
+  },
+  shotgun: {
+    scaleMult: 1.42,
+    mistPx: 268,
+    critMistPx: 332,
+    splashMs: 1620,
+    mistMs: 1180,
+    dripMs: 1720,
+    dripLens: ['h-22', 'h-30', 'h-18'],
+    dripWidths: ['w-[5.5px]', 'w-[6.5px]', 'w-[4.5px]'],
+    showExitSpray: true,
+    dropletMult: 1.26,
+    glowAlpha: 0.92,
+    mistInnerAlpha: 0.72,
+    exitColor: '#7F1D1D',
+  },
+  m24: {
+    scaleMult: 1.32,
+    mistPx: 248,
+    critMistPx: 312,
+    splashMs: 1660,
+    mistMs: 1200,
+    dripMs: 1760,
+    dripLens: ['h-24', 'h-32', 'h-20'],
+    dripWidths: ['w-[5px]', 'w-[5.5px]', 'w-[4px]'],
+    showExitSpray: true,
+    dropletMult: 1.18,
+    glowAlpha: 0.9,
+    mistInnerAlpha: 0.68,
+    exitColor: '#EF4444',
+  },
+  sniper: {
+    scaleMult: 1.62,
+    mistPx: 312,
+    critMistPx: 382,
+    splashMs: 1820,
+    mistMs: 1320,
+    dripMs: 1920,
+    dripLens: ['h-28', 'h-36', 'h-24'],
+    dripWidths: ['w-[6px]', 'w-[7px]', 'w-[5px]'],
+    showExitSpray: true,
+    dropletMult: 1.36,
+    glowAlpha: 0.98,
+    mistInnerAlpha: 0.8,
+    exitColor: '#EF4444',
+  },
+};
 
 const DROPLET_SPECS: Array<{
   cx: number;
@@ -78,8 +204,8 @@ const DROPLET_SPECS: Array<{
 
 /**
  * Renders ultra-detailed layered crimson blood splatter bursts right on the hit
- * real person — arterial mist cloud, dark clotted core, wet specular sheen,
- * radial spray streaks, dense micro-droplets, and gravity-sliding drips.
+ * real person — caliber-matched arterial mist cloud, dark clotted core, wet
+ * specular sheen, radial spray streaks, dense micro-droplets, and sliding drips.
  */
 export const BloodSplatterLayer: React.FC<BloodSplatterLayerProps> = ({
   bursts,
@@ -89,7 +215,14 @@ export const BloodSplatterLayer: React.FC<BloodSplatterLayerProps> = ({
     {bursts.map((b) => {
       const gradCoreId = `bloodCore-${b.id}`;
       const gradBrightId = `bloodBright-${b.id}`;
-      const sizeScale = b.scale * (b.crit ? 1.48 : 1.08);
+      const wp = BLOOD_WEAPON_PROFILES[b.weaponId ?? 'rifle'];
+      const sizeScale = b.scale * wp.scaleMult * (b.crit ? 1.32 : 1.0);
+      const mistSize = b.crit ? wp.critMistPx : wp.mistPx;
+      const showExit = b.crit || wp.showExitSpray;
+      const isHeavySniper = b.weaponId === 'sniper' || b.weaponId === 'm24';
+      const isShotgun = b.weaponId === 'shotgun';
+      const mistAlpha = b.crit ? Math.min(0.86, wp.mistInnerAlpha + 0.14) : wp.mistInnerAlpha;
+
       return (
         <React.Fragment key={b.id}>
           {/* Layer 1: Expanding arterial crimson vapor mist cloud */}
@@ -97,11 +230,14 @@ export const BloodSplatterLayer: React.FC<BloodSplatterLayerProps> = ({
             style={{
               left: `${b.xPct}%`,
               top: `${b.yPct}%`,
-              width: b.crit ? '260px' : '185px',
-              height: b.crit ? '260px' : '185px',
-              background: b.crit
-                ? 'radial-gradient(circle, rgba(220,38,38,0.68) 0%, rgba(127,29,29,0.48) 38%, rgba(69,10,10,0.22) 64%, rgba(69,10,10,0) 82%)'
-                : 'radial-gradient(circle, rgba(185,28,28,0.56) 0%, rgba(127,29,29,0.34) 42%, rgba(69,10,10,0) 78%)',
+              width: `${mistSize}px`,
+              height: `${mistSize}px`,
+              animationDuration: `${wp.mistMs}ms`,
+              background: isHeavySniper
+                ? `radial-gradient(circle, rgba(239,68,68,${mistAlpha}) 0%, rgba(153,27,27,${mistAlpha * 0.72}) 36%, rgba(69,10,10,${mistAlpha * 0.34}) 64%, rgba(69,10,10,0) 84%)`
+                : isShotgun
+                ? `radial-gradient(circle, rgba(185,28,28,${mistAlpha}) 0%, rgba(100,15,15,${mistAlpha * 0.78}) 40%, rgba(50,6,6,${mistAlpha * 0.38}) 68%, rgba(50,6,6,0) 86%)`
+                : `radial-gradient(circle, rgba(220,38,38,${mistAlpha}) 0%, rgba(127,29,29,${mistAlpha * 0.62}) 42%, rgba(69,10,10,0) 78%)`,
             }}
             className="animate-blood-mist absolute rounded-full"
           />
@@ -111,6 +247,7 @@ export const BloodSplatterLayer: React.FC<BloodSplatterLayerProps> = ({
             style={{
               left: `${b.xPct}%`,
               top: `${b.yPct}%`,
+              animationDuration: `${wp.splashMs}ms`,
             }}
             className="animate-blood-splash absolute h-44 w-44 sm:h-56 sm:w-56"
           >
@@ -118,21 +255,19 @@ export const BloodSplatterLayer: React.FC<BloodSplatterLayerProps> = ({
               viewBox="0 0 220 220"
               style={{
                 transform: `rotate(${b.rotation}deg) scale(${sizeScale})`,
-                filter: b.crit
-                  ? 'drop-shadow(0 0 18px rgba(185,28,28,0.9)) drop-shadow(0 2px 6px rgba(0,0,0,0.75))'
-                  : 'drop-shadow(0 0 10px rgba(127,29,29,0.8)) drop-shadow(0 2px 4px rgba(0,0,0,0.65))',
+                filter: `drop-shadow(0 0 ${b.crit || isHeavySniper ? 20 : 12}px rgba(185,28,28,${wp.glowAlpha})) drop-shadow(0 2px ${isHeavySniper || isShotgun ? 7 : 4}px rgba(0,0,0,0.72))`,
               }}
               className="h-full w-full"
             >
               <defs>
                 <radialGradient id={gradCoreId} cx="46%" cy="44%" r="58%">
-                  <stop offset="0%" stopColor="#B91C1C" />
-                  <stop offset="52%" stopColor="#7F1D1D" />
-                  <stop offset="100%" stopColor="#3B0606" />
+                  <stop offset="0%" stopColor={isShotgun ? '#991B1B' : '#B91C1C'} />
+                  <stop offset="52%" stopColor={isShotgun ? '#5C0D0D' : '#7F1D1D'} />
+                  <stop offset="100%" stopColor="#2B0404" />
                 </radialGradient>
                 <radialGradient id={gradBrightId} cx="42%" cy="38%" r="55%">
-                  <stop offset="0%" stopColor="#F87171" stopOpacity="0.95" />
-                  <stop offset="32%" stopColor="#DC2626" />
+                  <stop offset="0%" stopColor={isHeavySniper ? '#FCA5A5' : '#F87171'} stopOpacity="0.95" />
+                  <stop offset="32%" stopColor={isHeavySniper ? '#EF4444' : '#DC2626'} />
                   <stop offset="100%" stopColor="#7F1D1D" />
                 </radialGradient>
               </defs>
@@ -151,8 +286,21 @@ export const BloodSplatterLayer: React.FC<BloodSplatterLayerProps> = ({
               />
 
               {/* Dark coagulated entry wound shadow */}
-              <ellipse cx="110" cy="108" rx={b.crit ? 19 : 13} ry={b.crit ? 17 : 12} fill="#2B0404" opacity="0.62" />
-              <circle cx="110" cy="108" r={b.crit ? 14 : 9} fill="#DC2626" opacity="0.9" />
+              <ellipse
+                cx="110"
+                cy="108"
+                rx={b.crit || isHeavySniper ? 20 : isShotgun ? 22 : 12}
+                ry={b.crit || isHeavySniper ? 17 : isShotgun ? 18 : 11}
+                fill="#2B0404"
+                opacity="0.68"
+              />
+              <circle
+                cx="110"
+                cy="108"
+                r={b.crit || isHeavySniper ? 14 : isShotgun ? 15 : 8.5}
+                fill="#DC2626"
+                opacity="0.92"
+              />
 
               {/* Glossy wet specular sheen arcs (realistic liquid reflection) */}
               <path
@@ -173,8 +321,8 @@ export const BloodSplatterLayer: React.FC<BloodSplatterLayerProps> = ({
                     key={i}
                     cx={d.cx}
                     cy={d.cy}
-                    rx={d.rx}
-                    ry={d.ry}
+                    rx={d.rx * (isHeavySniper ? 1.24 : wp.dropletMult)}
+                    ry={d.ry * (isShotgun ? 1.2 : 1)}
                     transform={`rotate(${d.rot ?? 0} ${d.cx} ${d.cy})`}
                     fill={d.color}
                     opacity="0.92"
@@ -184,25 +332,34 @@ export const BloodSplatterLayer: React.FC<BloodSplatterLayerProps> = ({
                     key={i}
                     cx={d.cx}
                     cy={d.cy}
-                    r={b.crit ? d.r * 1.16 : d.r}
+                    r={d.r * wp.dropletMult * (b.crit ? 1.14 : 1)}
                     fill={d.color}
                     opacity="0.94"
                   />
                 )
               )}
 
-              {/* Extra wide high-velocity headshot exit spray */}
-              {b.crit && (
+              {/* High-velocity exit spray for shotgun, M24, AWP, or any headshot */}
+              {showExit && (
                 <>
-                  <ellipse cx="198" cy="94" rx="16" ry="3.2" transform="rotate(-8 198 94)" fill="#DC2626" opacity="0.9" />
-                  <ellipse cx="22" cy="104" rx="15" ry="3" transform="rotate(11 22 104)" fill="#991B1B" opacity="0.88" />
-                  <circle cx="18" cy="36" r="4.8" fill="#B91C1C" />
-                  <circle cx="204" cy="38" r="5.2" fill="#DC2626" />
-                  <circle cx="206" cy="148" r="4.6" fill="#7F1D1D" />
-                  <circle cx="14" cy="166" r="4.9" fill="#991B1B" />
-                  <circle cx="112" cy="10" r="3.8" fill="#EF4444" />
-                  <circle cx="148" cy="212" r="3.6" fill="#7F1D1D" />
-                  <circle cx="64" cy="212" r="3.9" fill="#991B1B" />
+                  <ellipse cx="198" cy="94" rx={isHeavySniper ? 22 : 16} ry="3.6" transform="rotate(-8 198 94)" fill={wp.exitColor} opacity="0.92" />
+                  <ellipse cx="22" cy="104" rx={isHeavySniper ? 20 : 15} ry="3.2" transform="rotate(11 22 104)" fill="#991B1B" opacity="0.9" />
+                  <circle cx="18" cy="36" r={isShotgun ? 6.2 : 4.8} fill="#B91C1C" />
+                  <circle cx="204" cy="38" r={isHeavySniper ? 6.4 : 5.2} fill={wp.exitColor} />
+                  <circle cx="206" cy="148" r="5.2" fill="#7F1D1D" />
+                  <circle cx="14" cy="166" r="5.4" fill="#991B1B" />
+                  <circle cx="112" cy="10" r="4.2" fill="#EF4444" />
+                  <circle cx="148" cy="212" r="4.0" fill="#7F1D1D" />
+                  <circle cx="64" cy="212" r="4.2" fill="#991B1B" />
+                </>
+              )}
+
+              {/* Extra brutal radial tear streaks exclusive to AWP Sniper */}
+              {b.weaponId === 'sniper' && (
+                <>
+                  <ellipse cx="192" cy="48" rx="18" ry="2.8" transform="rotate(-38 192 48)" fill="#EF4444" opacity="0.88" />
+                  <ellipse cx="28" cy="162" rx="18" ry="2.8" transform="rotate(-36 28 162)" fill="#B91C1C" opacity="0.88" />
+                  <ellipse cx="112" cy="18" rx="2.8" ry="16" fill="#DC2626" opacity="0.9" />
                 </>
               )}
             </svg>
@@ -218,20 +375,21 @@ export const BloodSplatterLayer: React.FC<BloodSplatterLayerProps> = ({
             className="pointer-events-none absolute flex items-start gap-2.5"
           >
             <span
+              style={{ animationDuration: `${wp.dripMs}ms` }}
               className={`animate-blood-slide block rounded-full bg-gradient-to-b from-[#450A0A] via-[#991B1B] to-[#DC2626] shadow-[0_2px_6px_rgba(0,0,0,0.65)] ${
-                b.crit ? 'h-24 w-[5px]' : 'h-14 w-[4px]'
+                b.crit ? 'h-24 w-[5px]' : `${wp.dripLens[0]} ${wp.dripWidths[0]}`
               }`}
             />
             <span
-              style={{ animationDelay: '70ms' }}
+              style={{ animationDelay: '70ms', animationDuration: `${wp.dripMs + 120}ms` }}
               className={`animate-blood-slide mt-1 block rounded-full bg-gradient-to-b from-[#7F1D1D] to-[#B91C1C] ${
-                b.crit ? 'h-32 w-[6px]' : 'h-20 w-[4px]'
+                b.crit ? 'h-32 w-[6px]' : `${wp.dripLens[1]} ${wp.dripWidths[1]}`
               }`}
             />
             <span
-              style={{ animationDelay: '120ms' }}
+              style={{ animationDelay: '120ms', animationDuration: `${wp.dripMs - 80}ms` }}
               className={`animate-blood-slide block rounded-full bg-gradient-to-b from-[#450A0A] via-[#7F1D1D] to-[#EF4444] ${
-                b.crit ? 'h-20 w-[4px]' : 'h-12 w-[3px]'
+                b.crit ? 'h-20 w-[4px]' : `${wp.dripLens[2]} ${wp.dripWidths[2]}`
               }`}
             />
           </div>

@@ -699,46 +699,105 @@ class SoundEngine {
     }
   }
 
-  public playReload(weaponId: PvpWeaponId): void {
+  /**
+   * Multi-stage realistic mechanical reload foley timed to match the exact
+   * first-person reload animation duration (`reloadMs`):
+   *   1. Mag release click + metallic slide-out scrape
+   *   2. Empty magazine drop clatter (hollow bounce)
+   *   3. Fresh magazine insertion slide + firm lock-in slam
+   *   4. Weapon-specific charging handle / slide / pump / bolt rack
+   */
+  public playReload(weaponId: PvpWeaponId, reloadMs = 1600): void {
     if (!this.sfxEnabled) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
 
-    // Mag release latch click
-    this.playNoiseBurst(ctx, 0, 0.04, 0.22, 'bandpass', 2800, 1600, 3.2);
-    this.playPunchOsc(ctx, 0, 0.035, 0.14, 'triangle', 480, 220);
+    const totalSec = Math.max(0.95, reloadMs / 1000);
+    const t = (pct: number) => totalSec * pct;
 
     if (weaponId === 'shotgun') {
-      [0.32, 0.62, 0.92, 1.22].forEach((d) => {
-        this.playNoiseBurst(ctx, d, 0.045, 0.24, 'bandpass', 1900, 1100, 2.5);
-        this.playPunchOsc(ctx, d, 0.03, 0.16, 'sine', 340, 180);
+      // Crisp eject latch + individual 12-gauge shell click-thunks + booming cha-chunk pump rack
+      this.playNoiseBurst(ctx, 0.01, 0.04, 0.34, 'bandpass', 2600, 1400, 3.2);
+      this.playPunchOsc(ctx, 0.01, 0.04, 0.24, 'triangle', 420, 180);
+      [0.2, 0.37, 0.54, 0.7].forEach((p, idx) => {
+        const d = t(p);
+        this.playNoiseBurst(ctx, d, 0.042, 0.36, 'bandpass', 2100 + idx * 90, 1050, 2.8);
+        this.playPunchOsc(ctx, d, 0.036, 0.28, 'sine', 330 + idx * 14, 155);
+        this.playNoiseBurst(ctx, d + 0.055, 0.028, 0.22, 'highpass', 3200, 1800, 3.4);
       });
-      this.playNoiseBurst(ctx, 1.56, 0.06, 0.3, 'bandpass', 2800, 1500, 3.5);
-      this.playNoiseBurst(ctx, 1.72, 0.055, 0.34, 'bandpass', 3200, 1900, 3.6);
+      // Classic loud pump-action CHA-CHUNK
+      this.playNoiseBurst(ctx, t(0.82), 0.068, 0.52, 'bandpass', 2100, 980, 2.4);
+      this.playPunchOsc(ctx, t(0.82), 0.065, 0.42, 'triangle', 290, 110, true);
+      this.playNoiseBurst(ctx, t(0.91), 0.072, 0.6, 'bandpass', 2800, 1300, 2.8);
+      this.playPunchOsc(ctx, t(0.91), 0.072, 0.48, 'triangle', 420, 140, true);
       return;
     }
 
     if (weaponId === 'lmg') {
-      // Heavy top-cover lift + box drop + fresh box slam + belt click + bolt charge
-      this.playNoiseBurst(ctx, 0.25, 0.06, 0.28, 'bandpass', 2100, 1200, 3.0);
-      this.playPunchOsc(ctx, 0.65, 0.08, 0.26, 'triangle', 190, 90);
-      this.playNoiseBurst(ctx, 1.15, 0.075, 0.32, 'bandpass', 1450, 720, 2.4);
-      this.playNoiseBurst(ctx, 1.65, 0.045, 0.28, 'bandpass', 3600, 2100, 4.0);
-      this.playNoiseBurst(ctx, 2.1, 0.06, 0.34, 'bandpass', 2600, 1500, 3.4);
-      this.playNoiseBurst(ctx, 2.28, 0.055, 0.36, 'bandpass', 3200, 1750, 3.8);
+      // Heavy top-cover latch lift + box clatter + belt box slam + brass belt snap + loud bolt charge
+      this.playNoiseBurst(ctx, 0, 0.055, 0.42, 'bandpass', 2400, 1200, 3.0);
+      this.playPunchOsc(ctx, 0.02, 0.06, 0.34, 'triangle', 380, 140);
+      // Heavy cover flip open
+      this.playNoiseBurst(ctx, t(0.14), 0.085, 0.4, 'bandpass', 1650, 760, 2.2);
+      // Box drop thud
+      this.playPunchOsc(ctx, t(0.28), 0.11, 0.44, 'sine', 165, 58, true);
+      this.playNoiseBurst(ctx, t(0.29), 0.09, 0.28, 'lowpass', 920, 220, 1.4);
+      // Fresh 100-rnd drum slam
+      this.playNoiseBurst(ctx, t(0.54), 0.09, 0.54, 'bandpass', 1350, 620, 2.2);
+      this.playPunchOsc(ctx, t(0.54), 0.1, 0.56, 'triangle', 220, 64, true);
+      // Brass ammo belt link clink-clink
+      this.playNoiseBurst(ctx, t(0.66), 0.032, 0.32, 'highpass', 4200, 2400, 4.0);
+      this.playNoiseBurst(ctx, t(0.71), 0.035, 0.36, 'highpass', 3900, 2200, 3.8);
+      // Top cover slam shut
+      this.playNoiseBurst(ctx, t(0.79), 0.065, 0.52, 'bandpass', 2100, 960, 2.6);
+      this.playPunchOsc(ctx, t(0.79), 0.07, 0.48, 'triangle', 310, 98, true);
+      // Charging handle rack back + forward snap
+      this.playNoiseBurst(ctx, t(0.87), 0.055, 0.48, 'bandpass', 2900, 1500, 3.2);
+      this.playNoiseBurst(ctx, t(0.94), 0.062, 0.58, 'bandpass', 3400, 1750, 3.5);
+      this.playPunchOsc(ctx, t(0.94), 0.05, 0.38, 'triangle', 520, 180);
       return;
     }
 
-    const insertDelay = weaponId === 'pistol' ? 0.36 : weaponId === 'smg' ? 0.48 : 0.68;
-    const rackDelay = weaponId === 'pistol' ? 0.78 : weaponId === 'smg' ? 0.98 : 1.32;
+    if (weaponId === 'm24' || weaponId === 'sniper') {
+      // Sniper steel mag click-release + slide-out + heavy lock-in + crisp bolt cycle
+      this.playNoiseBurst(ctx, 0, 0.04, 0.36, 'bandpass', 3100, 1650, 3.5);
+      this.playPunchOsc(ctx, 0, 0.042, 0.28, 'triangle', 490, 210);
+      // Mag slide out
+      this.playNoiseBurst(ctx, t(0.16), 0.095, 0.32, 'bandpass', 1950, 880, 2.4);
+      // Mag drop bounce
+      this.playPunchOsc(ctx, t(0.32), 0.06, 0.26, 'sine', 240, 110);
+      // Fresh steel mag insert & lock clack
+      this.playNoiseBurst(ctx, t(0.54), 0.075, 0.48, 'bandpass', 1750, 840, 2.5);
+      this.playPunchOsc(ctx, t(0.54), 0.068, 0.48, 'triangle', 270, 95, true);
+      // Heavy bolt unlock -> pull back -> push forward -> lock down
+      this.playNoiseBurst(ctx, t(0.71), 0.042, 0.38, 'bandpass', 3200, 1850, 4.0);
+      this.playNoiseBurst(ctx, t(0.79), 0.06, 0.44, 'bandpass', 2250, 1180, 3.2);
+      this.playNoiseBurst(ctx, t(0.89), 0.058, 0.52, 'bandpass', 3050, 1600, 3.8);
+      this.playPunchOsc(ctx, t(0.92), 0.048, 0.38, 'triangle', 580, 240);
+      return;
+    }
 
-    // Mag lock slam
-    this.playNoiseBurst(ctx, insertDelay, 0.055, 0.28, 'bandpass', 1600, 900, 2.6);
-    this.playPunchOsc(ctx, insertDelay, 0.045, 0.24, 'triangle', 260, 115);
+    // Standard Rifle (AK-47), SMG (MP5), & Pistol (M9):
+    // 1. Mag release snap + mag scrape out
+    const isPistol = weaponId === 'pistol';
+    this.playNoiseBurst(ctx, 0, 0.036, 0.36, 'bandpass', isPistol ? 3400 : 2800, 1500, 3.4);
+    this.playPunchOsc(ctx, 0, 0.035, 0.26, 'triangle', isPistol ? 620 : 460, 220);
+    this.playNoiseBurst(ctx, t(0.14), 0.085, 0.32, 'bandpass', isPistol ? 2500 : 1850, 820, 2.4);
 
-    // Slide / bolt rack
-    this.playNoiseBurst(ctx, rackDelay, 0.045, 0.3, 'bandpass', 3400, 2100, 3.8);
-    this.playNoiseBurst(ctx, rackDelay + 0.09, 0.045, 0.32, 'bandpass', 2600, 1400, 3.5);
+    // 2. Empty mag bounce clatter
+    this.playPunchOsc(ctx, t(0.32), 0.045, 0.2, 'sine', isPistol ? 340 : 210, 95);
+    this.playNoiseBurst(ctx, t(0.33), 0.038, 0.2, 'bandpass', 1800, 900, 3.0);
+
+    // 3. Fresh mag slide up + loud locking slam click
+    this.playNoiseBurst(ctx, t(0.49), 0.055, 0.34, 'bandpass', 2100, 1100, 2.5);
+    this.playNoiseBurst(ctx, t(0.58), 0.068, 0.52, 'bandpass', isPistol ? 2200 : 1550, 780, 2.4);
+    this.playPunchOsc(ctx, t(0.58), 0.068, 0.5, 'triangle', isPistol ? 340 : 260, 92, true);
+
+    // 4. Charging handle / slide rack CLACK-CLACK
+    this.playNoiseBurst(ctx, t(0.77), 0.05, 0.48, 'bandpass', isPistol ? 3800 : 3200, 1850, 3.6);
+    this.playPunchOsc(ctx, t(0.77), 0.034, 0.26, 'triangle', 740, 380);
+    this.playNoiseBurst(ctx, t(0.87), 0.058, 0.58, 'bandpass', isPistol ? 3200 : 2600, 1300, 3.4);
+    this.playPunchOsc(ctx, t(0.87), 0.045, 0.36, 'triangle', 540, 200, true);
   }
 
   public playEmptyClick(): void {
@@ -769,55 +828,208 @@ class SoundEngine {
   }
 
   /**
-   * Realistic kinetic bullet-impact sound (no synthetic voice or arcade beep):
-   *  - Tight supersonic cloth/flesh slap transient
-   *  - Heavy dead body-mass thump
-   *  - Short crisp wet impact burst
-   *  - On headshot (crit): dry sharp helmet/bone double-crack
+   * Caliber-matched bullet-impact sound using the uploaded real hit sample
+   * plus weapon-specific sub-thump, filter, pitch, and secondary layers:
+   *  - pistol: crisp compact slap
+   *  - smg: fast bright micro-whip
+   *  - rifle: balanced kinetic crack + body thump
+   *  - lmg: chunky tearing double-thud
+   *  - shotgun: wide booming buckshot slam + staggered pellet hits
+   *  - m24: sharp high-velocity precision exit crack
+   *  - sniper (AWP): colossal devastating boom + double sub-drop + echo slap
    */
-  public playBloodImpact(isCrit: boolean): void {
+  public playBloodImpact(isCrit: boolean, weaponId: PvpWeaponId = 'rifle'): void {
     if (!this.sfxEnabled) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
 
-    // Uploaded real bullet-hit sound (starts at 0.10s to skip leading silence)
+    const jitter = (Math.random() - 0.5) * 0.05;
+    const profiles: Record<
+      PvpWeaponId,
+      {
+        rate: number;
+        critRate: number;
+        vol: number;
+        filterFreq?: number;
+        subHz: number;
+        subEndHz: number;
+        subDur: number;
+        subVol: number;
+        noiseFreq: number;
+        noiseDur: number;
+        noiseVol: number;
+      }
+    > = {
+      pistol: {
+        rate: 1.04,
+        critRate: 1.18,
+        vol: 0.78,
+        filterFreq: 2150,
+        subHz: 162,
+        subEndHz: 48,
+        subDur: 0.06,
+        subVol: 0.36,
+        noiseFreq: 980,
+        noiseDur: 0.048,
+        noiseVol: 0.42,
+      },
+      smg: {
+        rate: 1.16,
+        critRate: 1.28,
+        vol: 0.7,
+        filterFreq: 2550,
+        subHz: 185,
+        subEndHz: 58,
+        subDur: 0.046,
+        subVol: 0.3,
+        noiseFreq: 1250,
+        noiseDur: 0.04,
+        noiseVol: 0.38,
+      },
+      rifle: {
+        rate: 0.88,
+        critRate: 1.0,
+        vol: 0.9,
+        filterFreq: 1650,
+        subHz: 138,
+        subEndHz: 36,
+        subDur: 0.082,
+        subVol: 0.52,
+        noiseFreq: 680,
+        noiseDur: 0.068,
+        noiseVol: 0.58,
+      },
+      lmg: {
+        rate: 0.79,
+        critRate: 0.92,
+        vol: 0.94,
+        filterFreq: 1380,
+        subHz: 124,
+        subEndHz: 30,
+        subDur: 0.095,
+        subVol: 0.62,
+        noiseFreq: 560,
+        noiseDur: 0.082,
+        noiseVol: 0.64,
+      },
+      shotgun: {
+        rate: 0.66,
+        critRate: 0.78,
+        vol: 1.02,
+        filterFreq: 1180,
+        subHz: 108,
+        subEndHz: 24,
+        subDur: 0.14,
+        subVol: 0.82,
+        noiseFreq: 460,
+        noiseDur: 0.12,
+        noiseVol: 0.78,
+      },
+      m24: {
+        rate: 0.84,
+        critRate: 0.95,
+        vol: 1.0,
+        filterFreq: 2850,
+        subHz: 118,
+        subEndHz: 26,
+        subDur: 0.12,
+        subVol: 0.74,
+        noiseFreq: 760,
+        noiseDur: 0.095,
+        noiseVol: 0.72,
+      },
+      sniper: {
+        rate: 0.62,
+        critRate: 0.74,
+        vol: 1.1,
+        filterFreq: 3200,
+        subHz: 98,
+        subEndHz: 20,
+        subDur: 0.19,
+        subVol: 0.94,
+        noiseFreq: 520,
+        noiseDur: 0.14,
+        noiseVol: 0.86,
+      },
+    };
+
+    const spec = profiles[weaponId] ?? profiles.rifle;
+
+    // Uploaded real bullet-hit sample (offset 0.10s skips leading silence)
     const played = this.playSample(ctx, 'hit', {
       offset: 0.1,
-      volume: isCrit ? 1.0 : 0.88,
-      playbackRate: isCrit ? 1.0 : 0.78 + Math.random() * 0.05,
+      volume: isCrit ? Math.min(1.18, spec.vol * 1.12) : spec.vol,
+      playbackRate: (isCrit ? spec.critRate : spec.rate) + jitter,
       filterType: isCrit ? undefined : 'lowpass',
-      filterFreq: isCrit ? undefined : 1450,
+      filterFreq: isCrit ? undefined : spec.filterFreq,
     });
-    if (played) {
-      if (!isCrit) {
-        this.playPunchOsc(ctx, 0, 0.075, 0.48, 'sine', 135, 36, true);
-      }
-      return;
-    }
 
-    const p = 0.92 + Math.random() * 0.18;
+    // Caliber-matched kinetic sub-punch under the hit sample
     this.playPunchOsc(
       ctx,
       0,
-      isCrit ? 0.095 : 0.072,
-      isCrit ? 0.86 : 0.72,
+      isCrit ? spec.subDur * 1.15 : spec.subDur,
+      isCrit ? Math.min(0.98, spec.subVol * 1.12) : spec.subVol,
       'sine',
-      (isCrit ? 172 : 142) * p,
-      34,
+      (isCrit ? spec.subHz * 1.08 : spec.subHz) * (1 + jitter),
+      spec.subEndHz,
       true
     );
-    this.playNoiseBurst(
-      ctx,
-      0,
-      isCrit ? 0.088 : 0.064,
-      isCrit ? 0.74 : 0.62,
-      'lowpass',
-      (isCrit ? 620 : 490) * p,
-      92,
-      0.9,
-      true,
-      0.14
-    );
+
+    if (weaponId === 'shotgun') {
+      // Staggered buckshot pellet slap hits for unmistakable shotgun crunch
+      this.playSample(ctx, 'hit', {
+        offset: 0.115,
+        delay: 0.026,
+        volume: 0.56,
+        playbackRate: 0.92 + jitter,
+        filterType: 'bandpass',
+        filterFreq: 1450,
+      });
+      this.playSample(ctx, 'hit', {
+        offset: 0.11,
+        delay: 0.056,
+        volume: 0.42,
+        playbackRate: 0.76 - jitter,
+        filterType: 'lowpass',
+        filterFreq: 980,
+      });
+      this.playNoiseBurst(ctx, 0.018, 0.09, 0.45, 'lowpass', 720, 120, 0.9);
+    } else if (weaponId === 'lmg') {
+      // Heavy meaty secondary chest thump
+      this.playPunchOsc(ctx, 0.032, 0.068, 0.36, 'triangle', 142, 34);
+    } else if (weaponId === 'm24') {
+      // High-velocity wet exit whip
+      this.playNoiseBurst(ctx, 0.012, 0.078, 0.42, 'bandpass', 2350, 820, 1.4);
+    } else if (weaponId === 'sniper') {
+      // Massive devastating double sub-slam + high-velocity exit crack
+      this.playPunchOsc(ctx, 0.045, 0.18, 0.72, 'triangle', 84, 22, true);
+      this.playNoiseBurst(ctx, 0.01, 0.12, 0.56, 'bandpass', 2600, 620, 1.2);
+      this.playSample(ctx, 'hit', {
+        offset: 0.12,
+        delay: 0.058,
+        volume: 0.5,
+        playbackRate: 0.54,
+        filterType: 'lowpass',
+        filterFreq: 860,
+        reverbAmount: 0.24,
+      });
+    }
+
+    if (!played) {
+      this.playNoiseBurst(
+        ctx,
+        0,
+        isCrit ? spec.noiseDur * 1.15 : spec.noiseDur,
+        isCrit ? Math.min(0.95, spec.noiseVol * 1.12) : spec.noiseVol,
+        'lowpass',
+        spec.noiseFreq * (1 + jitter),
+        92,
+        0.9,
+        true,
+        weaponId === 'sniper' || weaponId === 'shotgun' ? 0.22 : 0.14
+      );
+    }
   }
 
   /**

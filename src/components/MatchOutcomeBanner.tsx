@@ -103,7 +103,7 @@ interface MatchOutcomeOverlayProps {
 export const MatchOutcomeOverlay: React.FC<MatchOutcomeOverlayProps> = ({
   outcome,
   subtitle,
-  durationMs = 2400,
+  durationMs = 4200,
   playSound = true,
   onContinue,
 }) => {
@@ -140,10 +140,10 @@ export const MatchOutcomeOverlay: React.FC<MatchOutcomeOverlayProps> = ({
 
   const backdropStyle =
     outcome === 'win'
-      ? 'radial-gradient(circle at center, rgba(245,185,66,0.28) 0%, rgba(12,10,6,0.78) 62%, rgba(4,5,9,0.92) 100%)'
+      ? 'radial-gradient(circle at center, rgba(245,185,66,0.18) 0%, rgba(12,10,6,0.48) 58%, rgba(4,5,9,0.78) 100%)'
       : outcome === 'lose'
-      ? 'radial-gradient(circle at center, rgba(220,38,38,0.34) 0%, rgba(20,4,4,0.82) 60%, rgba(4,4,7,0.94) 100%)'
-      : 'radial-gradient(circle at center, rgba(59,130,246,0.28) 0%, rgba(8,12,24,0.82) 62%, rgba(4,5,9,0.92) 100%)';
+      ? 'radial-gradient(circle at center, rgba(220,38,38,0.24) 0%, rgba(20,4,4,0.52) 56%, rgba(4,4,7,0.82) 100%)'
+      : 'radial-gradient(circle at center, rgba(59,130,246,0.18) 0%, rgba(8,12,24,0.50) 58%, rgba(4,5,9,0.78) 100%)';
 
   const slashBg =
     outcome === 'win'
@@ -179,7 +179,7 @@ export const MatchOutcomeOverlay: React.FC<MatchOutcomeOverlayProps> = ({
       onClick={onContinue}
       aria-label={`${headline} — tap to continue`}
       style={{ background: backdropStyle }}
-      className="animate-outcome-overlay pointer-events-auto fixed inset-0 z-[65] flex h-dvh w-screen cursor-pointer flex-col items-center justify-center overflow-hidden px-4 text-center backdrop-blur-[2px] select-none"
+      className="animate-outcome-overlay pointer-events-auto fixed inset-0 z-[65] flex h-dvh w-screen cursor-pointer flex-col items-center justify-center overflow-hidden px-4 text-center backdrop-blur-[1px] select-none"
     >
       {/* Expanding shockwave rings */}
       <span

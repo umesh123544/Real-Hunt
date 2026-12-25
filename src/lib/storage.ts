@@ -206,6 +206,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   vibrationEnabled: true,
   preferredFacing: 'environment',
   reducedEffects: false,
+  showGunHand: true,
 };
 
 export function loadProfile(): PlayerProfile | null {

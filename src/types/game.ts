@@ -71,6 +71,7 @@ export interface GameSettings {
   vibrationEnabled: boolean;
   preferredFacing: 'environment' | 'user';
   reducedEffects: boolean;
+  showGunHand: boolean;
 }
 
 export interface TreasureCollectionCounts {
