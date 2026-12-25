@@ -207,7 +207,7 @@ export const LiveCreateRoomScreen: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 flex h-dvh w-screen flex-col overflow-hidden bg-[#08090F] landscape-shell animate-screen-enter">
+    <div className="fixed inset-0 flex flex-col overflow-hidden bg-[#08090F] landscape-shell animate-screen-enter">
       <div className="mx-auto flex h-full min-h-0 w-full max-w-5xl flex-col gap-2.5">
         <div className="flex shrink-0 items-center gap-3">
           <button
@@ -467,7 +467,7 @@ export const LiveJoinRoomScreen: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 flex h-dvh w-screen flex-col overflow-hidden bg-[#08090F] landscape-shell animate-screen-enter">
+    <div className="fixed inset-0 flex flex-col overflow-hidden bg-[#08090F] landscape-shell animate-screen-enter">
       <div className="mx-auto flex h-full min-h-0 w-full max-w-4xl flex-col gap-2.5">
         <div className="flex shrink-0 items-center gap-3">
           <button
@@ -783,7 +783,7 @@ export const LiveLobbyScreen: React.FC<{
     room.expiresAt.toMillis() <= Date.now();
 
   return (
-    <div className="fixed inset-0 flex h-dvh w-screen flex-col overflow-hidden bg-[#08090F] landscape-shell animate-screen-enter">
+    <div className="fixed inset-0 flex flex-col overflow-hidden bg-[#08090F] landscape-shell animate-screen-enter">
       <div className="mx-auto flex h-full min-h-0 w-full max-w-5xl flex-col gap-2">
         <div className="flex shrink-0 items-center justify-between gap-3">
           <div className="min-w-0">

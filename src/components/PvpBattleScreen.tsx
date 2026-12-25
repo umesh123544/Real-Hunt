@@ -1290,7 +1290,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       .sort((a, b) => b.hp - a.hp || b.damageDealt - a.damageDealt);
 
     return (
-      <div className="fixed inset-0 z-50 flex h-dvh w-screen items-center justify-center overflow-hidden bg-[#08090F] landscape-shell">
+      <div className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-[#08090F] landscape-shell">
         <div
           className={`grid max-h-full w-full max-w-4xl grid-cols-1 gap-4 overflow-y-auto no-scrollbar rounded-3xl border ${cardBorder} bg-[#111420] p-4 sm:grid-cols-12 sm:p-6`}
         >

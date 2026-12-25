@@ -820,7 +820,7 @@ export function FirstPersonGunHand({
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-[22] h-dvh w-screen overflow-hidden select-none"
+      className="pointer-events-none fixed inset-0 z-[22] overflow-hidden select-none"
     >
       <div ref={hostRef} className="pointer-events-none h-full w-full" />
 

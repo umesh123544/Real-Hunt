@@ -621,7 +621,7 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
 
   return (
     <div
-      className="pointer-events-auto fixed inset-0 z-[70] flex h-dvh w-screen items-center justify-center bg-[#08090F]/90 p-2 pt-safe pb-safe px-safe"
+      className="pointer-events-auto fixed inset-0 z-[70] flex items-center justify-center bg-[#08090F]/90 p-2 pt-safe pb-safe px-safe"
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();

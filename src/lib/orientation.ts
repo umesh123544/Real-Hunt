@@ -1,7 +1,6 @@
 /**
  * Safe landscape orientation lock and immersive Fullscreen API helpers for
- * Android Chrome / ColorOS / Samsung Internet with graceful fallbacks on
- * iOS Safari and desktop browsers.
+ * Android Chrome / ColorOS / Samsung Internet / WebViews with graceful fallbacks.
  */
 
 type OrientationLockable = {
@@ -12,23 +11,30 @@ type OrientationLockable = {
 type WebkitDoc = Document & {
   webkitFullscreenElement?: Element | null;
   webkitExitFullscreen?: () => Promise<void> | void;
+  mozFullScreenElement?: Element | null;
+  msFullscreenElement?: Element | null;
 };
 
-type WebkitEl = HTMLElement & {
+type FullscreenEl = HTMLElement & {
   webkitRequestFullscreen?: (options?: FullscreenOptions) => Promise<void> | void;
+  mozRequestFullScreen?: () => Promise<void> | void;
+  msRequestFullscreen?: () => Promise<void> | void;
 };
 
 export function isPortraitPhoneViewport(): boolean {
   if (typeof window === 'undefined') return false;
-  const w = window.innerWidth;
-  const h = window.innerHeight;
-  return h > w && w <= 900;
+  return window.innerHeight > window.innerWidth && window.innerWidth <= 900;
 }
 
 export function isFullscreenActive(): boolean {
   if (typeof document === 'undefined') return false;
   const d = document as WebkitDoc;
-  return Boolean(d.fullscreenElement || d.webkitFullscreenElement);
+  return Boolean(
+    d.fullscreenElement ||
+      d.webkitFullscreenElement ||
+      d.mozFullScreenElement ||
+      d.msFullscreenElement
+  );
 }
 
 export function isStandalonePwa(): boolean {
@@ -45,6 +51,35 @@ export function supportsOrientationLock(): boolean {
   return typeof (screen.orientation as OrientationLockable).lock === 'function';
 }
 
+async function tryRequestOnElement(el: FullscreenEl | null): Promise<boolean> {
+  if (!el) return false;
+  try {
+    if (typeof el.requestFullscreen === 'function') {
+      try {
+        await el.requestFullscreen({ navigationUI: 'hide' });
+      } catch {
+        await el.requestFullscreen();
+      }
+      return isFullscreenActive();
+    }
+    if (typeof el.webkitRequestFullscreen === 'function') {
+      await el.webkitRequestFullscreen();
+      return isFullscreenActive();
+    }
+    if (typeof el.mozRequestFullScreen === 'function') {
+      await el.mozRequestFullScreen();
+      return isFullscreenActive();
+    }
+    if (typeof el.msRequestFullscreen === 'function') {
+      await el.msRequestFullscreen();
+      return isFullscreenActive();
+    }
+  } catch {
+    // Disallowed without gesture or blocked by iframe/WebView policy
+  }
+  return false;
+}
+
 export async function requestLandscapeFullscreen(): Promise<{
   fullscreen: boolean;
   locked: boolean;
@@ -52,24 +87,12 @@ export async function requestLandscapeFullscreen(): Promise<{
   let fullscreen = isFullscreenActive();
   let locked = false;
 
-  try {
-    const el = document.documentElement as WebkitEl;
+  if (!fullscreen) {
+    // Try documentElement first; fallback to document.body for Android WebViews that reject root
+    fullscreen = await tryRequestOnElement(document.documentElement as FullscreenEl);
     if (!fullscreen) {
-      if (typeof el.requestFullscreen === 'function') {
-        try {
-          await el.requestFullscreen({ navigationUI: 'hide' });
-        } catch {
-          // Some older browsers reject the options object
-          await el.requestFullscreen();
-        }
-        fullscreen = true;
-      } else if (typeof el.webkitRequestFullscreen === 'function') {
-        await el.webkitRequestFullscreen();
-        fullscreen = true;
-      }
+      fullscreen = await tryRequestOnElement(document.body as FullscreenEl);
     }
-  } catch {
-    // Browser may require a direct user gesture or disallow fullscreen inside an iframe
   }
 
   try {

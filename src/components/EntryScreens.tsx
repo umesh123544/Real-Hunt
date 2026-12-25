@@ -16,7 +16,10 @@ export const SplashScreen: React.FC<{ onDone: () => void }> = ({ onDone }) => {
 
   return (
     <div
-      onClick={onDone}
+      onClick={() => {
+        void requestLandscapeFullscreen();
+        onDone();
+      }}
       className="fixed inset-0 flex cursor-pointer items-center justify-center bg-[#08090F] px-safe"
     >
       <div className="animate-screen-enter flex flex-col items-center text-center">

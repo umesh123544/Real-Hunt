@@ -178,7 +178,7 @@ export const MatchOutcomeOverlay: React.FC<MatchOutcomeOverlayProps> = ({
       onClick={onContinue}
       aria-label={`${headline} — tap to continue`}
       style={{ background: backdropStyle }}
-      className="animate-outcome-overlay pointer-events-auto fixed inset-0 z-[65] flex h-dvh w-screen cursor-pointer flex-col items-center justify-center overflow-hidden px-4 text-center backdrop-blur-[1px] select-none"
+      className="animate-outcome-overlay pointer-events-auto fixed inset-0 z-[65] flex cursor-pointer flex-col items-center justify-center overflow-hidden px-4 text-center backdrop-blur-[1px] select-none"
     >
       {/* Expanding shockwave rings */}
       <span

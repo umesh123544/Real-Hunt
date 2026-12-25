@@ -197,11 +197,13 @@ export default function App() {
       }
     };
 
-    // Android Chrome reliably grants transient activation on click & touchend (not passive pointerdown)
+    // Android Chrome / ColorOS grant transient activation on click, touchend, and pointerup
+    window.addEventListener('pointerup', ensureFullscreen, { capture: true });
     window.addEventListener('touchend', ensureFullscreen, { capture: true });
     window.addEventListener('click', ensureFullscreen, { capture: true });
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
+      window.removeEventListener('pointerup', ensureFullscreen, { capture: true });
       window.removeEventListener('touchend', ensureFullscreen, { capture: true });
       window.removeEventListener('click', ensureFullscreen, { capture: true });
       document.removeEventListener('visibilitychange', onVisibility);

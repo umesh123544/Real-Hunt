@@ -1165,7 +1165,7 @@ export function ZombieBattleScreen({
 
   return (
     <div
-      className={`fixed inset-0 h-dvh w-screen overflow-hidden bg-[#08090F] text-white select-none ${
+      className={`fixed inset-0 overflow-hidden bg-[#08090F] text-white select-none ${
         shake ? 'animate-pvp-shake' : ''
       }`}
     >

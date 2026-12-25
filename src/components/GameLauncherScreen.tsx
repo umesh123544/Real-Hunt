@@ -182,7 +182,7 @@ export const GameLauncherScreen: React.FC<GameLauncherScreenProps> = ({
   const currentSlide = GAME_SLIDES[activeIndex];
 
   return (
-    <div className="fixed inset-0 h-dvh w-screen overflow-hidden bg-[#08090F] select-none">
+    <div className="fixed inset-0 overflow-hidden bg-[#08090F] select-none">
       {/* FULL-SCREEN SWIPEABLE HORIZONTAL CAROUSEL */}
       <div
         ref={trackRef}
@@ -195,7 +195,7 @@ export const GameLauncherScreen: React.FC<GameLauncherScreenProps> = ({
             <section
               key={slide.id}
               aria-label={slide.title}
-              className="relative h-full w-screen shrink-0 snap-center snap-always overflow-hidden"
+              className="relative h-full w-full shrink-0 snap-center snap-always overflow-hidden"
             >
               {/* Full-bleed AAA Key Art Backdrop */}
               <GameArtwork
