@@ -478,6 +478,34 @@
   animation: outcomeOverlayIn 240ms ease-out forwards;
 }
 
+@keyframes outcomeRaysSpin {
+  0% {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  100% {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+.animate-outcome-rays {
+  animation: outcomeRaysSpin 18s linear infinite;
+}
+
+@keyframes outcomeSparkFloat {
+  0%, 100% {
+    opacity: 0.2;
+    transform: translateY(8px) scale(0.75);
+  }
+  50% {
+    opacity: 0.95;
+    transform: translateY(-18px) scale(1.25);
+  }
+}
+
+.animate-outcome-spark {
+  animation: outcomeSparkFloat 2.4s ease-in-out infinite;
+}
+
 @keyframes fpBreath {
   0%, 100% {
     transform: translate3d(0, 0, 0) rotate(0deg);
@@ -631,6 +659,8 @@
   .animate-outcome-slash,
   .animate-outcome-progress,
   .animate-outcome-overlay,
+  .animate-outcome-rays,
+  .animate-outcome-spark,
   .animate-fp-breath,
   .animate-fp-gun-reload,
   .animate-fp-mag-reload,

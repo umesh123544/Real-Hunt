@@ -27,6 +27,7 @@ import {
 import {
   ScreenRect,
   detectPeople,
+  getPersonHeadEllipse,
   isPointInHeadZone,
   isPointInRect,
   loadObjectScanner,
@@ -52,8 +53,11 @@ import {
 import {
   BloodBurst,
   BloodSplatterLayer,
+  BulletTracersLayer,
   SelfBloodOverlay,
+  ShellEject,
   SparkBurst,
+  TracerBurst,
   WeaponArmoryModal,
 } from './PvpCombatVfx';
 import { SideZoomSlider, SniperScopeOverlay } from './PvpScopeOverlay';
@@ -82,7 +86,6 @@ const SHIELD_COOLDOWN_MS = 7000;
 const TAP_MOVE_THRESHOLD_PX = 12;
 const TAP_MAX_DURATION_MS = 380;
 const AUTO_HOLD_DELAY_MS = 135;
-const CAMERA_MAX_ZOOM = 4;
 const PVP_WIN_COINS = 180;
 const PVP_TIE_COINS = 100;
 const PVP_PLAY_COINS = 60;
@@ -167,7 +170,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   const scopeActiveRef = useRef(false);
   const panRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const digitalScale = Math.max(1, zoom);
-  const maxAllowedZoom = scopeActive && weaponScopeMaxZoom > 0 ? weaponScopeMaxZoom : CAMERA_MAX_ZOOM;
+  const maxAllowedZoom = scopeActive && weaponScopeMaxZoom > 0 ? weaponScopeMaxZoom : 1;
   const [leaveBusy, setLeaveBusy] = useState(false);
   const [outcomeDoneMatchId, setOutcomeDoneMatchId] = useState<string | null>(null);
 
@@ -213,6 +216,8 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   const [pulses, setPulses] = useState<ShotPulse[]>([]);
   const [bloodBursts, setBloodBursts] = useState<BloodBurst[]>([]);
   const [sparkBursts, setSparkBursts] = useState<SparkBurst[]>([]);
+  const [tracers, setTracers] = useState<TracerBurst[]>([]);
+  const [shells, setShells] = useState<ShellEject[]>([]);
   const [rawPersonRect, setRawPersonRect] = useState<ScreenRect | null>(null);
   const [oppDamagedFlash, setOppDamagedFlash] = useState(false);
   const headshotTimerRef = useRef<number | null>(null);
@@ -241,6 +246,12 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   const popIdRef = useRef(1);
   const vfxIdRef = useRef(1);
   const keysRef = useRef<Set<string>>(new Set());
+  const [personLockMode, setPersonLockMode] = useState<'none' | 'body' | 'head'>('none');
+  const personLockModeRef = useRef<'none' | 'body' | 'head'>('none');
+  const rawPersonRectRef = useRef<ScreenRect | null>(null);
+  rawPersonRectRef.current = rawPersonRect;
+  const digitalScaleRef = useRef(1);
+  digitalScaleRef.current = digitalScale;
 
   const stopAutoFire = useCallback(() => {
     if (holdFireTimerRef.current !== null) {
@@ -280,10 +291,18 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     setAimPos(clamped);
   }, []);
 
+  const clearPersonLock = useCallback(() => {
+    if (personLockModeRef.current !== 'none') {
+      personLockModeRef.current = 'none';
+      setPersonLockMode('none');
+    }
+  }, []);
+
   const recenterTarget = useCallback(() => {
+    clearPersonLock();
     gyroBaselineRef.current = null;
     updateAim({ xPct: 50, yPct: 50 });
-  }, [updateAim]);
+  }, [clearPersonLock, updateAim]);
 
   useEffect(() => {
     ammoRef.current = ammo;
@@ -334,6 +353,39 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     window.setTimeout(() => {
       setPulses((prev) => prev.filter((p) => p.id !== id));
     }, 260);
+
+    const w = PVP_WEAPONS[selectedWeaponRef.current];
+    const tracerId = vfxIdRef.current++;
+    const angles =
+      w.id === 'shotgun'
+        ? [-9, -5, -1.8, 1.8, 5, 9]
+        : [(Math.random() - 0.5) * 1.4];
+    setTracers((prev) => [
+      ...prev.slice(-5),
+      {
+        id: tracerId,
+        angles,
+        color: w.tracerColor,
+        glow: w.tracerGlow,
+        widthPx: w.tracerWidthPx,
+        fromXPct: scopeActiveRef.current ? 50 : 62,
+        fromYPct: scopeActiveRef.current ? 92 : 76,
+        toXPct: xPct,
+        toYPct: yPct,
+        weaponId: w.id,
+      },
+    ]);
+    const shellId = vfxIdRef.current++;
+    setShells((prev) => [
+      ...prev.slice(-4),
+      { id: shellId, color: w.shellColor, isShotgun: w.id === 'shotgun' },
+    ]);
+    window.setTimeout(() => {
+      setTracers((prev) => prev.filter((t) => t.id !== tracerId));
+    }, 170);
+    window.setTimeout(() => {
+      setShells((prev) => prev.filter((s) => s.id !== shellId));
+    }, 480);
   }, []);
 
   const triggerHeadshotBanner = useCallback(() => {
@@ -423,6 +475,54 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       setPan(clamped);
     },
     [digitalScale]
+  );
+
+  const computeMappedPersonRect = useCallback(
+    (raw: ScreenRect | null, scale: number, p: { x: number; y: number }): ScreenRect | null => {
+      if (!raw) return null;
+      const vwNow = typeof window !== 'undefined' ? window.innerWidth : 800;
+      const vhNow = typeof window !== 'undefined' ? window.innerHeight : 400;
+      const left = (raw.left - vwNow / 2) * scale + vwNow / 2 + p.x;
+      const top = (raw.top - vhNow / 2) * scale + vhNow / 2 + p.y;
+      const width = raw.width * scale;
+      const height = raw.height * scale;
+      return {
+        left,
+        top,
+        width,
+        height,
+        centerX: left + width / 2,
+        centerY: top + height / 2,
+      };
+    },
+    []
+  );
+
+  const snapAimToPersonRect = useCallback(
+    (rect: ScreenRect, zone: 'body' | 'head') => {
+      const vwNow = Math.max(1, window.innerWidth);
+      const vhNow = Math.max(1, window.innerHeight);
+      const head = getPersonHeadEllipse(rect);
+      const targetX = zone === 'head' ? head.centerX : rect.centerX;
+      const targetY = zone === 'head' ? head.centerY : rect.top + rect.height * 0.46;
+      const sc = digitalScaleRef.current;
+
+      if (scopeActiveRef.current && sc > 1.04) {
+        clampAndSetPan(
+          panRef.current.x + (vwNow / 2 - targetX),
+          panRef.current.y + (vhNow / 2 - targetY)
+        );
+        updateAim({ xPct: 50, yPct: 50 });
+        return { xPct: 50, yPct: 50 };
+      }
+
+      updateAim({
+        xPct: (targetX / vwNow) * 100,
+        yPct: (targetY / vhNow) * 100,
+      });
+      return aimPosRef.current;
+    },
+    [clampAndSetPan, updateAim]
   );
 
   const stopCamera = useCallback(() => {
@@ -677,6 +777,24 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     return () => window.clearInterval(id);
   }, [cameraState, facingMode, match, scannerReady]);
 
+  // Continuously track locked real person as they move in camera view
+  useEffect(() => {
+    const mode = personLockModeRef.current;
+    if (mode === 'none') return;
+    if (!rawPersonRect) {
+      clearPersonLock();
+      return;
+    }
+    const mapped = computeMappedPersonRect(
+      rawPersonRect,
+      digitalScaleRef.current,
+      panRef.current
+    );
+    if (mapped) {
+      snapAimToPersonRect(mapped, mode);
+    }
+  }, [clearPersonLock, computeMappedPersonRect, digitalScale, rawPersonRect, snapAimToPersonRect]);
+
   // Mobile tilt / gyroscope gesture aiming (auto-works on Android Chrome)
   useEffect(() => {
     if (!gyroEnabled || !match || match.status !== 'active' || preCountdown !== null) {
@@ -690,8 +808,11 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       if (now - lastGyroAtRef.current < 32) return;
       lastGyroAtRef.current = now;
 
-      // Skip tilt nudge while user is actively dragging with a finger
-      if (gestureRef.current.pointerId !== null && gestureRef.current.moved) {
+      // Skip tilt nudge while user is actively dragging with a finger or locked onto a person
+      if (
+        (gestureRef.current.pointerId !== null && gestureRef.current.moved) ||
+        personLockModeRef.current !== 'none'
+      ) {
         gyroBaselineRef.current = { beta: e.beta, gamma: e.gamma };
         return;
       }
@@ -780,6 +901,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       if (keysRef.current.has('w') || keysRef.current.has('arrowup')) dy -= 2.2;
       if (keysRef.current.has('s') || keysRef.current.has('arrowdown')) dy += 2.2;
       if (dx !== 0 || dy !== 0) {
+        clearPersonLock();
         updateAim({
           xPct: aimPosRef.current.xPct + dx,
           yPct: aimPosRef.current.yPct + dy,
@@ -787,7 +909,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       }
     }, 32);
     return () => window.clearInterval(id);
-  }, [match, updateAim]);
+  }, [clearPersonLock, match, updateAim]);
 
   const handleSelectWeapon = useCallback(
     (weaponId: PvpWeaponId) => {
@@ -805,9 +927,12 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       if (!nextHasScope && scopeActiveRef.current) {
         scopeActiveRef.current = false;
         setScopeActive(false);
-        applyCameraZoom(1, CAMERA_MAX_ZOOM);
+        panRef.current = { x: 0, y: 0 };
+        setPan({ x: 0, y: 0 });
+        applyCameraZoom(1, 1);
       } else if (nextHasScope && scopeActiveRef.current) {
-        applyCameraZoom(zoomRef.current, PVP_WEAPONS[weaponId].scopeMaxZoom);
+        const nextMax = PVP_WEAPONS[weaponId].scopeMaxZoom;
+        applyCameraZoom(Math.min(zoomRef.current, nextMax), nextMax);
       }
 
       onEquipWeapon(weaponId);
@@ -823,7 +948,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     if (!weaponHasScope) {
       soundEngine.playTap();
       setArmoryOpen(true);
-      pushPop('ATTACH SCOPE IN SHOP', '#38BDF8', 50, 28);
+      pushPop(`BUY ${activeWeapon.scopeLabel.toUpperCase()}`, '#38BDF8', 50, 28);
       return;
     }
     const next = !scopeActiveRef.current;
@@ -831,18 +956,25 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     setScopeActive(next);
     soundEngine.playScopeToggle(next);
     if (next) {
-      // Snap crosshair to center for authentic ADS sniper feel and zoom in smoothly
+      // Snap crosshair to center for authentic ADS feel and zoom to gun-matched starting magnification
       updateAim({ xPct: 50, yPct: 50 });
-      const defaultAds = activeWeapon.builtInScope
-        ? Math.min(weaponScopeMaxZoom, 3.5)
-        : Math.min(weaponScopeMaxZoom, 2.5);
-      applyCameraZoom(Math.max(zoomRef.current, defaultAds), weaponScopeMaxZoom);
+      const defaultAds =
+        weaponScopeMaxZoom >= 8
+          ? 5
+          : weaponScopeMaxZoom >= 6
+          ? 4
+          : weaponScopeMaxZoom >= 4
+          ? 3
+          : weaponScopeMaxZoom >= 3
+          ? 2.5
+          : 2;
+      applyCameraZoom(Math.min(weaponScopeMaxZoom, defaultAds), weaponScopeMaxZoom);
     } else {
       panRef.current = { x: 0, y: 0 };
       setPan({ x: 0, y: 0 });
-      applyCameraZoom(1, CAMERA_MAX_ZOOM);
+      applyCameraZoom(1, 1);
     }
-  }, [activeWeapon.builtInScope, applyCameraZoom, pushPop, stopAutoFire, updateAim, weaponHasScope, weaponScopeMaxZoom]);
+  }, [activeWeapon.scopeLabel, applyCameraZoom, pushPop, stopAutoFire, updateAim, weaponHasScope, weaponScopeMaxZoom]);
 
   const triggerReload = useCallback(
     (forceWeaponId?: PvpWeaponId) => {
@@ -924,7 +1056,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     isPointInRect(aimPxX, aimPxY, personRect, activeWeapon.aimTolerancePx);
   const headLocked =
     personRect !== null &&
-    isPointInHeadZone(aimPxX, aimPxY, personRect, activeWeapon.aimTolerancePx * 0.75);
+    isPointInHeadZone(aimPxX, aimPxY, personRect, 8);
 
   const handleFire = useCallback(async () => {
     if (!match || match.status !== 'active' || preCountdown !== null || armoryOpen) return;
@@ -948,12 +1080,17 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     const shotY = aimPosRef.current.yPct;
     const pxX = (shotX / 100) * window.innerWidth;
     const pxY = (shotY / 100) * window.innerHeight;
+    const livePersonRect = computeMappedPersonRect(
+      rawPersonRectRef.current,
+      digitalScaleRef.current,
+      panRef.current
+    );
     const hitRealPerson =
-      personRect !== null &&
-      isPointInRect(pxX, pxY, personRect, activeWeapon.aimTolerancePx);
+      livePersonRect !== null &&
+      isPointInRect(pxX, pxY, livePersonRect, activeWeapon.aimTolerancePx);
     const critHit =
-      personRect !== null &&
-      isPointInHeadZone(pxX, pxY, personRect, activeWeapon.aimTolerancePx * 0.75);
+      livePersonRect !== null &&
+      isPointInHeadZone(pxX, pxY, livePersonRect, 8);
 
     // Unlock audio on user gesture, play weapon sound + reticle recoil pulse
     soundEngine.unlock();
@@ -1081,6 +1218,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   }, [
     activeWeapon,
     armoryOpen,
+    computeMappedPersonRect,
     match,
     opp,
     personRect,
@@ -1118,9 +1256,32 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
 
     const gun = PVP_WEAPONS[selectedWeaponRef.current];
     if (gun.auto) {
+      const startX = e.clientX;
+      const startY = e.clientY;
       holdFireTimerRef.current = window.setTimeout(() => {
         holdFireTimerRef.current = null;
         if (gestureRef.current.pointerId === null || gestureRef.current.moved) return;
+        const liveRect = computeMappedPersonRect(
+          rawPersonRectRef.current,
+          digitalScaleRef.current,
+          panRef.current
+        );
+        if (
+          liveRect &&
+          isPointInRect(startX, startY, liveRect, Math.max(32, gun.aimTolerancePx * 0.95))
+        ) {
+          const zone: 'body' | 'head' = isPointInHeadZone(
+            startX,
+            startY,
+            liveRect,
+            10
+          )
+            ? 'head'
+            : 'body';
+          personLockModeRef.current = zone;
+          setPersonLockMode(zone);
+          snapAimToPersonRect(liveRect, zone);
+        }
         autoFiringRef.current = true;
         setHintVisible(false);
         void handleFireRef.current();
@@ -1139,6 +1300,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     if (!autoFiringRef.current && totalDist > TAP_MOVE_THRESHOLD_PX) {
       g.moved = true;
       setHintVisible(false);
+      clearPersonLock();
       if (holdFireTimerRef.current !== null) {
         window.clearTimeout(holdFireTimerRef.current);
         holdFireTimerRef.current = null;
@@ -1180,6 +1342,40 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
 
     if (wasTap) {
       setHintVisible(false);
+      const gun = PVP_WEAPONS[selectedWeaponRef.current];
+      const liveRect = computeMappedPersonRect(
+        rawPersonRectRef.current,
+        digitalScaleRef.current,
+        panRef.current
+      );
+      if (
+        liveRect &&
+        isPointInRect(e.clientX, e.clientY, liveRect, Math.max(32, gun.aimTolerancePx * 0.95))
+      ) {
+        const zone: 'body' | 'head' = isPointInHeadZone(
+          e.clientX,
+          e.clientY,
+          liveRect,
+          10
+        )
+          ? 'head'
+          : 'body';
+        const isNewLock = personLockModeRef.current !== zone;
+        personLockModeRef.current = zone;
+        setPersonLockMode(zone);
+        const aimPct = snapAimToPersonRect(liveRect, zone);
+        if (isNewLock) {
+          pushPop(
+            zone === 'head' ? 'HEAD LOCK' : 'LOCKED',
+            zone === 'head' ? '#FFD066' : '#F87171',
+            aimPct.xPct,
+            Math.max(12, aimPct.yPct - 8)
+          );
+          if (settings.vibrationEnabled && navigator.vibrate) {
+            navigator.vibrate(18);
+          }
+        }
+      }
       void handleFire();
     }
   };
@@ -1289,10 +1485,25 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       .filter((p): p is NonNullable<typeof p> => Boolean(p))
       .sort((a, b) => b.hp - a.hp || b.damageDealt - a.damageDealt);
 
+    const resultsBackdrop = isTie
+      ? 'radial-gradient(circle at 50% 42%, rgba(59,130,246,0.22) 0%, rgba(8,12,24,0.92) 60%, #05070D 100%)'
+      : iWon
+      ? 'radial-gradient(circle at 50% 42%, rgba(245,185,66,0.24) 0%, rgba(36,24,8,0.88) 54%, #06070C 100%)'
+      : 'radial-gradient(circle at 50% 42%, rgba(220,38,38,0.28) 0%, rgba(42,8,10,0.90) 56%, #070304 100%)';
+
+    const resultsCardBg = isTie
+      ? 'bg-gradient-to-b from-[#131C30] to-[#0B0F1A]'
+      : iWon
+      ? 'bg-gradient-to-b from-[#231B0E] via-[#131522] to-[#0C0F18]'
+      : 'bg-gradient-to-b from-[#261013] via-[#14111B] to-[#0C0A10]';
+
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-[#08090F] landscape-shell">
+      <div
+        style={{ background: resultsBackdrop }}
+        className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden landscape-shell"
+      >
         <div
-          className={`grid max-h-full w-full max-w-4xl grid-cols-1 gap-4 overflow-y-auto no-scrollbar rounded-3xl border ${cardBorder} bg-[#111420] p-4 sm:grid-cols-12 sm:p-6`}
+          className={`grid max-h-full w-full max-w-4xl grid-cols-1 gap-4 overflow-y-auto no-scrollbar rounded-3xl border shadow-2xl ${cardBorder} ${resultsCardBg} p-4 sm:grid-cols-12 sm:p-6`}
         >
           <div className="sm:col-span-7">
             <div className="flex items-start gap-3.5">
@@ -1511,6 +1722,10 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         const placeOnRight = boxLeft + boxWidth + 62 < vw;
         const barHeight = Math.max(88, Math.min(184, boxHeight));
 
+        const isTapLocked = personLockMode !== 'none';
+        const isTapHeadLock = personLockMode === 'head';
+        const lockBracketColor = isTapHeadLock ? '#FFD066' : '#EF4444';
+
         return (
           <div
             style={{
@@ -1522,25 +1737,87 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
             className={`pointer-events-none absolute z-20 rounded-2xl border-2 transition-colors ${
               oppDamagedFlash
                 ? 'border-[#DC2626] bg-[#991B1B]/35 shadow-[0_0_32px_rgba(220,38,38,0.9)]'
-                : personLocked
+                : isTapHeadLock
+                ? 'border-[#FFD066] shadow-[0_0_26px_rgba(255,208,102,0.7)]'
+                : personLocked || isTapLocked
                 ? 'border-[#EF4444] shadow-[0_0_24px_rgba(239,68,68,0.68)]'
                 : oppShieldActive
                 ? 'border-[#60A5FA] shadow-[0_0_22px_rgba(96,165,250,0.55)]'
                 : 'border-[#F5B942]/80'
             }`}
           >
+            {/* Corner target-lock brackets when tap-locked onto person */}
+            {isTapLocked && (
+              <div aria-hidden="true" className="pointer-events-none absolute -inset-2">
+                <span
+                  style={{ borderColor: lockBracketColor }}
+                  className="absolute left-0 top-0 h-4 w-4 rounded-tl-md border-l-[3px] border-t-[3px] drop-shadow-[0_0_6px_rgba(0,0,0,0.9)]"
+                />
+                <span
+                  style={{ borderColor: lockBracketColor }}
+                  className="absolute right-0 top-0 h-4 w-4 rounded-tr-md border-r-[3px] border-t-[3px] drop-shadow-[0_0_6px_rgba(0,0,0,0.9)]"
+                />
+                <span
+                  style={{ borderColor: lockBracketColor }}
+                  className="absolute bottom-0 left-0 h-4 w-4 rounded-bl-md border-b-[3px] border-l-[3px] drop-shadow-[0_0_6px_rgba(0,0,0,0.9)]"
+                />
+                <span
+                  style={{ borderColor: lockBracketColor }}
+                  className="absolute bottom-0 right-0 h-4 w-4 rounded-br-md border-b-[3px] border-r-[3px] drop-shadow-[0_0_6px_rgba(0,0,0,0.9)]"
+                />
+                {(isTapHeadLock || headLocked) && (() => {
+                  const head = getPersonHeadEllipse({
+                    left: boxLeft,
+                    top: boxTop,
+                    width: boxWidth,
+                    height: boxHeight,
+                    centerX: boxLeft + boxWidth / 2,
+                    centerY: boxTop + boxHeight / 2,
+                  });
+                  const ringW = Math.max(28, Math.round(head.rx * 2));
+                  const ringH = Math.max(30, Math.round(head.ry * 2));
+                  const ringTop = Math.max(2, Math.round(head.centerY - boxTop - ringH / 2));
+                  return (
+                    <div
+                      style={{
+                        top: `${ringTop}px`,
+                        height: `${ringH}px`,
+                        width: `${ringW}px`,
+                      }}
+                      className="pointer-events-none absolute left-1/2 -translate-x-1/2"
+                    >
+                      <span
+                        style={{ borderColor: '#FFD066' }}
+                        className="absolute inset-0 rounded-full border-[1.5px] border-dashed shadow-[0_0_16px_rgba(255,208,102,0.72),inset_0_0_10px_rgba(255,208,102,0.2)]"
+                      />
+                      {/* Biometric forehead / chin / cheek crosshair ticks */}
+                      <span className="absolute left-1/2 top-0 h-2 w-[2px] -translate-x-1/2 bg-[#FFD066]" />
+                      <span className="absolute bottom-0 left-1/2 h-2 w-[2px] -translate-x-1/2 bg-[#FFD066]" />
+                      <span className="absolute left-0 top-1/2 h-[2px] w-2 -translate-y-1/2 bg-[#FFD066]" />
+                      <span className="absolute right-0 top-1/2 h-[2px] w-2 -translate-y-1/2 bg-[#FFD066]" />
+                      <span className="absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#FFD066] shadow-[0_0_6px_#FFD066]" />
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
+
             {/* Compact Name / Lock Label above detected real person */}
             <span
               className={`absolute -top-6 left-0 inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${
-                headLocked
-                  ? 'bg-[#DC2626] text-white'
-                  : personLocked
+                headLocked || isTapHeadLock
+                  ? 'bg-[#FFD066] text-[#08090F]'
+                  : personLocked || isTapLocked
                   ? 'bg-[#EF4444] text-white'
                   : 'bg-[#0B0D16]/88 text-[#FFD066]'
               }`}
             >
               {oppShieldActive && <Shield className="h-3 w-3 text-[#60A5FA]" />}
-              {headLocked ? 'HEAD LOCK · ' : personLocked ? 'LOCKED · ' : ''}
+              {headLocked || isTapHeadLock
+                ? 'HEAD LOCK · '
+                : personLocked || isTapLocked
+                ? 'LOCKED · '
+                : ''}
               {opp.username}
             </span>
 
@@ -1600,14 +1877,16 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         ))}
       </div>
 
-      {/* Tactical Sniper Scope Overlay when ADS is active — otherwise movable target reticle */}
-      {scopeActive ? (
+      {/* Gun-matched Optic / Sniper Scope Overlay when ADS is active — otherwise movable target reticle */}
+      {scopeActive && weaponHasScope ? (
         <SniperScopeOverlay
           zoom={zoom}
-          maxZoom={maxAllowedZoom}
+          maxZoom={weaponScopeMaxZoom || activeWeapon.scopeMaxZoom}
           personLocked={personLocked}
           headLocked={headLocked}
           weaponLabel={activeWeapon.shortName}
+          scopeStyle={activeWeapon.scopeStyle}
+          scopeLabel={activeWeapon.scopeLabel}
           recoil={recoil}
           hitmarker={hitmarker}
         />
@@ -1693,14 +1972,14 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
           />
         )}
 
-      {/* Compact side vertical up/down camera & scope zoom slider */}
-      {preCountdown === null && !armoryOpen && (
+      {/* Compact side vertical zoom slider — ONLY shown while gun scope is active */}
+      {preCountdown === null && !armoryOpen && scopeActive && weaponHasScope && weaponScopeMaxZoom > 1 && (
         <SideZoomSlider
           zoom={zoom}
           minZoom={1}
-          maxZoom={maxAllowedZoom}
+          maxZoom={weaponScopeMaxZoom}
           scopeActive={scopeActive}
-          onChangeZoom={(next) => applyCameraZoom(next)}
+          onChangeZoom={(next) => applyCameraZoom(next, weaponScopeMaxZoom)}
           onDraggingChange={setZoomDragging}
         />
       )}
@@ -1722,6 +2001,9 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
           </span>
         ))}
       </div>
+
+      {/* Detailed flying bullet tracers & tumbling ejected casings */}
+      <BulletTracersLayer tracers={tracers} shells={shells} />
 
       {/* Real Crimson Blood Splatters right on the hit Real Person / Blue Shield Sparks */}
       <BloodSplatterLayer bursts={bloodBursts} sparks={sparkBursts} />
@@ -1804,7 +2086,8 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
                 clearReloadTimer();
                 setAmmo(PVP_WEAPONS[selectedWeapon].magSize);
                 setReloading(false);
-                applyCameraZoom(1, CAMERA_MAX_ZOOM);
+                applyCameraZoom(1, 1);
+                clearPersonLock();
                 scopeActiveRef.current = false;
                 setScopeActive(false);
                 void restartPvpMatch(match.matchId).finally(() => setLeaveBusy(false));
@@ -2019,11 +2302,11 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
               ? activeWeapon.auto
                 ? `${activeWeapon.shortName} AUTO · Tap or hold to spray!`
                 : `${activeWeapon.shortName} · Tap anywhere to fire`
-              : personLocked
+              : personLocked || personLockMode !== 'none'
               ? activeWeapon.auto
-                ? 'Locked! Hold to spray!'
-                : 'Locked! Tap screen to fire'
-              : 'Move target onto person'}
+                ? 'Target Locked! Hold to spray!'
+                : 'Target Locked! Tap to fire'
+              : 'Tap person to lock · Drag to aim'}
           </div>
 
           <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
@@ -2044,8 +2327,8 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
                 {scopeActive
                   ? `${zoom.toFixed(1)}×`
                   : weaponHasScope
-                  ? 'Scope'
-                  : '+Scope'}
+                  ? `${activeWeapon.scopeMaxZoom}× Scope`
+                  : `+${activeWeapon.scopeMaxZoom}× Scope`}
               </span>
             </button>
 

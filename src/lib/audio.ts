@@ -1,5 +1,6 @@
 import { TreasureKind } from '../types/game';
 import { PvpWeaponId } from './pvpWeapons';
+import type { BossVariant } from './zombieLevels';
 
 /**
  * Generates an asymmetric soft-clip saturation curve that gives gunfire
@@ -20,6 +21,10 @@ function makeGunSaturationCurve(drive = 22): Float32Array<ArrayBuffer> {
   return curve;
 }
 
+export type ZombieVoiceKind = 'walker' | 'runner' | 'brute' | 'bloater' | 'crawler';
+export type ZombieVoiceEvent = 'spawn' | 'groan' | 'hit' | 'attack' | 'death';
+export type BossVoiceEvent = 'spawn' | 'roar' | 'hit' | 'attack' | 'death';
+
 type SampleKey =
   | 'pistol'
   | 'shotgun'
@@ -28,6 +33,7 @@ type SampleKey =
   | 'sniper'
   | 'hit'
   | 'headshotVoice'
+  | 'zombieVoice'
   | 'youWin'
   | 'youLose';
 
@@ -39,9 +45,17 @@ const SAMPLE_URLS: Record<SampleKey, string> = {
   sniper: '/assets/aistudio/sniper-lourd-headshot-fortnite_1cb018ef.mp3',
   hit: '/assets/aistudio/cs-go-headshot-sound_5b04cd8d.mp3',
   headshotVoice: '/assets/aistudio/f_headshot-audiotrimmer_5d6851b4.mp3',
+  zombieVoice: '/assets/aistudio/minecraft-zombie-sounds_5db9fed5.mp3',
   youWin: '/assets/aistudio/you-win-meme_63de5472.mp3',
   youLose: '/assets/aistudio/tekken-3-you-lose_a4f4613e.mp3',
 };
+
+/** Exact measured vocal segments inside minecraft-zombie-sounds_5db9fed5.mp3 (4.56s total) */
+const ZOMBIE_VOICE_SEGMENTS: { offset: number; duration: number }[] = [
+  { offset: 0.06, duration: 1.24 }, // A: punchy growling moan
+  { offset: 1.49, duration: 1.04 }, // B: snarling jagged rasp
+  { offset: 2.64, duration: 1.72 }, // C: long deep echoing groan
+];
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -58,11 +72,19 @@ class SoundEngine {
   private musicStep = 0;
   private lastHeadshotVoiceAt = 0;
   private lastOutcomeAt = 0;
+  private lastZombieGroanAt = 0;
+  private lastZombieHitAt = 0;
+  private lastBossHitAt = 0;
   private lastBurstAt: Partial<Record<PvpWeaponId, number>> = {};
   private activeBurstSource: Partial<Record<PvpWeaponId, AudioBufferSourceNode | null>> = {};
   private sampleBuffers = new Map<SampleKey, AudioBuffer>();
   private sampleLoading = new Set<SampleKey>();
   private preloadStarted = false;
+
+  public preload(): void {
+    const ctx = this.ensureContext();
+    if (ctx) this.preloadAllSamples(ctx);
+  }
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -1088,6 +1110,559 @@ class SoundEngine {
     }
   }
 
+  /**
+   * Realistic multi-formant vocal-tract zombie sound synthesizer.
+   * Each of the 5 zombie types has an unmistakable vocal pitch, rasp LFO,
+   * formant cavity resonance, wet breath layer, and event behavior
+   * (spawn, groan, hit, attack, death).
+   */
+  public playZombieSound(kind: ZombieVoiceKind, event: ZombieVoiceEvent): void {
+    if (!this.sfxEnabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const nowMs = Date.now();
+    // Balanced gating so zombie voices are unmistakably audible without clipping
+    if (event === 'groan' || event === 'spawn') {
+      const gap = event === 'spawn' ? 220 : 900;
+      if (nowMs - this.lastZombieGroanAt < gap) return;
+      this.lastZombieGroanAt = nowMs;
+    } else if (event === 'hit') {
+      if (nowMs - this.lastZombieHitAt < 130) return;
+      this.lastZombieHitAt = nowMs;
+    }
+
+    const now = ctx.currentTime;
+    const jitter = 0.94 + Math.random() * 0.12;
+
+    // Special wet explosive acid-pop burst layered with real zombie death groan when Fat Bloater dies!
+    if (kind === 'bloater' && event === 'death') {
+      this.playSample(ctx, 'zombieVoice', {
+        offset: ZOMBIE_VOICE_SEGMENTS[2].offset,
+        duration: 1.15,
+        playbackRate: 0.72 * jitter,
+        volume: 1.0,
+        reverbAmount: 0.25,
+        fadeOut: 0.24,
+      });
+      this.playPunchOsc(ctx, 0, 0.28, 1.0, 'sine', 148 * jitter, 28, true);
+      this.playNoiseBurst(ctx, 0, 0.24, 0.95, 'lowpass', 1400, 140, 1.3, true, 0.28);
+      this.playNoiseBurst(ctx, 0.04, 0.48, 0.72, 'bandpass', 1750, 420, 1.8, false, 0.26);
+      // Bubbling toxic acid fizzle chunks
+      for (let i = 0; i < 7; i++) {
+        const d = 0.05 + i * 0.062 + Math.random() * 0.025;
+        const f0 = 290 + Math.random() * 380;
+        this.playPunchOsc(ctx, d, 0.095, 0.4, 'sine', f0, f0 * 1.95);
+      }
+      this.playNoiseBurst(ctx, 0.1, 0.7, 0.46, 'highpass', 2200, 980, 1.4);
+      return;
+    }
+
+    // Play the real uploaded zombie sound MP3 tailored specifically per zombie type & event!
+    const rateByKind: Record<ZombieVoiceKind, number> = {
+      walker: 1.0,
+      runner: 1.28,
+      brute: 0.76,
+      bloater: 0.82,
+      crawler: 1.12,
+    };
+    const volByKind: Record<ZombieVoiceKind, number> = {
+      walker: 0.95,
+      runner: 0.88,
+      brute: 1.08,
+      bloater: 0.98,
+      crawler: 0.9,
+    };
+    const segIdx =
+      event === 'death'
+        ? 2
+        : event === 'hit'
+        ? 1
+        : Math.floor(Math.random() * ZOMBIE_VOICE_SEGMENTS.length);
+    const seg = ZOMBIE_VOICE_SEGMENTS[segIdx];
+    const eventRateMul =
+      event === 'hit'
+        ? 1.18
+        : event === 'death'
+        ? 0.84
+        : event === 'attack'
+        ? 1.08
+        : 1.0;
+    const eventVolMul =
+      event === 'attack'
+        ? 1.12
+        : event === 'death'
+        ? 1.1
+        : event === 'hit'
+        ? 0.92
+        : event === 'groan'
+        ? 0.82
+        : 1.0;
+
+    const playedReal = this.playSample(ctx, 'zombieVoice', {
+      offset: seg.offset,
+      duration: event === 'hit' ? Math.min(0.46, seg.duration) : seg.duration,
+      playbackRate: rateByKind[kind] * eventRateMul * jitter,
+      volume: Math.min(1.18, volByKind[kind] * eventVolMul),
+      filterType: kind === 'brute' ? 'lowpass' : kind === 'crawler' ? 'bandpass' : undefined,
+      filterFreq: kind === 'brute' ? 1900 : kind === 'crawler' ? 1450 : undefined,
+      reverbAmount: kind === 'brute' ? 0.3 : 0.18,
+      fadeOut: event === 'hit' ? 0.1 : 0.18,
+    });
+
+    if (playedReal) {
+      // Layer subtle signature material accents so each archetype still feels distinct
+      if (kind === 'brute' && (event === 'spawn' || event === 'attack')) {
+        this.playPunchOsc(ctx, 0.02, 0.22, 0.56, 'triangle', 96, 28, true);
+        this.playNoiseBurst(ctx, 0.05, 0.09, 0.32, 'bandpass', 1850, 920, 3.2);
+      } else if (kind === 'bloater' && (event === 'spawn' || event === 'groan' || event === 'hit')) {
+        for (let b = 0; b < 3; b++) {
+          const bf = 260 + Math.random() * 260;
+          this.playPunchOsc(ctx, 0.04 + b * 0.11, 0.085, 0.3, 'sine', bf, bf * 1.8);
+        }
+      } else if (kind === 'crawler' && (event === 'spawn' || event === 'groan')) {
+        this.playNoiseBurst(ctx, 0.08, 0.28, 0.34, 'bandpass', 1280, 640, 2.2);
+      } else if (kind === 'runner' && event === 'attack') {
+        this.playNoiseBurst(ctx, 0.01, 0.14, 0.44, 'highpass', 2200, 880, 1.8);
+      }
+      return;
+    }
+
+    // Fallback procedural vocal-tract synthesis while MP3 finishes downloading
+    const profile: Record<
+      ZombieVoiceKind,
+      {
+        f0Start: number;
+        f0End: number;
+        f1Start: number;
+        f1End: number;
+        f2Start: number;
+        f2End: number;
+        raspHz: number;
+        raspDepth: number;
+        breathFreq: number;
+        breathVol: number;
+        dur: number;
+        vol: number;
+        wave: OscillatorType;
+      }
+    > = {
+      walker: {
+        f0Start: 128,
+        f0End: 74,
+        f1Start: 420,
+        f1End: 260,
+        f2Start: 1050,
+        f2End: 680,
+        raspHz: 28,
+        raspDepth: 18,
+        breathFreq: 920,
+        breathVol: 0.42,
+        dur: 0.72,
+        vol: 0.92,
+        wave: 'sawtooth',
+      },
+      runner: {
+        f0Start: 360,
+        f0End: 215,
+        f1Start: 690,
+        f1End: 460,
+        f2Start: 1820,
+        f2End: 1250,
+        raspHz: 46,
+        raspDepth: 34,
+        breathFreq: 2100,
+        breathVol: 0.48,
+        dur: 0.48,
+        vol: 0.86,
+        wave: 'sawtooth',
+      },
+      brute: {
+        f0Start: 86,
+        f0End: 46,
+        f1Start: 310,
+        f1End: 185,
+        f2Start: 780,
+        f2End: 480,
+        raspHz: 20,
+        raspDepth: 14,
+        breathFreq: 560,
+        breathVol: 0.46,
+        dur: 0.9,
+        vol: 1.05,
+        wave: 'sawtooth',
+      },
+      bloater: {
+        f0Start: 98,
+        f0End: 56,
+        f1Start: 340,
+        f1End: 215,
+        f2Start: 860,
+        f2End: 520,
+        raspHz: 14,
+        raspDepth: 22,
+        breathFreq: 720,
+        breathVol: 0.44,
+        dur: 0.82,
+        vol: 0.96,
+        wave: 'sawtooth',
+      },
+      crawler: {
+        f0Start: 185,
+        f0End: 108,
+        f1Start: 510,
+        f1End: 340,
+        f2Start: 1380,
+        f2End: 880,
+        raspHz: 36,
+        raspDepth: 24,
+        breathFreq: 1650,
+        breathVol: 0.48,
+        dur: 0.6,
+        vol: 0.88,
+        wave: 'sawtooth',
+      },
+    };
+
+    const p = profile[kind];
+    let dur = p.dur;
+    let pitchMul = jitter;
+    let vol = p.vol;
+
+    if (event === 'hit') {
+      dur *= 0.5;
+      pitchMul *= 1.24;
+      vol *= 1.05;
+    } else if (event === 'attack') {
+      dur *= 0.82;
+      pitchMul *= 1.12;
+      vol *= 1.25;
+    } else if (event === 'death') {
+      dur *= 1.28;
+      pitchMul *= 0.78;
+      vol *= 1.22;
+    } else if (event === 'groan') {
+      dur *= 0.95;
+      vol *= 0.88;
+    } else if (event === 'spawn') {
+      vol *= 0.95;
+    }
+
+    // Glottal oscillators (primary + octave-up presence + detuned throat harmony)
+    const oscA = ctx.createOscillator();
+    const oscB = ctx.createOscillator();
+    const oscC = ctx.createOscillator();
+    oscA.type = p.wave;
+    oscB.type = 'sawtooth';
+    oscC.type = 'triangle';
+    oscA.frequency.setValueAtTime(Math.max(28, p.f0Start * pitchMul), now);
+    oscA.frequency.exponentialRampToValueAtTime(Math.max(22, p.f0End * pitchMul), now + dur);
+    oscB.frequency.setValueAtTime(Math.max(28, p.f0Start * pitchMul * 1.04), now);
+    oscB.frequency.exponentialRampToValueAtTime(Math.max(22, p.f0End * pitchMul * 0.96), now + dur);
+    // Upper throat harmonic for clear audibility on small mobile speakers
+    oscC.frequency.setValueAtTime(Math.max(90, p.f0Start * pitchMul * 2.0), now);
+    oscC.frequency.exponentialRampToValueAtTime(Math.max(70, p.f0End * pitchMul * 1.92), now + dur);
+
+    // Guttural rasp vibrato LFO modulating vocal cord pitch
+    const lfo = ctx.createOscillator();
+    const lfoGain = ctx.createGain();
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(p.raspHz * (0.9 + Math.random() * 0.2), now);
+    lfoGain.gain.setValueAtTime(p.raspDepth, now);
+    lfo.connect(lfoGain);
+    lfoGain.connect(oscA.frequency);
+    lfoGain.connect(oscB.frequency);
+
+    const chordMix = ctx.createGain();
+    chordMix.gain.setValueAtTime(0.85, now);
+    const oscBGain = ctx.createGain();
+    oscBGain.gain.setValueAtTime(0.65, now);
+    const oscCGain = ctx.createGain();
+    oscCGain.gain.setValueAtTime(0.45, now);
+    oscA.connect(chordMix);
+    oscB.connect(oscBGain);
+    oscC.connect(oscCGain);
+    oscBGain.connect(chordMix);
+    oscCGain.connect(chordMix);
+
+    // Wider Q parallel vocal-tract formants preserve loudness & speech realism
+    const f1 = ctx.createBiquadFilter();
+    f1.type = 'bandpass';
+    f1.Q.setValueAtTime(1.5, now);
+    f1.frequency.setValueAtTime(p.f1Start * pitchMul, now);
+    f1.frequency.exponentialRampToValueAtTime(Math.max(110, p.f1End * pitchMul), now + dur);
+
+    const f2 = ctx.createBiquadFilter();
+    f2.type = 'bandpass';
+    f2.Q.setValueAtTime(1.6, now);
+    f2.frequency.setValueAtTime(p.f2Start * pitchMul, now);
+    f2.frequency.exponentialRampToValueAtTime(Math.max(220, p.f2End * pitchMul), now + dur);
+
+    const env = ctx.createGain();
+    const attack = event === 'hit' || event === 'attack' ? 0.02 : 0.06;
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.linearRampToValueAtTime(Math.min(1.2, vol), now + attack);
+    env.gain.setValueAtTime(Math.min(1.05, vol * 0.88), now + dur * 0.48);
+    env.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    const grit = ctx.createWaveShaper();
+    grit.curve = makeGunSaturationCurve(4.2);
+
+    chordMix.connect(f1);
+    chordMix.connect(f2);
+    f1.connect(grit);
+    f2.connect(grit);
+    grit.connect(env);
+    env.connect(this.getOutput(ctx));
+
+    if (this.reverbSend) {
+      const send = ctx.createGain();
+      send.gain.setValueAtTime(kind === 'brute' ? 0.34 : 0.22, now);
+      env.connect(send);
+      send.connect(this.reverbSend);
+    }
+
+    oscA.start(now);
+    oscB.start(now);
+    oscC.start(now);
+    lfo.start(now);
+    oscA.stop(now + dur + 0.04);
+    oscB.stop(now + dur + 0.04);
+    oscC.stop(now + dur + 0.04);
+    lfo.stop(now + dur + 0.04);
+
+    // Wet phlegm / breathy hiss noise layer
+    this.playNoiseBurst(
+      ctx,
+      0.01,
+      dur * 0.92,
+      p.breathVol * (event === 'attack' || event === 'hit' ? 1.2 : 0.95),
+      'bandpass',
+      p.breathFreq * pitchMul,
+      Math.max(180, p.breathFreq * 0.55),
+      1.3,
+      false,
+      0.2
+    );
+
+    // Signature archetype acoustic accents
+    if (kind === 'brute' && (event === 'spawn' || event === 'attack')) {
+      this.playPunchOsc(ctx, 0.02, 0.22, 0.65, 'triangle', 98, 28, true);
+      this.playNoiseBurst(ctx, 0.05, 0.1, 0.38, 'bandpass', 1850, 920, 3.2);
+    } else if (kind === 'bloater' && (event === 'spawn' || event === 'groan' || event === 'hit')) {
+      for (let b = 0; b < 3; b++) {
+        const bf = 260 + Math.random() * 260;
+        this.playPunchOsc(ctx, 0.04 + b * 0.11, 0.085, 0.36, 'sine', bf, bf * 1.8);
+      }
+    } else if (kind === 'crawler' && (event === 'spawn' || event === 'groan')) {
+      this.playNoiseBurst(ctx, 0.08, 0.28, 0.38, 'bandpass', 1280, 640, 2.2);
+    } else if (kind === 'runner' && event === 'attack') {
+      this.playNoiseBurst(ctx, 0.01, 0.14, 0.52, 'highpass', 2200, 880, 1.8);
+    }
+  }
+
+  /**
+   * Massive terrifying multi-layered boss audio: horror horn entrance,
+   * earthquake sub-bass roars, unique boss material accents, and colossal death boom.
+   */
+  public playBossSound(variant: BossVariant, event: BossVoiceEvent): void {
+    if (!this.sfxEnabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const nowMs = Date.now();
+    if (event === 'hit') {
+      if (nowMs - this.lastBossHitAt < 180) return;
+      this.lastBossHitAt = nowMs;
+    }
+
+    const now = ctx.currentTime;
+    const pitchBase: Record<BossVariant, number> = {
+      butcher: 76,
+      venom_titan: 64,
+      iron_juggernaut: 58,
+      dread_reaper: 112,
+      apex_overlord: 52,
+    };
+    const f0 = pitchBase[variant];
+
+    if (event === 'spawn') {
+      // Dramatic brass war-horn warning + sub-bass slam + terrifying monster roar
+      const hornA = ctx.createOscillator();
+      const hornB = ctx.createOscillator();
+      const hornGain = ctx.createGain();
+      const hornFilter = ctx.createBiquadFilter();
+      hornA.type = 'sawtooth';
+      hornB.type = 'sawtooth';
+      const hf = variant === 'iron_juggernaut' ? 98 : variant === 'dread_reaper' ? 124 : variant === 'apex_overlord' ? 82 : 110;
+      hornA.frequency.setValueAtTime(hf, now);
+      hornA.frequency.exponentialRampToValueAtTime(hf * 0.78, now + 1.15);
+      hornB.frequency.setValueAtTime(hf * 1.498, now);
+      hornB.frequency.exponentialRampToValueAtTime(hf * 1.12, now + 1.15);
+      hornFilter.type = 'lowpass';
+      hornFilter.frequency.setValueAtTime(980, now);
+      hornFilter.frequency.exponentialRampToValueAtTime(340, now + 1.15);
+      hornGain.gain.setValueAtTime(0.0001, now);
+      hornGain.gain.linearRampToValueAtTime(0.45, now + 0.08);
+      hornGain.gain.setValueAtTime(0.42, now + 0.65);
+      hornGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.25);
+      hornA.connect(hornFilter);
+      hornB.connect(hornFilter);
+      hornFilter.connect(hornGain);
+      hornGain.connect(this.getOutput(ctx));
+      if (this.reverbSend) hornGain.connect(this.reverbSend);
+      hornA.start(now);
+      hornB.start(now);
+      hornA.stop(now + 1.3);
+      hornB.stop(now + 1.3);
+
+      this.playPunchOsc(ctx, 0, 0.55, 0.98, 'sine', 96, 26, true);
+      window.setTimeout(() => this.playBossSound(variant, 'roar'), 320);
+      return;
+    }
+
+    if (event === 'death') {
+      // Colossal boss annihilation boom + deep real zombie death howl + cascading debris
+      this.playSample(ctx, 'zombieVoice', {
+        offset: ZOMBIE_VOICE_SEGMENTS[2].offset,
+        duration: ZOMBIE_VOICE_SEGMENTS[2].duration,
+        playbackRate: variant === 'dread_reaper' ? 0.74 : variant === 'apex_overlord' ? 0.54 : 0.6,
+        volume: 1.18,
+        reverbAmount: 0.42,
+        fadeOut: 0.32,
+      });
+      this.playPunchOsc(ctx, 0, 0.68, 1.0, 'sine', 120, 22, true);
+      this.playNoiseBurst(ctx, 0, 0.85, 0.98, 'lowpass', 1800, 120, 1.0, true, 0.48);
+      this.playNoiseBurst(ctx, 0.14, 0.9, 0.64, 'bandpass', 1200, 260, 1.4, false, 0.4);
+      return;
+    }
+
+    // Play deep titan-pitched real uploaded zombie MP3 for Boss roar / attack / hit!
+    const bossRate: Record<BossVariant, number> = {
+      butcher: 0.68,
+      venom_titan: 0.62,
+      iron_juggernaut: 0.58,
+      dread_reaper: 0.86,
+      apex_overlord: 0.54,
+    };
+    const bSegIdx = event === 'hit' ? 1 : event === 'roar' ? 2 : 0;
+    const bSeg = ZOMBIE_VOICE_SEGMENTS[bSegIdx];
+    const bossSamplePlayed = this.playSample(ctx, 'zombieVoice', {
+      offset: bSeg.offset,
+      duration: event === 'hit' ? 0.52 : bSeg.duration,
+      playbackRate: bossRate[variant] * (event === 'hit' ? 1.14 : 1.0),
+      volume: event === 'hit' ? 1.0 : 1.2,
+      reverbAmount: 0.38,
+      fadeOut: event === 'hit' ? 0.12 : 0.22,
+    });
+
+    if (bossSamplePlayed) {
+      // Sub-bass monster punch + boss material accent under the real zombie MP3
+      if (event !== 'hit') {
+        this.playPunchOsc(ctx, 0, 0.42, 0.72, 'sine', 88, 26, true);
+      }
+      if (variant === 'butcher' && event !== 'hit') {
+        this.playNoiseBurst(ctx, 0.02, 0.22, 0.45, 'highpass', 2600, 1200, 3.5);
+      } else if (variant === 'venom_titan') {
+        for (let i = 0; i < 4; i++) {
+          const bf = 240 + Math.random() * 280;
+          this.playPunchOsc(ctx, 0.04 + i * 0.09, 0.09, 0.36, 'sine', bf, bf * 1.9);
+        }
+      } else if (variant === 'iron_juggernaut') {
+        this.playPunchOsc(ctx, 0, 0.22, 0.68, 'triangle', 108, 34, true);
+        this.playNoiseBurst(ctx, 0.03, 0.14, 0.44, 'bandpass', 2100, 880, 4.5);
+      } else if (variant === 'dread_reaper') {
+        this.playNoiseBurst(ctx, 0.01, 0.55, 0.42, 'bandpass', 2300, 740, 2.2);
+      } else if (variant === 'apex_overlord') {
+        this.playPunchOsc(ctx, 0, 0.35, 0.85, 'sine', 88, 22, true);
+        this.playNoiseBurst(ctx, 0.02, 0.35, 0.48, 'bandpass', 1650, 420, 1.5);
+      }
+      return;
+    }
+
+    // Fallback roar / attack / hit heavy multi-oscillator titan growl while MP3 decodes
+    const dur = event === 'hit' ? 0.34 : event === 'attack' ? 0.68 : 1.02;
+    const vol = event === 'hit' ? 0.78 : event === 'attack' ? 1.05 : 1.0;
+
+    const a = ctx.createOscillator();
+    const b = ctx.createOscillator();
+    const c = ctx.createOscillator();
+    a.type = 'sawtooth';
+    b.type = 'sawtooth';
+    c.type = 'square';
+    a.frequency.setValueAtTime(f0 * (event === 'hit' ? 1.3 : 1.1), now);
+    a.frequency.exponentialRampToValueAtTime(Math.max(24, f0 * 0.58), now + dur);
+    b.frequency.setValueAtTime(f0 * 1.045 * (event === 'hit' ? 1.3 : 1.1), now);
+    b.frequency.exponentialRampToValueAtTime(Math.max(24, f0 * 0.55), now + dur);
+    c.frequency.setValueAtTime(f0 * 2.02, now);
+    c.frequency.exponentialRampToValueAtTime(Math.max(55, f0 * 1.12), now + dur);
+
+    const filt = ctx.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.Q.setValueAtTime(2.6, now);
+    filt.frequency.setValueAtTime(variant === 'dread_reaper' ? 2100 : 1450, now);
+    filt.frequency.exponentialRampToValueAtTime(340, now + dur);
+
+    const grit = ctx.createWaveShaper();
+    grit.curve = makeGunSaturationCurve(5.5);
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.linearRampToValueAtTime(vol, now + 0.045);
+    env.gain.setValueAtTime(vol * 0.85, now + dur * 0.5);
+    env.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    a.connect(filt);
+    b.connect(filt);
+    c.connect(filt);
+    filt.connect(grit);
+    grit.connect(env);
+    env.connect(this.getOutput(ctx));
+    if (this.reverbSend) {
+      const s = ctx.createGain();
+      s.gain.setValueAtTime(0.36, now);
+      env.connect(s);
+      s.connect(this.reverbSend);
+    }
+    a.start(now);
+    b.start(now);
+    c.start(now);
+    a.stop(now + dur + 0.04);
+    b.stop(now + dur + 0.04);
+    c.stop(now + dur + 0.04);
+
+    // Boss material signature layer
+    if (variant === 'butcher' && event !== 'hit') {
+      this.playNoiseBurst(ctx, 0.02, 0.22, 0.45, 'highpass', 2600, 1200, 3.5);
+    } else if (variant === 'venom_titan') {
+      for (let i = 0; i < 4; i++) {
+        const bf = 240 + Math.random() * 280;
+        this.playPunchOsc(ctx, 0.04 + i * 0.09, 0.09, 0.36, 'sine', bf, bf * 1.9);
+      }
+    } else if (variant === 'iron_juggernaut') {
+      this.playPunchOsc(ctx, 0, 0.22, 0.68, 'triangle', 108, 34, true);
+      this.playNoiseBurst(ctx, 0.03, 0.14, 0.44, 'bandpass', 2100, 880, 4.5);
+    } else if (variant === 'dread_reaper') {
+      this.playNoiseBurst(ctx, 0.01, dur * 0.85, 0.42, 'bandpass', 2300, 740, 2.2);
+    } else if (variant === 'apex_overlord') {
+      this.playPunchOsc(ctx, 0, 0.35, 0.85, 'sine', 88, 22, true);
+      this.playNoiseBurst(ctx, 0.02, 0.35, 0.48, 'bandpass', 1650, 420, 1.5);
+    }
+  }
+
+  /** Triumphant level-clear brass fanfare played when a Boss falls & next Level opens. */
+  public playLevelClear(): void {
+    if (!this.sfxEnabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const notes = [392, 523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((freq, i) => {
+      const delay = i * 0.09;
+      this.playTone(freq, i === notes.length - 1 ? 0.68 : 0.22, 'triangle', 0.28, delay);
+      this.playTone(freq * 0.5, i === notes.length - 1 ? 0.68 : 0.22, 'sawtooth', 0.1, delay);
+    });
+  }
+
   public playCollect(kind: TreasureKind, combo = 1): void {
     const pitchBoost = Math.min(1 + (combo - 1) * 0.06, 1.45);
     switch (kind) {
@@ -1116,10 +1691,23 @@ class SoundEngine {
     }
   }
 
+  private playOutcomeStinger(key: 'youWin' | 'youLose', volume = 0.26): void {
+    if (key === 'youWin') {
+      [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => {
+        this.playTone(n, i === 3 ? 0.65 : 0.2, 'triangle', volume, i * 0.095);
+        this.playTone(n * 0.5, i === 3 ? 0.65 : 0.2, 'sine', volume * 0.5, i * 0.095);
+      });
+    } else {
+      this.playTone(293.66, 0.28, 'sawtooth', volume * 0.72, 0, 196);
+      this.playTone(196, 0.34, 'triangle', volume * 0.85, 0.18, 130.81);
+      this.playTone(130.81, 0.62, 'sawtooth', volume * 0.75, 0.36, 73.42);
+    }
+  }
+
   private playOutcomeClip(key: 'youWin' | 'youLose', offset: number, duration: number): void {
     if (!this.sfxEnabled) return;
     const nowMs = Date.now();
-    if (nowMs - this.lastOutcomeAt < 900) return;
+    if (nowMs - this.lastOutcomeAt < 700) return;
     this.lastOutcomeAt = nowMs;
 
     const ctx = this.ensureContext();
@@ -1132,25 +1720,23 @@ class SoundEngine {
         playbackRate: 1.0,
         bypassCompressor: true,
       });
-      if (played) return;
+      if (played) {
+        // Subtle harmonic bed makes win/lose unmistakably loud & punchy
+        this.playOutcomeStinger(key, 0.11);
+        return;
+      }
     }
 
-    // Fallback via HTMLAudio so the real uploaded clip still plays while decoding
+    // Immediate procedural win/lose stinger guarantees sound even before MP3 decode finishes
+    this.playOutcomeStinger(key, 0.32);
+
+    // Also attempt real uploaded MP3 via HTMLAudio
     if (typeof Audio !== 'undefined') {
       try {
         const audio = new Audio(SAMPLE_URLS[key]);
         audio.volume = 0.95;
         audio.currentTime = offset;
-        void audio.play().catch(() => {
-          if (key === 'youWin') {
-            [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => {
-              this.playTone(n, i === 3 ? 0.55 : 0.18, 'triangle', 0.1, i * 0.1);
-            });
-          } else {
-            this.playTone(320, 0.25, 'triangle', 0.1, 0, 210);
-            this.playTone(190, 0.48, 'sawtooth', 0.08, 0.18, 95);
-          }
-        });
+        void audio.play().catch(() => {});
         window.setTimeout(() => {
           try {
             audio.pause();

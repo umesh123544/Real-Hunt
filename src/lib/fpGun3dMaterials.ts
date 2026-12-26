@@ -19,6 +19,11 @@ export interface GunMaterialLib {
   carbonFiber: THREE.MeshPhysicalMaterial;
   palmGrip: THREE.MeshStandardMaterial;
   camoGlove: THREE.MeshPhysicalMaterial;
+  oliveGloveLeather: THREE.MeshPhysicalMaterial;
+  oliveGloveMesh: THREE.MeshPhysicalMaterial;
+  oliveKnuckle: THREE.MeshPhysicalMaterial;
+  oliveJacket: THREE.MeshPhysicalMaterial;
+  deagleSteel: THREE.MeshPhysicalMaterial;
   paracord: THREE.MeshStandardMaterial;
   stitching: THREE.MeshStandardMaterial;
   sleeve: THREE.MeshPhysicalMaterial;
@@ -446,45 +451,49 @@ export function createGunMaterials(maxAnisotropy = 4): GunMaterialLib {
   });
   const woodNormal = trackTex(heightCanvasToNormalTexture(woodHeightCanvas, 2.2, 1, 1, aniso));
 
-  // === 512px STITCHED PEBBLED COMBAT LEATHER GLOVE + NORMAL + ROUGHNESS ===
+  // === 512px SLEEK JET-BLACK FULL-GRAIN LEATHER (clean matte/satin, zero glitter!) ===
   const leatherMap = trackTex(
     makeCanvasTexture(
       512,
       512,
       (ctx, s) => {
-        ctx.fillStyle = '#262b35';
+        ctx.fillStyle = '#0e0f12';
         ctx.fillRect(0, 0, s, s);
-        for (let i = 0; i < 8800; i++) {
-          const v = Math.floor(20 + Math.random() * 48);
-          ctx.fillStyle = `rgb(${v},${v + 2},${v + 6})`;
+        // Very subtle soft matte grain (no bright dots or beige streaks)
+        for (let i = 0; i < 4200; i++) {
+          const px = Math.random() * s;
+          const py = Math.random() * s;
+          const pr = 0.8 + Math.random() * 1.4;
+          const v = Math.floor(10 + Math.random() * 14);
+          ctx.fillStyle = `rgb(${v},${v + 1},${v + 2})`;
           ctx.beginPath();
-          ctx.arc(Math.random() * s, Math.random() * s, 0.8 + Math.random() * 1.9, 0, Math.PI * 2);
+          ctx.arc(px, py, pr, 0, Math.PI * 2);
           ctx.fill();
         }
-        // Subtle worn tan-brown scuffs along high leather creases
-        for (let i = 0; i < 64; i++) {
+        // Soft natural glove creases (subtle tonal dark folds)
+        for (let i = 0; i < 28; i++) {
           const y = Math.random() * s;
           const cx = s * (0.2 + Math.random() * 0.6);
-          const cy = y + (Math.random() - 0.5) * 48;
-          const ey = y + (Math.random() - 0.5) * 28;
-          ctx.strokeStyle = 'rgba(6,7,10,0.62)';
-          ctx.lineWidth = 2.8;
+          const cy = y + (Math.random() - 0.5) * 36;
+          const ey = y + (Math.random() - 0.5) * 20;
+          ctx.strokeStyle = 'rgba(0,0,0,0.65)';
+          ctx.lineWidth = 2.4;
           ctx.beginPath();
           ctx.moveTo(0, y);
           ctx.quadraticCurveTo(cx, cy, s, ey);
           ctx.stroke();
-          ctx.strokeStyle = 'rgba(170,174,186,0.22)';
-          ctx.lineWidth = 1.2;
+          ctx.strokeStyle = 'rgba(42,46,54,0.22)';
+          ctx.lineWidth = 1.0;
           ctx.beginPath();
           ctx.moveTo(0, y + 2);
           ctx.quadraticCurveTo(cx, cy + 2, s, ey + 2);
           ctx.stroke();
         }
-        // Double-row saddle stitching in warm coyote tan thread
-        ctx.strokeStyle = 'rgba(196,180,148,0.68)';
-        ctx.lineWidth = 2.2;
-        ctx.setLineDash([8, 6]);
-        [s * 0.14, s * 0.165, s * 0.5, s * 0.835, s * 0.86].forEach((pos) => {
+        // Subtle dark tonal charcoal saddle stitching
+        ctx.strokeStyle = 'rgba(66,72,82,0.55)';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([7, 7]);
+        [s * 0.14, s * 0.5, s * 0.86].forEach((pos) => {
           ctx.beginPath();
           ctx.moveTo(pos, 0);
           ctx.lineTo(pos, s);
@@ -500,49 +509,42 @@ export function createGunMaterials(maxAnisotropy = 4): GunMaterialLib {
   );
 
   const leatherHeightCanvas = makeCanvas(512, 512, (ctx, s) => {
-    ctx.fillStyle = '#707070';
+    ctx.fillStyle = '#808080';
     ctx.fillRect(0, 0, s, s);
-    for (let i = 0; i < 9500; i++) {
-      const v = Math.floor(55 + Math.random() * 145);
+    // Gentle soft micro-grain (never sharp noisy bumps!)
+    for (let i = 0; i < 2400; i++) {
+      const px = Math.random() * s;
+      const py = Math.random() * s;
+      const v = Math.floor(110 + Math.random() * 34);
       ctx.fillStyle = `rgb(${v},${v},${v})`;
       ctx.beginPath();
-      ctx.arc(Math.random() * s, Math.random() * s, 0.9 + Math.random() * 2.1, 0, Math.PI * 2);
+      ctx.arc(px, py, 1.4 + Math.random() * 1.8, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.strokeStyle = 'rgba(14,14,14,0.72)';
-    ctx.lineWidth = 3.2;
-    for (let i = 0; i < 52; i++) {
+    ctx.strokeStyle = 'rgba(84,84,84,0.45)';
+    ctx.lineWidth = 2.6;
+    for (let i = 0; i < 24; i++) {
       const y = Math.random() * s;
       ctx.beginPath();
       ctx.moveTo(0, y);
-      ctx.quadraticCurveTo(s * 0.5, y + (Math.random() - 0.5) * 40, s, y + (Math.random() - 0.5) * 20);
+      ctx.quadraticCurveTo(s * 0.5, y + (Math.random() - 0.5) * 30, s, y + (Math.random() - 0.5) * 16);
       ctx.stroke();
     }
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2.6;
-    ctx.setLineDash([7, 7]);
-    [s * 0.14, s * 0.165, s * 0.5, s * 0.835, s * 0.86].forEach((pos) => {
-      ctx.beginPath();
-      ctx.moveTo(pos, 0);
-      ctx.lineTo(pos, s);
-      ctx.stroke();
-    });
-    ctx.setLineDash([]);
   });
-  const leatherNormal = trackTex(heightCanvasToNormalTexture(leatherHeightCanvas, 3.0, 1, 1, aniso));
+  const leatherNormal = trackTex(heightCanvasToNormalTexture(leatherHeightCanvas, 0.8, 1, 1, aniso));
 
   const leatherRough = trackTex(
     makeCanvasTexture(
       256,
       256,
       (ctx, s) => {
-        ctx.fillStyle = '#8e8e8e';
+        ctx.fillStyle = '#9c9c9c';
         ctx.fillRect(0, 0, s, s);
-        for (let i = 0; i < 900; i++) {
-          const v = Math.floor(78 + Math.random() * 120);
-          ctx.fillStyle = `rgba(${v},${v},${v},0.4)`;
+        for (let i = 0; i < 500; i++) {
+          const v = Math.floor(126 + Math.random() * 54);
+          ctx.fillStyle = `rgba(${v},${v},${v},0.35)`;
           ctx.beginPath();
-          ctx.arc(Math.random() * s, Math.random() * s, 4 + Math.random() * 14, 0, Math.PI * 2);
+          ctx.arc(Math.random() * s, Math.random() * s, 6 + Math.random() * 14, 0, Math.PI * 2);
           ctx.fill();
         }
       },
@@ -553,21 +555,18 @@ export function createGunMaterials(maxAnisotropy = 4): GunMaterialLib {
     )
   );
 
-  // === PERFORATED TACTICAL VENTILATED LEATHER + NORMAL ===
+  // === PERFORATED MATTE-BLACK VENTILATED LEATHER + NORMAL ===
   const leatherPerfCanvas = makeCanvas(256, 256, (ctx, s) => {
-    ctx.fillStyle = '#20242d';
+    ctx.fillStyle = '#15171c';
     ctx.fillRect(0, 0, s, s);
     const step = 16;
     for (let y = 8; y < s; y += step) {
       for (let x = 8; x < s; x += step) {
         const ox = ((y / step) % 2) * (step / 2);
-        ctx.fillStyle = '#05070a';
+        ctx.fillStyle = '#050608';
         ctx.beginPath();
-        ctx.arc((x + ox) % s, y, 3.1, 0, Math.PI * 2);
+        ctx.arc((x + ox) % s, y, 2.6, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = 'rgba(138,148,166,0.34)';
-        ctx.lineWidth = 0.9;
-        ctx.stroke();
       }
     }
   });
@@ -584,15 +583,15 @@ export function createGunMaterials(maxAnisotropy = 4): GunMaterialLib {
       aniso
     )
   );
-  const leatherPerfNormal = trackTex(heightCanvasToNormalTexture(leatherPerfCanvas, 3.8, 2, 2, aniso));
+  const leatherPerfNormal = trackTex(heightCanvasToNormalTexture(leatherPerfCanvas, 1.4, 2, 2, aniso));
 
-  // === 2x2 TWILL CARBON-FIBER WEAVE (Knuckle Armor Shells!) ===
+  // === STEALTH SATIN-BLACK 2x2 TWILL CARBON (Knuckle Armor Shells — NO bright silver glare!) ===
   const carbonMap = trackTex(
     makeCanvasTexture(
       256,
       256,
       (ctx, s) => {
-        ctx.fillStyle = '#14171d';
+        ctx.fillStyle = '#0f1115';
         ctx.fillRect(0, 0, s, s);
         const cell = 16;
         for (let y = 0; y < s; y += cell) {
@@ -600,19 +599,16 @@ export function createGunMaterials(maxAnisotropy = 4): GunMaterialLib {
             const odd = ((x / cell) + (y / cell)) % 2 === 0;
             const g = ctx.createLinearGradient(x, y, x + cell, y + cell);
             if (odd) {
-              g.addColorStop(0, '#0d1015');
-              g.addColorStop(0.5, '#353c49');
-              g.addColorStop(1, '#12151b');
+              g.addColorStop(0, '#090a0d');
+              g.addColorStop(0.5, '#1f232b');
+              g.addColorStop(1, '#0b0c10');
             } else {
-              g.addColorStop(0, '#2a303b');
-              g.addColorStop(0.5, '#11141a');
-              g.addColorStop(1, '#313845');
+              g.addColorStop(0, '#181c22');
+              g.addColorStop(0.5, '#0a0b0e');
+              g.addColorStop(1, '#1d2128');
             }
             ctx.fillStyle = g;
             ctx.fillRect(x, y, cell, cell);
-            ctx.strokeStyle = 'rgba(0,0,0,0.4)';
-            ctx.lineWidth = 1;
-            ctx.strokeRect(x + 0.5, y + 0.5, cell - 1, cell - 1);
           }
         }
       },
@@ -623,39 +619,49 @@ export function createGunMaterials(maxAnisotropy = 4): GunMaterialLib {
     )
   );
   const carbonHeightCanvas = makeCanvas(256, 256, (ctx, s) => {
-    ctx.fillStyle = '#404040';
+    ctx.fillStyle = '#606060';
     ctx.fillRect(0, 0, s, s);
     const cell = 16;
     for (let y = 0; y < s; y += cell) {
       for (let x = 0; x < s; x += cell) {
         const odd = ((x / cell) + (y / cell)) % 2 === 0;
         const g = ctx.createLinearGradient(
-          odd ? x : x,
-          odd ? y : y,
+          x,
+          y,
           odd ? x + cell : x,
           odd ? y : y + cell
         );
-        g.addColorStop(0, '#444444');
-        g.addColorStop(0.5, '#e8e8e8');
-        g.addColorStop(1, '#383838');
+        g.addColorStop(0, '#626262');
+        g.addColorStop(0.5, '#b4b4b4');
+        g.addColorStop(1, '#585858');
         ctx.fillStyle = g;
         ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2);
       }
     }
   });
-  const carbonNormal = trackTex(heightCanvasToNormalTexture(carbonHeightCanvas, 3.0, 3, 3, aniso));
+  const carbonNormal = trackTex(heightCanvasToNormalTexture(carbonHeightCanvas, 1.3, 3, 3, aniso));
 
-  // === SILICONE HEX PALM GRIP DOTS ===
+  // === DISTINCT MATTE CHARCOAL-GRAPHITE DIAMOND RUBBER GRIP (clearly separates from smooth black leather!) ===
   const palmHeightCanvas = makeCanvas(256, 256, (ctx, s) => {
     ctx.fillStyle = '#202020';
     ctx.fillRect(0, 0, s, s);
-    const step = 20;
+    const step = 18;
     for (let y = 0; y < s + step; y += step) {
       for (let x = 0; x < s + step; x += step) {
         const ox = (Math.floor(y / step) % 2) * (step * 0.5);
-        ctx.fillStyle = '#e5e5e5';
+        const px = (x + ox) % s;
+        const py = y % s;
+        const g = ctx.createRadialGradient(px, py, 1.0, px, py, 6.2);
+        g.addColorStop(0, '#dcdcdc');
+        g.addColorStop(0.65, '#8c8c8c');
+        g.addColorStop(1, '#1c1c1c');
+        ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc((x + ox) % s, y % s, 5.2, 0, Math.PI * 2);
+        ctx.moveTo(px, py - 5.8);
+        ctx.lineTo(px + 5.8, py);
+        ctx.lineTo(px, py + 5.8);
+        ctx.lineTo(px - 5.8, py);
+        ctx.closePath();
         ctx.fill();
       }
     }
@@ -665,15 +671,21 @@ export function createGunMaterials(maxAnisotropy = 4): GunMaterialLib {
       256,
       256,
       (ctx, s) => {
-        ctx.fillStyle = '#1b1f26';
+        ctx.fillStyle = '#262930';
         ctx.fillRect(0, 0, s, s);
-        const step = 20;
+        const step = 18;
         for (let y = 0; y < s + step; y += step) {
           for (let x = 0; x < s + step; x += step) {
             const ox = (Math.floor(y / step) % 2) * (step * 0.5);
-            ctx.fillStyle = '#0d1014';
+            const px = (x + ox) % s;
+            const py = y % s;
+            ctx.fillStyle = '#0f1014';
             ctx.beginPath();
-            ctx.arc((x + ox) % s, y % s, 5.2, 0, Math.PI * 2);
+            ctx.moveTo(px, py - 5.4);
+            ctx.lineTo(px + 5.4, py);
+            ctx.lineTo(px, py + 5.4);
+            ctx.lineTo(px - 5.4, py);
+            ctx.closePath();
             ctx.fill();
           }
         }
@@ -684,7 +696,7 @@ export function createGunMaterials(maxAnisotropy = 4): GunMaterialLib {
       aniso
     )
   );
-  const palmNormal = trackTex(heightCanvasToNormalTexture(palmHeightCanvas, 3.6, 2, 2, aniso));
+  const palmNormal = trackTex(heightCanvasToNormalTexture(palmHeightCanvas, 2.2, 2, 2, aniso));
 
   // === 512px CAMO CORDURA GLOVE ===
   const camoMap = trackTex(
@@ -717,6 +729,138 @@ export function createGunMaterials(maxAnisotropy = 4): GunMaterialLib {
       },
       1,
       1,
+      false,
+      aniso
+    )
+  );
+
+  // === CS:GO-STYLE OLIVE-TAN TACTICAL GLOVE LEATHER (soft matte grain + subtle creases) ===
+  const oliveLeatherMap = trackTex(
+    makeCanvasTexture(
+      512,
+      512,
+      (ctx, s) => {
+        const bg = ctx.createLinearGradient(0, 0, s, s);
+        bg.addColorStop(0, '#6c6648');
+        bg.addColorStop(0.5, '#59533a');
+        bg.addColorStop(1, '#46422e');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, s, s);
+        // Natural fine pebble suede leather grain
+        for (let i = 0; i < 9200; i++) {
+          const v = Math.random();
+          ctx.fillStyle =
+            v > 0.55
+              ? `rgba(146,136,96,${0.08 + Math.random() * 0.14})`
+              : `rgba(34,32,22,${0.1 + Math.random() * 0.16})`;
+          ctx.beginPath();
+          ctx.arc(Math.random() * s, Math.random() * s, 0.9 + Math.random() * 1.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Subtle natural palm/knuckle fold shadows (soft, NEVER stripes)
+        for (let i = 0; i < 26; i++) {
+          const y = Math.random() * s;
+          ctx.strokeStyle = 'rgba(28,26,18,0.22)';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.quadraticCurveTo(s * 0.5, y + (Math.random() - 0.5) * 34, s, y + (Math.random() - 0.5) * 18);
+          ctx.stroke();
+        }
+      },
+      1,
+      1,
+      false,
+      aniso
+    )
+  );
+  const oliveLeatherHeight = makeCanvas(256, 256, (ctx, s) => {
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, s, s);
+    for (let i = 0; i < 6500; i++) {
+      const v = Math.floor(82 + Math.random() * 94);
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fillRect(Math.random() * s, Math.random() * s, 1.8, 1.8);
+    }
+  });
+  const oliveLeatherNormal = trackTex(heightCanvasToNormalTexture(oliveLeatherHeight, 2.0, 1, 1, aniso));
+
+  // === CS:GO-STYLE WOVEN OLIVE CORDURA MESH (for the large back-of-hand glove dome!) ===
+  const oliveMeshHeight = makeCanvas(256, 256, (ctx, s) => {
+    ctx.fillStyle = '#383838';
+    ctx.fillRect(0, 0, s, s);
+    const step = 10;
+    for (let y = 0; y < s; y += step) {
+      for (let x = 0; x < s; x += step) {
+        const ox = ((y / step) % 2) * (step / 2);
+        const g = ctx.createRadialGradient((x + ox) % s, y + step * 0.5, 0.5, (x + ox) % s, y + step * 0.5, step * 0.45);
+        g.addColorStop(0, '#f0f0f0');
+        g.addColorStop(0.65, '#808080');
+        g.addColorStop(1, '#181818');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc((x + ox) % s, y + step * 0.5, step * 0.42, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  });
+  const oliveMeshMap = trackTex(
+    makeCanvasTexture(
+      256,
+      256,
+      (ctx, s) => {
+        ctx.fillStyle = '#474330';
+        ctx.fillRect(0, 0, s, s);
+        const step = 10;
+        for (let y = 0; y < s; y += step) {
+          for (let x = 0; x < s; x += step) {
+            const ox = ((y / step) % 2) * (step / 2);
+            const g = ctx.createRadialGradient((x + ox) % s, y + step * 0.5, 0.5, (x + ox) % s, y + step * 0.5, step * 0.44);
+            g.addColorStop(0, '#817957');
+            g.addColorStop(0.7, '#5c563d');
+            g.addColorStop(1, '#2f2c1f');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc((x + ox) % s, y + step * 0.5, step * 0.4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      },
+      2,
+      2,
+      false,
+      aniso
+    )
+  );
+  const oliveMeshNormal = trackTex(heightCanvasToNormalTexture(oliveMeshHeight, 3.2, 2, 2, aniso));
+
+  // === CS:GO-STYLE OLIVE FIELD JACKET SLEEVE ===
+  const oliveJacketMap = trackTex(
+    makeCanvasTexture(
+      512,
+      512,
+      (ctx, s) => {
+        ctx.fillStyle = '#5c6042';
+        ctx.fillRect(0, 0, s, s);
+        // Subtle woven canvas texture
+        for (let i = 0; i < s; i += 4) {
+          ctx.fillStyle = i % 8 === 0 ? 'rgba(0,0,0,0.09)' : 'rgba(210,208,165,0.07)';
+          ctx.fillRect(0, i, s, 1.5);
+          ctx.fillRect(i, 0, 1.5, s);
+        }
+        // Soft natural sleeve drapery fold shadows
+        for (let i = 0; i < 14; i++) {
+          const y = (i / 14) * s;
+          const g = ctx.createLinearGradient(0, y, 0, y + 36);
+          g.addColorStop(0, 'rgba(0,0,0,0)');
+          g.addColorStop(0.5, i % 2 === 0 ? 'rgba(22,24,14,0.28)' : 'rgba(182,184,132,0.14)');
+          g.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, y, s, 36);
+        }
+      },
+      1,
+      2,
       false,
       aniso
     )
@@ -849,40 +993,74 @@ export function createGunMaterials(maxAnisotropy = 4): GunMaterialLib {
         grad.addColorStop(1, '#b37657');
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, s, s);
-        // Subtle cool-blue forearm veins
-        [0.32, 0.62].forEach((vx, idx) => {
-          ctx.strokeStyle = idx === 0 ? 'rgba(72,102,126,0.22)' : 'rgba(84,114,132,0.14)';
-          ctx.lineWidth = idx === 0 ? 7 : 4;
+        // Subtle cool-blue forearm & dorsal hand veins
+        [0.24, 0.48, 0.72].forEach((vx, idx) => {
+          ctx.strokeStyle =
+            idx === 0
+              ? 'rgba(68,98,124,0.26)'
+              : idx === 1
+              ? 'rgba(82,110,132,0.18)'
+              : 'rgba(72,102,126,0.2)';
+          ctx.lineWidth = idx === 0 ? 7.5 : idx === 1 ? 4.5 : 3.2;
           ctx.beginPath();
           ctx.moveTo(s * vx, 0);
-          ctx.bezierCurveTo(s * (vx + 0.08), s * 0.32, s * (vx - 0.06), s * 0.68, s * (vx + 0.03), s);
+          ctx.bezierCurveTo(
+            s * (vx + (idx % 2 === 0 ? 0.08 : -0.06)),
+            s * 0.34,
+            s * (vx - (idx % 2 === 0 ? 0.05 : -0.07)),
+            s * 0.68,
+            s * (vx + 0.03),
+            s
+          );
           ctx.stroke();
         });
-        // Warm blood-flow mottling
-        for (let i = 0; i < 42; i++) {
+        // Warm blood-flow & subtle knuckle flush mottling
+        for (let i = 0; i < 56; i++) {
           const rx = Math.random() * s;
           const ry = Math.random() * s;
-          const rr = 16 + Math.random() * 44;
+          const rr = 14 + Math.random() * 44;
           const g = ctx.createRadialGradient(rx, ry, 2, rx, ry, rr);
-          g.addColorStop(0, i % 2 === 0 ? 'rgba(182,78,64,0.18)' : 'rgba(250,214,188,0.16)');
+          g.addColorStop(
+            0,
+            i % 3 === 0
+              ? 'rgba(186,74,58,0.22)'
+              : i % 3 === 1
+              ? 'rgba(252,216,192,0.18)'
+              : 'rgba(148,86,62,0.14)'
+          );
           g.addColorStop(1, 'rgba(0,0,0,0)');
           ctx.fillStyle = g;
           ctx.fillRect(rx - rr, ry - rr, rr * 2, rr * 2);
         }
-        // Fine skin pores
-        for (let i = 0; i < 4200; i++) {
-          ctx.fillStyle = Math.random() > 0.45 ? 'rgba(118,62,42,0.16)' : 'rgba(252,222,200,0.14)';
+        // Fine anatomical skin tension creases & micro-joint wrinkles
+        for (let i = 0; i < 42; i++) {
+          const cy = Math.random() * s;
+          ctx.strokeStyle = i % 2 === 0 ? 'rgba(116,58,38,0.22)' : 'rgba(255,228,208,0.16)';
+          ctx.lineWidth = 0.8 + Math.random() * 0.9;
+          ctx.beginPath();
+          ctx.moveTo(Math.random() * s * 0.3, cy);
+          ctx.quadraticCurveTo(
+            s * 0.5,
+            cy + (Math.random() - 0.5) * 14,
+            s * (0.7 + Math.random() * 0.3),
+            cy + (Math.random() - 0.5) * 8
+          );
+          ctx.stroke();
+        }
+        // Fine skin pores & subtle ridge grain
+        for (let i = 0; i < 5600; i++) {
+          ctx.fillStyle = Math.random() > 0.44 ? 'rgba(112,56,36,0.19)' : 'rgba(254,226,204,0.16)';
           ctx.fillRect(Math.random() * s, Math.random() * s, 1.5, 1.5);
         }
-        // Fine natural forearm hairs
-        ctx.strokeStyle = 'rgba(48,28,16,0.24)';
-        ctx.lineWidth = 0.9;
-        for (let i = 0; i < 320; i++) {
+        // Fine natural forearm & dorsal hairs
+        ctx.strokeStyle = 'rgba(46,24,14,0.26)';
+        ctx.lineWidth = 0.95;
+        for (let i = 0; i < 360; i++) {
           const hx = Math.random() * s;
           const hy = Math.random() * s;
           ctx.beginPath();
           ctx.moveTo(hx, hy);
-          ctx.lineTo(hx + 3 + Math.random() * 6, hy + 6 + Math.random() * 9);
+          ctx.lineTo(hx + 3 + Math.random() * 6, hy + 6 + Math.random() * 10);
           ctx.stroke();
         }
       },
@@ -895,13 +1073,23 @@ export function createGunMaterials(maxAnisotropy = 4): GunMaterialLib {
   const skinHeightCanvas = makeCanvas(256, 256, (ctx, s) => {
     ctx.fillStyle = '#808080';
     ctx.fillRect(0, 0, s, s);
-    for (let i = 0; i < 2400; i++) {
-      const v = Math.floor(108 + Math.random() * 44);
+    // Subtle ridge creases (fingerprint/knuckle wrinkle depth)
+    for (let i = 0; i < 36; i++) {
+      const y = (i / 36) * s;
+      ctx.strokeStyle = i % 2 === 0 ? 'rgba(46,46,46,0.45)' : 'rgba(212,212,212,0.28)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.quadraticCurveTo(s * 0.5, y + Math.sin(i * 1.1) * 5, s, y);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 3200; i++) {
+      const v = Math.floor(96 + Math.random() * 64);
       ctx.fillStyle = `rgb(${v},${v},${v})`;
       ctx.fillRect(Math.random() * s, Math.random() * s, 1.8, 1.8);
     }
   });
-  const skinNormal = trackTex(heightCanvasToNormalTexture(skinHeightCanvas, 0.9, 1, 1, aniso));
+  const skinNormal = trackTex(heightCanvasToNormalTexture(skinHeightCanvas, 1.35, 1, 1, aniso));
 
   // Realistic fingernail texture with pale pink bed + lunula half-moon + white free edge
   const nailMap = trackTex(
@@ -1284,11 +1472,12 @@ export function createGunMaterials(maxAnisotropy = 4): GunMaterialLib {
     ),
     gripCheckered: trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x181b21,
+        color: 0x353b44,
         normalMap: checkNormal,
         normalScale: new THREE.Vector2(1.45, 1.45),
-        metalness: 0.06,
-        roughness: 0.78,
+        metalness: 0.08,
+        roughness: 0.8,
+        envMapIntensity: 0.85,
       })
     ),
     olivePolymer: trackMat(
@@ -1313,7 +1502,7 @@ export function createGunMaterials(maxAnisotropy = 4): GunMaterialLib {
     ),
     rubber: trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x12151b,
+        color: 0x161920,
         metalness: 0.02,
         roughness: 0.92,
       })
@@ -1334,85 +1523,160 @@ export function createGunMaterials(maxAnisotropy = 4): GunMaterialLib {
       new THREE.MeshPhysicalMaterial({
         map: leatherMap,
         normalMap: leatherNormal,
-        normalScale: new THREE.Vector2(1.15, 1.15),
+        normalScale: new THREE.Vector2(0.38, 0.38),
         roughnessMap: leatherRough,
-        color: 0xb0b8c6,
-        metalness: 0.14,
-        roughness: 0.52,
-        sheen: 0.3,
-        sheenRoughness: 0.68,
-        sheenColor: new THREE.Color(0x94a3b8),
-        envMapIntensity: 1.25,
+        color: 0xffffff,
+        metalness: 0.04,
+        roughness: 0.54,
+        clearcoat: 0.14,
+        clearcoatRoughness: 0.56,
+        sheen: 0.14,
+        sheenRoughness: 0.72,
+        sheenColor: new THREE.Color(0x3a3f49),
+        envMapIntensity: 0.62,
       })
     ),
     leatherPerf: trackMat(
       new THREE.MeshPhysicalMaterial({
         map: leatherPerfMap,
         normalMap: leatherPerfNormal,
-        normalScale: new THREE.Vector2(1.35, 1.35),
-        metalness: 0.12,
-        roughness: 0.58,
-        sheen: 0.22,
-        sheenRoughness: 0.72,
+        normalScale: new THREE.Vector2(0.58, 0.58),
+        color: 0xffffff,
+        metalness: 0.04,
+        roughness: 0.64,
+        clearcoat: 0.08,
+        clearcoatRoughness: 0.64,
+        sheen: 0.12,
+        sheenRoughness: 0.78,
+        envMapIntensity: 0.55,
       })
     ),
     leatherArmor: trackMat(
       new THREE.MeshPhysicalMaterial({
         map: carbonMap,
         normalMap: carbonNormal,
-        normalScale: new THREE.Vector2(1.05, 1.05),
-        metalness: 0.36,
-        roughness: 0.28,
-        clearcoat: 0.72,
-        clearcoatRoughness: 0.18,
-        envMapIntensity: 1.48,
+        normalScale: new THREE.Vector2(0.6, 0.6),
+        metalness: 0.18,
+        roughness: 0.38,
+        clearcoat: 0.42,
+        clearcoatRoughness: 0.32,
+        envMapIntensity: 0.85,
       })
     ),
     carbonFiber: trackMat(
       new THREE.MeshPhysicalMaterial({
         map: carbonMap,
         normalMap: carbonNormal,
-        normalScale: new THREE.Vector2(1.2, 1.2),
-        metalness: 0.42,
-        roughness: 0.24,
-        clearcoat: 0.88,
-        clearcoatRoughness: 0.14,
-        envMapIntensity: 1.62,
+        normalScale: new THREE.Vector2(0.65, 0.65),
+        metalness: 0.18,
+        roughness: 0.38,
+        clearcoat: 0.42,
+        clearcoatRoughness: 0.32,
+        envMapIntensity: 0.88,
       })
     ),
     palmGrip: trackMat(
       new THREE.MeshStandardMaterial({
         map: palmMap,
         normalMap: palmNormal,
-        normalScale: new THREE.Vector2(1.35, 1.35),
-        metalness: 0.04,
+        normalScale: new THREE.Vector2(1.15, 1.15),
+        color: 0x3b4048,
+        metalness: 0.02,
         roughness: 0.88,
+        envMapIntensity: 0.52,
       })
     ),
     camoGlove: trackMat(
       new THREE.MeshPhysicalMaterial({
         map: camoMap,
         normalMap: leatherNormal,
-        normalScale: new THREE.Vector2(0.95, 0.95),
-        metalness: 0.06,
-        roughness: 0.64,
-        sheen: 0.36,
-        sheenRoughness: 0.78,
+        normalScale: new THREE.Vector2(0.42, 0.42),
+        metalness: 0.04,
+        roughness: 0.66,
+        sheen: 0.24,
+        sheenRoughness: 0.82,
         sheenColor: new THREE.Color(0xc2b280),
+        envMapIntensity: 0.65,
+      })
+    ),
+    oliveGloveLeather: trackMat(
+      new THREE.MeshPhysicalMaterial({
+        map: oliveLeatherMap,
+        normalMap: oliveLeatherNormal,
+        normalScale: new THREE.Vector2(0.65, 0.65),
+        metalness: 0.04,
+        roughness: 0.76,
+        sheen: 0.3,
+        sheenRoughness: 0.82,
+        sheenColor: new THREE.Color(0x9a926a),
+        envMapIntensity: 0.75,
+      })
+    ),
+    oliveGloveMesh: trackMat(
+      new THREE.MeshPhysicalMaterial({
+        map: oliveMeshMap,
+        normalMap: oliveMeshNormal,
+        normalScale: new THREE.Vector2(1.1, 1.1),
+        metalness: 0.05,
+        roughness: 0.84,
+        sheen: 0.32,
+        sheenRoughness: 0.86,
+        sheenColor: new THREE.Color(0xa69e74),
+        envMapIntensity: 0.72,
+      })
+    ),
+    oliveKnuckle: trackMat(
+      new THREE.MeshPhysicalMaterial({
+        color: 0x1a1c20,
+        normalMap: oliveLeatherNormal,
+        normalScale: new THREE.Vector2(0.35, 0.35),
+        metalness: 0.12,
+        roughness: 0.5,
+        clearcoat: 0.18,
+        clearcoatRoughness: 0.48,
+        envMapIntensity: 0.78,
+      })
+    ),
+    oliveJacket: trackMat(
+      new THREE.MeshPhysicalMaterial({
+        map: oliveJacketMap,
+        normalMap: sleeveNormal,
+        normalScale: new THREE.Vector2(0.85, 0.85),
+        metalness: 0.02,
+        roughness: 0.9,
+        sheen: 0.45,
+        sheenRoughness: 0.88,
+        sheenColor: new THREE.Color(0x9da074),
+        envMapIntensity: 0.68,
+      })
+    ),
+    deagleSteel: trackMat(
+      new THREE.MeshPhysicalMaterial({
+        map: steelMap,
+        normalMap: steelNormal,
+        normalScale: new THREE.Vector2(0.75, 0.75),
+        roughnessMap: steelRough,
+        color: 0x626770,
+        metalness: 0.88,
+        roughness: 0.34,
+        clearcoat: 0.22,
+        clearcoatRoughness: 0.38,
+        anisotropy: 0.52,
+        envMapIntensity: 1.52,
       })
     ),
     paracord: trackMat(
       new THREE.MeshStandardMaterial({
         map: paracordMap,
         normalMap: paracordNormal,
-        normalScale: new THREE.Vector2(1.3, 1.3),
+        normalScale: new THREE.Vector2(1.1, 1.1),
         metalness: 0.0,
         roughness: 0.92,
       })
     ),
     stitching: trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0xc2b290,
+        color: 0x3b4049,
         metalness: 0.0,
         roughness: 0.9,
       })

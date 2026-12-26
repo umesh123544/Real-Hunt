@@ -2,6 +2,7 @@ import React from 'react';
 import { Check, Coins, Crosshair, Lock, Volume2, X } from 'lucide-react';
 import { PVP_WEAPONS, PVP_WEAPON_ORDER, PvpWeaponId } from '../lib/pvpWeapons';
 import { WeaponIconSvg } from './PvpWeaponGraphics';
+import { ShopGunPreview3D } from './ShopGunPreview3D';
 import { soundEngine } from '../lib/audio';
 
 export interface BloodBurst {
@@ -12,6 +13,8 @@ export interface BloodBurst {
   scale: number;
   rotation: number;
   weaponId?: PvpWeaponId;
+  tone?: 'crimson' | 'toxic';
+  chunks?: boolean;
 }
 
 export interface TracerBurst {
@@ -20,6 +23,11 @@ export interface TracerBurst {
   color: string;
   glow: string;
   widthPx: number;
+  fromXPct?: number;
+  fromYPct?: number;
+  toXPct?: number;
+  toYPct?: number;
+  weaponId?: PvpWeaponId;
 }
 
 export interface ShellEject {
@@ -221,11 +229,24 @@ export const BloodSplatterLayer: React.FC<BloodSplatterLayerProps> = ({
       const showExit = b.crit || wp.showExitSpray;
       const isHeavySniper = b.weaponId === 'sniper' || b.weaponId === 'm24';
       const isShotgun = b.weaponId === 'shotgun';
-      const mistAlpha = b.crit ? Math.min(0.86, wp.mistInnerAlpha + 0.14) : wp.mistInnerAlpha;
+      const isToxic = b.tone === 'toxic';
+      const showChunks = Boolean(b.chunks || b.crit || wp.showExitSpray);
+      const mistAlpha = b.crit ? Math.min(0.88, wp.mistInnerAlpha + 0.16) : wp.mistInnerAlpha;
+
+      const coreC0 = isToxic ? '#65A30D' : isShotgun ? '#991B1B' : '#B91C1C';
+      const coreC1 = isToxic ? '#3F6212' : isShotgun ? '#5C0D0D' : '#7F1D1D';
+      const coreC2 = isToxic ? '#1A2E05' : '#2B0404';
+      const brightC0 = isToxic ? '#ECFCCB' : isHeavySniper ? '#FCA5A5' : '#F87171';
+      const brightC1 = isToxic ? '#A3E635' : isHeavySniper ? '#EF4444' : '#DC2626';
+      const brightC2 = isToxic ? '#4D7C0F' : '#7F1D1D';
+      const glowRgba = isToxic ? `rgba(132,204,22,${wp.glowAlpha})` : `rgba(185,28,28,${wp.glowAlpha})`;
+      const sheenColor = isToxic ? '#ECFCCB' : '#FCA5A5';
+      const entryDark = isToxic ? '#1A2E05' : '#2B0404';
+      const entryMid = isToxic ? '#84CC16' : '#DC2626';
 
       return (
         <React.Fragment key={b.id}>
-          {/* Layer 1: Expanding arterial crimson vapor mist cloud */}
+          {/* Layer 1: Expanding arterial crimson or toxic acid vapor mist cloud */}
           <div
             style={{
               left: `${b.xPct}%`,
@@ -233,7 +254,9 @@ export const BloodSplatterLayer: React.FC<BloodSplatterLayerProps> = ({
               width: `${mistSize}px`,
               height: `${mistSize}px`,
               animationDuration: `${wp.mistMs}ms`,
-              background: isHeavySniper
+              background: isToxic
+                ? `radial-gradient(circle, rgba(163,230,53,${mistAlpha}) 0%, rgba(101,163,13,${mistAlpha * 0.72}) 38%, rgba(45,74,10,${mistAlpha * 0.36}) 68%, rgba(26,46,5,0) 88%)`
+                : isHeavySniper
                 ? `radial-gradient(circle, rgba(239,68,68,${mistAlpha}) 0%, rgba(153,27,27,${mistAlpha * 0.72}) 36%, rgba(69,10,10,${mistAlpha * 0.34}) 64%, rgba(69,10,10,0) 84%)`
                 : isShotgun
                 ? `radial-gradient(circle, rgba(185,28,28,${mistAlpha}) 0%, rgba(100,15,15,${mistAlpha * 0.78}) 40%, rgba(50,6,6,${mistAlpha * 0.38}) 68%, rgba(50,6,6,0) 86%)`
@@ -242,7 +265,7 @@ export const BloodSplatterLayer: React.FC<BloodSplatterLayerProps> = ({
             className="animate-blood-mist absolute rounded-full"
           />
 
-          {/* Layer 2: Multi-layer organic blood burst + glossy wet core + droplet spray */}
+          {/* Layer 2: Multi-layer organic blood/bile burst + glossy wet core + gore chunks + droplets */}
           <div
             style={{
               left: `${b.xPct}%`,
@@ -255,20 +278,20 @@ export const BloodSplatterLayer: React.FC<BloodSplatterLayerProps> = ({
               viewBox="0 0 220 220"
               style={{
                 transform: `rotate(${b.rotation}deg) scale(${sizeScale})`,
-                filter: `drop-shadow(0 0 ${b.crit || isHeavySniper ? 20 : 12}px rgba(185,28,28,${wp.glowAlpha})) drop-shadow(0 2px ${isHeavySniper || isShotgun ? 7 : 4}px rgba(0,0,0,0.72))`,
+                filter: `drop-shadow(0 0 ${b.crit || isHeavySniper || isToxic ? 22 : 13}px ${glowRgba}) drop-shadow(0 2px ${isHeavySniper || isShotgun ? 7 : 4}px rgba(0,0,0,0.75))`,
               }}
               className="h-full w-full"
             >
               <defs>
                 <radialGradient id={gradCoreId} cx="46%" cy="44%" r="58%">
-                  <stop offset="0%" stopColor={isShotgun ? '#991B1B' : '#B91C1C'} />
-                  <stop offset="52%" stopColor={isShotgun ? '#5C0D0D' : '#7F1D1D'} />
-                  <stop offset="100%" stopColor="#2B0404" />
+                  <stop offset="0%" stopColor={coreC0} />
+                  <stop offset="52%" stopColor={coreC1} />
+                  <stop offset="100%" stopColor={coreC2} />
                 </radialGradient>
                 <radialGradient id={gradBrightId} cx="42%" cy="38%" r="55%">
-                  <stop offset="0%" stopColor={isHeavySniper ? '#FCA5A5' : '#F87171'} stopOpacity="0.95" />
-                  <stop offset="32%" stopColor={isHeavySniper ? '#EF4444' : '#DC2626'} />
-                  <stop offset="100%" stopColor="#7F1D1D" />
+                  <stop offset="0%" stopColor={brightC0} stopOpacity="0.96" />
+                  <stop offset="32%" stopColor={brightC1} />
+                  <stop offset="100%" stopColor={brightC2} />
                 </radialGradient>
               </defs>
 
@@ -279,7 +302,7 @@ export const BloodSplatterLayer: React.FC<BloodSplatterLayerProps> = ({
                 opacity="0.96"
               />
 
-              {/* Mid fresh crimson arterial spray */}
+              {/* Mid fresh crimson / acid spray */}
               <path
                 d="M110 76 C120 56 136 62 128 84 C148 76 158 92 138 102 C156 116 144 138 124 126 C122 150 100 152 96 128 C76 142 62 124 80 108 C58 96 68 74 92 84 C94 64 104 62 110 76 Z"
                 fill={`url(#${gradBrightId})`}
@@ -289,34 +312,41 @@ export const BloodSplatterLayer: React.FC<BloodSplatterLayerProps> = ({
               <ellipse
                 cx="110"
                 cy="108"
-                rx={b.crit || isHeavySniper ? 20 : isShotgun ? 22 : 12}
-                ry={b.crit || isHeavySniper ? 17 : isShotgun ? 18 : 11}
-                fill="#2B0404"
-                opacity="0.68"
+                rx={b.crit || isHeavySniper ? 21 : isShotgun ? 23 : 13}
+                ry={b.crit || isHeavySniper ? 18 : isShotgun ? 19 : 11.5}
+                fill={entryDark}
+                opacity="0.72"
               />
               <circle
                 cx="110"
                 cy="108"
-                r={b.crit || isHeavySniper ? 14 : isShotgun ? 15 : 8.5}
-                fill="#DC2626"
-                opacity="0.92"
+                r={b.crit || isHeavySniper ? 15 : isShotgun ? 16 : 9}
+                fill={entryMid}
+                opacity="0.94"
               />
 
-              {/* Glossy wet specular sheen arcs (realistic liquid reflection) */}
+              {/* Glossy wet specular sheen arcs */}
               <path
                 d="M98 94 C104 88 114 88 120 93"
-                stroke="#FCA5A5"
-                strokeWidth="2.4"
+                stroke={sheenColor}
+                strokeWidth="2.6"
                 strokeLinecap="round"
                 fill="none"
-                opacity="0.72"
+                opacity="0.78"
               />
-              <circle cx="101" cy="99" r="2.6" fill="#FEE2E2" opacity="0.7" />
-              <circle cx="128" cy="118" r="1.9" fill="#FCA5A5" opacity="0.58" />
+              <circle cx="101" cy="99" r="2.8" fill="#FFFFFF" opacity="0.72" />
+              <circle cx="128" cy="118" r="2.1" fill={sheenColor} opacity="0.64" />
 
               {/* Scattered droplets & radial velocity streaks */}
-              {DROPLET_SPECS.map((d, i) =>
-                d.rx && d.ry ? (
+              {DROPLET_SPECS.map((d, i) => {
+                const fill = isToxic
+                  ? i % 3 === 0
+                    ? '#A3E635'
+                    : i % 3 === 1
+                    ? '#65A30D'
+                    : '#4D7C0F'
+                  : d.color;
+                return d.rx && d.ry ? (
                   <ellipse
                     key={i}
                     cx={d.cx}
@@ -324,74 +354,119 @@ export const BloodSplatterLayer: React.FC<BloodSplatterLayerProps> = ({
                     rx={d.rx * (isHeavySniper ? 1.24 : wp.dropletMult)}
                     ry={d.ry * (isShotgun ? 1.2 : 1)}
                     transform={`rotate(${d.rot ?? 0} ${d.cx} ${d.cy})`}
-                    fill={d.color}
-                    opacity="0.92"
+                    fill={fill}
+                    opacity="0.94"
                   />
                 ) : (
                   <circle
                     key={i}
                     cx={d.cx}
                     cy={d.cy}
-                    r={d.r * wp.dropletMult * (b.crit ? 1.14 : 1)}
-                    fill={d.color}
-                    opacity="0.94"
+                    r={d.r * wp.dropletMult * (b.crit ? 1.18 : 1)}
+                    fill={fill}
+                    opacity="0.95"
                   />
-                )
+                );
+              })}
+
+              {/* Flying clotted flesh chunks, bone splinters & skull fragments! */}
+              {showChunks && (
+                <>
+                  <polygon points="44,34 52,26 58,36 48,42" fill={isToxic ? '#4D7C0F' : '#580A0A'} opacity="0.95" />
+                  <polygon points="168,28 179,22 181,34 170,38" fill={isToxic ? '#3F6212' : '#450A0A'} opacity="0.96" />
+                  <polygon points="186,162 197,156 194,169 183,169" fill={isToxic ? '#65A30D' : '#691212'} opacity="0.94" />
+                  <polygon points="28,154 38,148 35,161 24,158" fill={isToxic ? '#3F6212' : '#4A0808'} opacity="0.94" />
+                  {b.crit && (
+                    <>
+                      {/* Ivory skull / bone shards on headshot */}
+                      <polygon points="72,22 81,15 84,26" fill="#E7DFCE" stroke="#7F1D1D" strokeWidth="0.8" />
+                      <polygon points="146,16 156,12 152,24" fill="#DDD2BE" stroke="#7F1D1D" strokeWidth="0.8" />
+                      <polygon points="196,74 206,70 202,80" fill="#E7DFCE" stroke="#7F1D1D" strokeWidth="0.8" />
+                      <polygon points="16,78 26,72 22,84" fill="#DDD2BE" stroke="#7F1D1D" strokeWidth="0.8" />
+                    </>
+                  )}
+                </>
               )}
 
               {/* High-velocity exit spray for shotgun, M24, AWP, or any headshot */}
               {showExit && (
                 <>
-                  <ellipse cx="198" cy="94" rx={isHeavySniper ? 22 : 16} ry="3.6" transform="rotate(-8 198 94)" fill={wp.exitColor} opacity="0.92" />
-                  <ellipse cx="22" cy="104" rx={isHeavySniper ? 20 : 15} ry="3.2" transform="rotate(11 22 104)" fill="#991B1B" opacity="0.9" />
-                  <circle cx="18" cy="36" r={isShotgun ? 6.2 : 4.8} fill="#B91C1C" />
-                  <circle cx="204" cy="38" r={isHeavySniper ? 6.4 : 5.2} fill={wp.exitColor} />
-                  <circle cx="206" cy="148" r="5.2" fill="#7F1D1D" />
-                  <circle cx="14" cy="166" r="5.4" fill="#991B1B" />
-                  <circle cx="112" cy="10" r="4.2" fill="#EF4444" />
-                  <circle cx="148" cy="212" r="4.0" fill="#7F1D1D" />
-                  <circle cx="64" cy="212" r="4.2" fill="#991B1B" />
+                  <ellipse cx="198" cy="94" rx={isHeavySniper ? 22 : 16} ry="3.8" transform="rotate(-8 198 94)" fill={isToxic ? '#A3E635' : wp.exitColor} opacity="0.94" />
+                  <ellipse cx="22" cy="104" rx={isHeavySniper ? 20 : 15} ry="3.4" transform="rotate(11 22 104)" fill={isToxic ? '#65A30D' : '#991B1B'} opacity="0.92" />
+                  <circle cx="18" cy="36" r={isShotgun ? 6.4 : 5} fill={isToxic ? '#84CC16' : '#B91C1C'} />
+                  <circle cx="204" cy="38" r={isHeavySniper ? 6.6 : 5.4} fill={isToxic ? '#A3E635' : wp.exitColor} />
+                  <circle cx="206" cy="148" r="5.4" fill={isToxic ? '#4D7C0F' : '#7F1D1D'} />
+                  <circle cx="14" cy="166" r="5.6" fill={isToxic ? '#65A30D' : '#991B1B'} />
+                  <circle cx="112" cy="10" r="4.5" fill={isToxic ? '#BEF264' : '#EF4444'} />
+                  <circle cx="148" cy="212" r="4.2" fill={isToxic ? '#3F6212' : '#7F1D1D'} />
+                  <circle cx="64" cy="212" r="4.4" fill={isToxic ? '#65A30D' : '#991B1B'} />
                 </>
               )}
 
               {/* Extra brutal radial tear streaks exclusive to AWP Sniper */}
               {b.weaponId === 'sniper' && (
                 <>
-                  <ellipse cx="192" cy="48" rx="18" ry="2.8" transform="rotate(-38 192 48)" fill="#EF4444" opacity="0.88" />
-                  <ellipse cx="28" cy="162" rx="18" ry="2.8" transform="rotate(-36 28 162)" fill="#B91C1C" opacity="0.88" />
-                  <ellipse cx="112" cy="18" rx="2.8" ry="16" fill="#DC2626" opacity="0.9" />
+                  <ellipse cx="192" cy="48" rx="19" ry="3.0" transform="rotate(-38 192 48)" fill={isToxic ? '#A3E635' : '#EF4444'} opacity="0.9" />
+                  <ellipse cx="28" cy="162" rx="19" ry="3.0" transform="rotate(-36 28 162)" fill={isToxic ? '#65A30D' : '#B91C1C'} opacity="0.9" />
+                  <ellipse cx="112" cy="18" rx="3.0" ry="17" fill={isToxic ? '#BEF264' : '#DC2626'} opacity="0.92" />
                 </>
               )}
             </svg>
           </div>
 
-          {/* Layer 3: Vertical gravity-sliding blood drip trails */}
+          {/* Layer 3: Staggered vertical gravity-sliding wet blood / toxic bile drip trails */}
           <div
             style={{
               left: `${b.xPct}%`,
               top: `${b.yPct}%`,
               transform: 'translate(-50%, 0)',
             }}
-            className="pointer-events-none absolute flex items-start gap-2.5"
+            className="pointer-events-none absolute flex items-start gap-2"
           >
             <span
               style={{ animationDuration: `${wp.dripMs}ms` }}
-              className={`animate-blood-slide block rounded-full bg-gradient-to-b from-[#450A0A] via-[#991B1B] to-[#DC2626] shadow-[0_2px_6px_rgba(0,0,0,0.65)] ${
-                b.crit ? 'h-24 w-[5px]' : `${wp.dripLens[0]} ${wp.dripWidths[0]}`
-              }`}
+              className={`animate-blood-slide block rounded-full shadow-[0_2px_6px_rgba(0,0,0,0.65)] ${
+                isToxic
+                  ? 'bg-gradient-to-b from-[#1A2E05] via-[#65A30D] to-[#BEF264]'
+                  : 'bg-gradient-to-b from-[#450A0A] via-[#991B1B] to-[#DC2626]'
+              } ${b.crit ? 'h-24 w-[5px]' : `${wp.dripLens[0]} ${wp.dripWidths[0]}`}`}
             />
             <span
-              style={{ animationDelay: '70ms', animationDuration: `${wp.dripMs + 120}ms` }}
-              className={`animate-blood-slide mt-1 block rounded-full bg-gradient-to-b from-[#7F1D1D] to-[#B91C1C] ${
-                b.crit ? 'h-32 w-[6px]' : `${wp.dripLens[1]} ${wp.dripWidths[1]}`
-              }`}
+              style={{ animationDelay: '70ms', animationDuration: `${wp.dripMs + 140}ms` }}
+              className={`animate-blood-slide mt-1 block rounded-full ${
+                isToxic
+                  ? 'bg-gradient-to-b from-[#3F6212] to-[#A3E635]'
+                  : 'bg-gradient-to-b from-[#7F1D1D] to-[#B91C1C]'
+              } ${b.crit ? 'h-32 w-[6px]' : `${wp.dripLens[1]} ${wp.dripWidths[1]}`}`}
             />
             <span
-              style={{ animationDelay: '120ms', animationDuration: `${wp.dripMs - 80}ms` }}
-              className={`animate-blood-slide block rounded-full bg-gradient-to-b from-[#450A0A] via-[#7F1D1D] to-[#EF4444] ${
-                b.crit ? 'h-20 w-[4px]' : `${wp.dripLens[2]} ${wp.dripWidths[2]}`
-              }`}
+              style={{ animationDelay: '120ms', animationDuration: `${wp.dripMs - 60}ms` }}
+              className={`animate-blood-slide block rounded-full ${
+                isToxic
+                  ? 'bg-gradient-to-b from-[#1A2E05] via-[#4D7C0F] to-[#D9F99D]'
+                  : 'bg-gradient-to-b from-[#450A0A] via-[#7F1D1D] to-[#EF4444]'
+              } ${b.crit ? 'h-20 w-[4px]' : `${wp.dripLens[2]} ${wp.dripWidths[2]}`}`}
             />
+            {(b.crit || b.chunks) && (
+              <>
+                <span
+                  style={{ animationDelay: '170ms', animationDuration: `${wp.dripMs + 220}ms` }}
+                  className={`animate-blood-slide mt-2 block rounded-full ${
+                    isToxic
+                      ? 'h-28 w-[4px] bg-gradient-to-b from-[#3F6212] to-[#BEF264]'
+                      : 'h-28 w-[4px] bg-gradient-to-b from-[#450A0A] to-[#DC2626]'
+                  }`}
+                />
+                <span
+                  style={{ animationDelay: '220ms', animationDuration: `${wp.dripMs + 60}ms` }}
+                  className={`animate-blood-slide mt-0.5 block rounded-full ${
+                    isToxic
+                      ? 'h-16 w-[3.5px] bg-gradient-to-b from-[#1A2E05] to-[#A3E635]'
+                      : 'h-16 w-[3.5px] bg-gradient-to-b from-[#7F1D1D] to-[#EF4444]'
+                  }`}
+                />
+              </>
+            )}
           </div>
         </React.Fragment>
       );
@@ -504,37 +579,149 @@ export const BulletTracersLayer: React.FC<BulletTracersProps> = ({
   tracers,
   shells,
 }) => (
-  <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
-    {tracers.map((t) =>
-      t.angles.map((angleDeg, idx) => (
-        <div
-          key={`${t.id}-${idx}`}
-          style={{
-            left: '60%',
-            bottom: '18%',
-            width: `${t.widthPx}px`,
-            background: `linear-gradient(to top, ${t.color} 0%, ${t.glow} 60%, rgba(255,255,255,0) 100%)`,
-            boxShadow: `0 0 14px ${t.glow}`,
-            transformOrigin: 'bottom center',
-            transform: `rotate(${angleDeg}deg)`,
-          }}
-          className="animate-tracer-fade absolute h-[42vh] rounded-full"
-        />
-      ))
-    )}
+  <div className="pointer-events-none absolute inset-0 z-[23] overflow-hidden">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
+      <defs>
+        <filter id="tracerGlow" x="-40%" y="-40%" width="180%" height="180%">
+          <feGaussianBlur stdDeviation="0.55" result="blur" />
+          <feMerge>
+            <feMergeNode in="blur" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
 
-    {/* Ejecting brass / shotgun shell casings */}
+      {tracers.map((t) => {
+        const fx = t.fromXPct ?? 63;
+        const fy = t.fromYPct ?? 78;
+        const tx = t.toXPct ?? 50;
+        const ty = t.toYPct ?? 48;
+        const isSniper = t.weaponId === 'sniper' || t.weaponId === 'm24';
+        const isShotgun = t.weaponId === 'shotgun';
+
+        return t.angles.map((angleDeg, idx) => {
+          const rad = (angleDeg * Math.PI) / 180;
+          const dx = tx - fx;
+          const dy = ty - fy;
+          const dist = Math.hypot(dx, dy) || 1;
+          const cos = Math.cos(rad);
+          const sin = Math.sin(rad);
+          const rdx = dx * cos - dy * sin;
+          const rdy = dx * sin + dy * cos;
+          const endX = fx + rdx;
+          const endY = fy + rdy;
+          const ux = rdx / dist;
+          const uy = rdy / dist;
+          const tailX = endX - ux * Math.min(dist * 0.92, isSniper ? 32 : isShotgun ? 20 : 24);
+          const tailY = endY - uy * Math.min(dist * 0.92, isSniper ? 32 : isShotgun ? 20 : 24);
+          const midX = endX - ux * Math.min(dist * 0.5, isSniper ? 14 : 9);
+          const midY = endY - uy * Math.min(dist * 0.5, isSniper ? 14 : 9);
+          const gradId = `trGrad-${t.id}-${idx}`;
+          const baseW = Math.max(0.28, t.widthPx * (isSniper ? 0.14 : 0.11));
+
+          return (
+            <g key={`${t.id}-${idx}`} className="animate-tracer-fade">
+              <defs>
+                <linearGradient id={gradId} x1={tailX} y1={tailY} x2={endX} y2={endY} gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stopColor={t.glow} stopOpacity="0" />
+                  <stop offset="45%" stopColor={t.glow} stopOpacity="0.48" />
+                  <stop offset="82%" stopColor={t.color} stopOpacity="0.92" />
+                  <stop offset="100%" stopColor="#FFFFFF" stopOpacity="1" />
+                </linearGradient>
+              </defs>
+
+              {/* Soft smoky vapor wake */}
+              <line
+                x1={fx}
+                y1={fy}
+                x2={endX}
+                y2={endY}
+                stroke={isSniper ? 'rgba(186,230,253,0.34)' : 'rgba(226,232,240,0.28)'}
+                strokeWidth={baseW * 2.2}
+                strokeLinecap="round"
+              />
+
+              {/* Outer glowing tracer streak */}
+              <line
+                x1={tailX}
+                y1={tailY}
+                x2={endX}
+                y2={endY}
+                stroke={`url(#${gradId})`}
+                strokeWidth={baseW * 1.65}
+                strokeLinecap="round"
+                filter="url(#tracerGlow)"
+              />
+
+              {/* White-hot incandescent ballistic core */}
+              <line
+                x1={midX}
+                y1={midY}
+                x2={endX}
+                y2={endY}
+                stroke="#FFFBEB"
+                strokeWidth={baseW * 0.72}
+                strokeLinecap="round"
+              />
+
+              {/* Supersonic shock ring for sniper/marksman rounds */}
+              {isSniper && idx === 0 && (
+                <>
+                  <ellipse
+                    cx={fx + rdx * 0.36}
+                    cy={fy + rdy * 0.36}
+                    rx="1.15"
+                    ry="2.2"
+                    transform={`rotate(${(Math.atan2(rdy, rdx) * 180) / Math.PI} ${fx + rdx * 0.36} ${fy + rdy * 0.36})`}
+                    fill="none"
+                    stroke="rgba(186,230,253,0.72)"
+                    strokeWidth="0.22"
+                  />
+                  <ellipse
+                    cx={fx + rdx * 0.62}
+                    cy={fy + rdy * 0.62}
+                    rx="0.85"
+                    ry="1.7"
+                    transform={`rotate(${(Math.atan2(rdy, rdx) * 180) / Math.PI} ${fx + rdx * 0.62} ${fy + rdy * 0.62})`}
+                    fill="none"
+                    stroke="rgba(224,242,254,0.62)"
+                    strokeWidth="0.18"
+                  />
+                </>
+              )}
+
+              {/* Incandescent bullet nose glint right at target */}
+              <circle cx={endX} cy={endY} r={isSniper ? 0.85 : isShotgun ? 0.55 : 0.65} fill="#FFFFFF" opacity="0.95" />
+            </g>
+          );
+        });
+      })}
+    </svg>
+
+    {/* Detailed metallic brass cartridges & high-brass red 12ga shotgun shell ejects */}
     {shells.map((s) => (
       <div
         key={s.id}
-        style={{
-          backgroundColor: s.color,
-          boxShadow: '0 0 6px rgba(0,0,0,0.65)',
-        }}
-        className={`animate-shell-eject absolute bottom-[22%] right-[24%] rounded-[2px] border border-white/40 ${
-          s.isShotgun ? 'h-2.5 w-4' : 'h-1.5 w-3.5'
+        className={`animate-shell-eject absolute bottom-[24%] right-[23%] flex items-center ${
+          s.isShotgun ? 'h-3 w-5' : 'h-2 w-4.5'
         }`}
-      />
+      >
+        {s.isShotgun ? (
+          <svg viewBox="0 0 28 14" className="h-full w-full drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]">
+            <rect x="1" y="2" width="18" height="10" rx="1.5" fill="#B91C1C" stroke="#7F1D1D" strokeWidth="0.8" />
+            <rect x="18.5" y="1.5" width="7.5" height="11" rx="0.8" fill="#EAB308" stroke="#854D0E" strokeWidth="0.8" />
+            <rect x="25" y="0.5" width="2.2" height="13" rx="0.6" fill="#FDE047" />
+            <rect x="2.5" y="3.5" width="14" height="2" rx="1" fill="#FCA5A5" opacity="0.45" />
+          </svg>
+        ) : (
+          <svg viewBox="0 0 28 10" className="h-full w-full drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]">
+            <path d="M1 2.2 H16 L20 3.2 H26 V6.8 H20 L16 7.8 H1 Z" fill={s.color} stroke="#713F12" strokeWidth="0.7" />
+            <rect x="0.4" y="1.2" width="2.1" height="7.6" rx="0.5" fill="#FEF08A" />
+            <rect x="3" y="2.8" width="12.5" height="1.4" rx="0.7" fill="#FEF9C3" opacity="0.6" />
+            <rect x="25.2" y="3.4" width="1.8" height="3.2" fill="#0F172A" />
+          </svg>
+        )}
+      </div>
     ))}
   </div>
 );
@@ -555,8 +742,8 @@ const StatBar: React.FC<{ label: string; value: number; color: string }> = ({
   value,
   color,
 }) => (
-  <div className="flex items-center gap-2">
-    <span className="w-11 text-[9px] font-bold uppercase tracking-wide text-[#9CA6C2]">
+  <div className="flex items-center gap-1.5">
+    <span className="w-8 text-[8px] font-bold uppercase tracking-wide text-[#9CA6C2]">
       {label}
     </span>
     <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
@@ -565,6 +752,9 @@ const StatBar: React.FC<{ label: string; value: number; color: string }> = ({
         className="h-full rounded-full transition-all duration-200"
       />
     </div>
+    <span className="w-5 text-right font-mono text-[8px] font-bold text-[#CBD2E6] tabular-nums">
+      {value}
+    </span>
   </div>
 );
 
@@ -578,8 +768,13 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
   onBuyScope,
   onClose,
 }) => {
+  const [inspectedId, setInspectedId] = React.useState<PvpWeaponId>(selectedId);
   const [notice, setNotice] = React.useState<{ text: string; tone: 'ok' | 'warn' } | null>(null);
   const noticeTimerRef = React.useRef<number | null>(null);
+
+  React.useEffect(() => {
+    setInspectedId(selectedId);
+  }, [selectedId]);
 
   const showNotice = (text: string, tone: 'ok' | 'warn' = 'ok') => {
     setNotice({ text, tone });
@@ -596,42 +791,43 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
   const unlockedSet = new Set<PvpWeaponId>(['pistol', ...unlockedIds]);
   const scopeSet = new Set<PvpWeaponId>(attachedScopes);
 
-  const cardRefs = React.useRef<Partial<Record<PvpWeaponId, HTMLDivElement | null>>>({});
+  const w = PVP_WEAPONS[inspectedId];
+  const owned = unlockedSet.has(inspectedId);
+  const active = inspectedId === selectedId && owned;
+  const canAfford = coins >= w.price;
+  const hasScope = w.builtInScope || scopeSet.has(inspectedId);
+  const canAffordScope = coins >= w.scopePrice;
 
   const handleCardTap = (id: PvpWeaponId) => {
-    const w = PVP_WEAPONS[id];
-    const cardEl = cardRefs.current[id];
-    if (cardEl) {
-      cardEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-    }
+    const gun = PVP_WEAPONS[id];
+    setInspectedId(id);
     if (unlockedSet.has(id)) {
       soundEngine.playTap();
       onSelect(id);
-      showNotice(`${w.shortName} equipped!`, 'ok');
+      showNotice(`${gun.shortName} equipped!`, 'ok');
       return;
     }
-    if (coins >= w.price) {
-      soundEngine.playGunshot(id);
-      showNotice(`Tap Buy (${w.price} coins) to unlock ${w.shortName}.`, 'ok');
+    soundEngine.playTap();
+    if (coins >= gun.price) {
+      showNotice(`Inspecting ${gun.shortName} · Tap Buy (${gun.price})`, 'ok');
     } else {
-      soundEngine.playGunshot(id);
-      showNotice(`Need ${w.price - coins} more coins for ${w.shortName}.`, 'warn');
+      showNotice(`Need ${gun.price - coins} more coins for ${gun.shortName}.`, 'warn');
     }
   };
 
   return (
     <div
-      className="pointer-events-auto fixed inset-0 z-[70] flex items-center justify-center bg-[#08090F]/90 p-2 pt-safe pb-safe px-safe"
+      className="pointer-events-auto fixed inset-0 z-[70] flex h-dvh items-center justify-center bg-[#070910]/94 p-1.5 pt-safe pb-safe px-safe sm:p-2.5"
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-full w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0F1320] shadow-2xl sm:rounded-3xl">
-        {/* Compact Header */}
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 px-3.5 py-2 sm:px-5">
-          <div className="min-w-0">
-            <h2 className="truncate font-display text-sm font-extrabold text-white sm:text-lg">
+      <div className="flex h-full max-h-[540px] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0D111D] shadow-2xl sm:rounded-3xl">
+        {/* Compact single-row header */}
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 px-3 py-1.5 sm:px-4">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <h2 className="shrink-0 font-display text-xs font-extrabold uppercase tracking-wider text-white sm:text-sm">
               Gun Shop
             </h2>
             <p className="truncate text-[10px] text-[#9CA6C2] sm:text-[11px]">
@@ -640,12 +836,12 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
                   {notice.text}
                 </span>
               ) : (
-                'Tap any owned gun to equip, or buy new weapons & scopes.'
+                'Drag 3D gun to inspect · Tap card to switch'
               )}
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <div className="inline-flex h-8 items-center gap-1 rounded-xl border border-[#F5B942]/40 bg-[#F5B942]/12 px-2.5 font-mono text-xs font-extrabold text-[#FFD066] tabular-nums sm:h-9 sm:px-3">
+          <div className="flex shrink-0 items-center gap-1.5">
+            <div className="inline-flex h-7 items-center gap-1 rounded-xl border border-[#F5B942]/45 bg-[#F5B942]/12 px-2 font-mono text-[11px] font-extrabold text-[#FFD066] tabular-nums sm:h-8 sm:px-2.5 sm:text-xs">
               <Coins className="h-3.5 w-3.5" />
               <span>{coins.toLocaleString()}</span>
             </div>
@@ -653,235 +849,277 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close gun shop"
-              className="flex h-8 w-8 shrink-0 touch-manipulation items-center justify-center rounded-xl border border-white/12 bg-[#161B2D] text-white sm:h-9 sm:w-9"
+              className="flex h-7 w-7 shrink-0 touch-manipulation items-center justify-center rounded-xl border border-white/15 bg-[#161B2D] text-white active:scale-95 sm:h-8 sm:w-8"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
         </div>
 
-        {/* Landscape horizontal-scroll gun cards (extra padding prevents border/glow clipping!) */}
-        <div className="no-scrollbar flex min-h-0 flex-1 items-stretch gap-3 overflow-x-auto overflow-y-auto touch-pan-x scroll-px-4 px-4 py-3 sm:px-5 sm:py-4">
-          {PVP_WEAPON_ORDER.map((id) => {
-            const w = PVP_WEAPONS[id];
-            const owned = unlockedSet.has(id);
-            const active = id === selectedId && owned;
-            const canAfford = coins >= w.price;
-            const hasScope = w.builtInScope || scopeSet.has(id);
-            const canAffordScope = coins >= w.scopePrice;
+        {/* Fit-to-screen 2-column landscape body */}
+        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden p-2 sm:flex-row sm:p-2.5 landscape:flex-row">
+          {/* LEFT: Real-time interactive 3D weapon bay */}
+          <div
+            style={{
+              backgroundImage: active
+                ? 'radial-gradient(ellipse at 50% 52%, rgba(245,185,66,0.18) 0%, rgba(18,24,42,0.95) 58%, rgba(8,10,18,1) 100%)'
+                : 'radial-gradient(ellipse at 50% 52%, rgba(56,189,248,0.14) 0%, rgba(16,22,38,0.96) 58%, rgba(8,10,18,1) 100%)',
+            }}
+            className={`relative flex min-h-[140px] flex-1 flex-col overflow-hidden rounded-2xl border ${
+              active ? 'border-[#FFD066]/45 shadow-[inset_0_0_40px_rgba(245,185,66,0.08)]' : 'border-white/12'
+            }`}
+          >
+            {/* Subtle armory floor grid lines */}
+            <div
+              aria-hidden="true"
+              style={{
+                backgroundImage:
+                  'linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px)',
+                backgroundSize: '28px 28px',
+              }}
+              className="pointer-events-none absolute inset-0"
+            />
 
-            return (
-              <div
-                key={id}
-                ref={(el) => {
-                  cardRefs.current[id] = el;
-                }}
-                role="button"
-                tabIndex={0}
-                onClick={() => handleCardTap(id)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    handleCardTap(id);
-                  }
-                }}
-                className={`relative box-border flex w-[174px] shrink-0 cursor-pointer select-none flex-col justify-between rounded-2xl border-2 p-2 transition-colors sm:w-[190px] sm:p-2.5 ${
-                  active
-                    ? 'border-[#FFD066] bg-gradient-to-b from-[#232C4A] via-[#171E35] to-[#11172A] ring-2 ring-[#FFD066]/45 shadow-[0_0_24px_rgba(245,185,66,0.34)]'
-                    : owned
-                    ? 'border-[#60A5FA]/35 bg-[#121626] hover:border-[#FFD066]/70'
-                    : 'border-white/12 bg-[#0B0D16] hover:border-white/28'
-                }`}
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-1">
-                    <div className="min-w-0">
-                      <p className="truncate text-[8px] font-bold uppercase tracking-wider text-[#9CA6C2]">
-                        {w.category}
-                      </p>
-                      <h3 className="truncate font-display text-xs font-bold leading-tight text-white sm:text-sm">
-                        {w.shortName}
-                      </h3>
-                    </div>
-                    <span
-                      className={`shrink-0 rounded-md px-1.5 py-0.5 text-[8px] font-extrabold uppercase ${
-                        active
-                          ? 'bg-[#FFD066] text-[#08090F]'
-                          : w.auto
-                          ? 'bg-[#EF4444]/20 text-[#FCA5A5]'
-                          : 'bg-[#3B82F6]/20 text-[#93C5FD]'
-                      }`}
-                    >
-                      {active ? 'SELECTED' : w.auto ? 'AUTO' : 'SEMI'}
-                    </span>
-                  </div>
-
-                  <div
-                    className={`my-1 flex h-9 items-center justify-center rounded-xl px-1.5 sm:my-1.5 sm:h-11 sm:px-2 ${
-                      active ? 'bg-[#FFD066]/12 ring-1 ring-[#FFD066]/25' : 'bg-white/[0.04]'
+            {/* Top HUD inside 3D showcase */}
+            <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-2 px-2.5 pt-2">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[8px] font-bold uppercase tracking-widest text-[#9CA6C2] sm:text-[9px]">
+                    {w.category} · <span className="text-[#E2E8F0]">{w.caliber}</span>
+                  </span>
+                  <span
+                    className={`rounded px-1.5 py-[1px] text-[7.5px] font-extrabold uppercase sm:text-[8px] ${
+                      active
+                        ? 'bg-[#FFD066] text-[#08090F]'
+                        : w.auto
+                        ? 'bg-[#EF4444]/25 text-[#FCA5A5]'
+                        : 'bg-[#3B82F6]/25 text-[#93C5FD]'
                     }`}
                   >
-                    <WeaponIconSvg weaponId={id} className="h-7 w-full sm:h-9" />
-                  </div>
-
-                  <div className="mb-1 flex items-center justify-between font-mono text-[9px] text-[#CBD2E6] sm:text-[10px]">
-                    <span>{w.fireModeLabel}</span>
-                    <span style={{ color: w.accentColor }} className="font-bold">
-                      {w.damage}/{w.critDamage}
-                    </span>
-                  </div>
-
-                  <div className="flex flex-col gap-0.5 sm:gap-1">
-                    <StatBar label="DMG" value={w.statDamage} color="#EF4444" />
-                    <StatBar label="RATE" value={w.statFireRate} color="#F5B942" />
-                    <StatBar label="ACC" value={w.statAccuracy} color="#38BDF8" />
-                  </div>
+                    {active ? 'ACTIVE' : w.auto ? 'AUTO' : 'SEMI'}
+                  </span>
                 </div>
+                <h3 className="truncate font-display text-sm font-extrabold leading-tight text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)] sm:text-base">
+                  {w.name}
+                </h3>
+              </div>
 
-                <div className="mt-1.5 flex shrink-0 flex-col gap-1 border-t border-white/8 pt-1.5 sm:mt-2 sm:gap-1.5 sm:pt-2">
-                  <div className="flex items-center justify-between text-[9px] text-[#CBD2E6]">
-                    <span className="font-mono">
-                      {w.magSize} rnd · {(w.reloadMs / 1000).toFixed(1)}s
-                    </span>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        soundEngine.unlock();
-                        soundEngine.playGunshot(id);
-                        showNotice(`Playing ${w.shortName} sound`, 'ok');
-                      }}
-                      aria-label={`Test ${w.shortName} sound`}
-                      className="inline-flex h-6 touch-manipulation items-center gap-1 rounded-md border border-white/15 bg-[#161B2D] px-1.5 text-[9px] font-bold text-[#FFD066] active:scale-95"
-                    >
-                      <Volume2 className="h-2.5 w-2.5" />
-                      Sound
-                    </button>
-                  </div>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  soundEngine.unlock();
+                  soundEngine.playGunshot(inspectedId);
+                  showNotice(`Playing ${w.shortName} sound`, 'ok');
+                }}
+                aria-label={`Test ${w.shortName} sound`}
+                className="pointer-events-auto inline-flex h-7 shrink-0 touch-manipulation items-center gap-1 rounded-lg border border-white/18 bg-[#121728]/90 px-2 text-[9px] font-bold text-[#FFD066] backdrop-blur-sm active:scale-95"
+              >
+                <Volume2 className="h-3 w-3" />
+                <span>Sound</span>
+              </button>
+            </div>
 
-                  {owned ? (
-                    <div className="flex flex-col gap-1">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          soundEngine.playTap();
-                          onSelect(id);
-                          showNotice(`${w.shortName} equipped!`, 'ok');
-                        }}
-                        className={`inline-flex min-h-[30px] w-full touch-manipulation items-center justify-center gap-1 rounded-xl text-[11px] font-extrabold transition-colors active:scale-95 sm:min-h-[32px] ${
-                          active
-                            ? 'border border-[#34D399]/50 bg-[#34D399]/22 text-[#6EE7B7]'
-                            : 'bg-[#2563EB] text-white hover:bg-[#3B82F6]'
-                        }`}
-                      >
-                        {active ? (
-                          <>
-                            <Check className="h-3.5 w-3.5 stroke-[3]" />
-                            <span>Equipped</span>
-                          </>
-                        ) : (
-                          <span>Equip</span>
-                        )}
-                      </button>
+            {/* Interactive 3D Three.js gun turntable */}
+            <ShopGunPreview3D weaponId={inspectedId} className="relative z-[2] h-full w-full flex-1" />
 
-                      {hasScope ? (
-                        <div className="inline-flex h-5 items-center justify-center gap-1 rounded-lg border border-[#38BDF8]/35 bg-[#38BDF8]/12 text-[8px] font-extrabold text-[#7DD3FC] sm:h-6 sm:text-[9px]">
-                          <Crosshair className="h-2.5 w-2.5" />
-                          <span>
-                            {w.builtInScope
-                              ? `${w.scopeMaxZoom}× Scope Included`
-                              : `${w.scopeMaxZoom}× Scope Attached`}
-                          </span>
-                        </div>
+            {/* Bottom HUD inside 3D showcase */}
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-center justify-between gap-2 px-2.5 pb-1.5">
+              <span className="rounded-md bg-black/50 px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-wider text-[#9CA6C2] backdrop-blur-sm">
+                Drag to rotate 360°
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-md border border-[#38BDF8]/30 bg-black/55 px-1.5 py-0.5 text-[8px] font-bold text-[#7DD3FC] backdrop-blur-sm">
+                <Crosshair className="h-2.5 w-2.5" />
+                {w.builtInScope
+                  ? `${w.scopeLabel} Built-in`
+                  : hasScope
+                  ? `${w.scopeLabel} Mounted`
+                  : `${w.scopeMaxZoom}× Optic Ready`}
+              </span>
+            </div>
+          </div>
+
+          {/* RIGHT: Compact 6-gun selector grid + specs + actions (fits zero-scroll!) */}
+          <div className="flex min-h-0 w-full shrink-0 flex-col justify-between gap-1.5 overflow-hidden sm:w-[44%] sm:max-w-[420px] landscape:w-[44%] landscape:max-w-[420px]">
+            {/* 6-gun compact selector grid */}
+            <div className="grid shrink-0 grid-cols-3 gap-1.5">
+              {PVP_WEAPON_ORDER.map((id) => {
+                const gun = PVP_WEAPONS[id];
+                const isOwned = unlockedSet.has(id);
+                const isEquipped = id === selectedId && isOwned;
+                const isSelected = id === inspectedId;
+                const gunScope = gun.builtInScope || scopeSet.has(id);
+
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => handleCardTap(id)}
+                    className={`relative flex touch-manipulation flex-col items-center justify-between rounded-xl border px-1.5 py-1 transition-all active:scale-95 sm:py-1.5 ${
+                      isSelected
+                        ? isEquipped
+                          ? 'border-[#FFD066] bg-[#222B46] ring-1 ring-[#FFD066]/45'
+                          : 'border-[#38BDF8] bg-[#16223A] ring-1 ring-[#38BDF8]/40'
+                        : isOwned
+                        ? 'border-white/15 bg-[#121728] hover:border-white/35'
+                        : 'border-white/10 bg-[#0A0D16] hover:border-white/25'
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between gap-0.5 text-[7px] font-extrabold uppercase leading-none">
+                      <span className="truncate text-[#9CA6C2]">{gun.category}</span>
+                      {isEquipped ? (
+                        <span className="rounded bg-[#FFD066] px-1 py-[1px] text-[#08090F]">ON</span>
+                      ) : isOwned ? (
+                        <span className="text-[#6EE7B7]">OWN</span>
                       ) : (
-                        <button
-                          type="button"
-                          disabled={!canAffordScope}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            const ok = onBuyScope(id);
-                            if (ok) {
-                              soundEngine.playPurchase();
-                              showNotice(`${w.scopeMaxZoom}× Scope attached to ${w.shortName}!`, 'ok');
-                            } else {
-                              showNotice(`Need ${w.scopePrice} coins for scope.`, 'warn');
-                            }
-                          }}
-                          className={`inline-flex h-6 touch-manipulation items-center justify-center gap-1 rounded-lg border text-[9px] font-extrabold transition-colors active:scale-95 sm:h-7 ${
-                            canAffordScope
-                              ? 'border-[#38BDF8]/50 bg-[#0C4A6E]/55 text-[#BAE6FD] hover:bg-[#0284C7]/45'
-                              : 'cursor-not-allowed border-white/10 bg-[#141826] text-[#7E87A3]'
-                          }`}
-                        >
-                          <Crosshair className="h-2.5 w-2.5" />
-                          <span>
-                            + {w.scopeMaxZoom}× Scope · {w.scopePrice}
-                          </span>
-                        </button>
+                        <span className="inline-flex items-center gap-0.5 font-mono text-[#FCD34D]">
+                          <Lock className="h-2 w-2" />
+                          {gun.price}
+                        </span>
                       )}
                     </div>
-                  ) : (
-                    <div className="flex flex-col gap-1">
-                      <button
-                        type="button"
-                        disabled={!canAfford}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const ok = onBuy(id);
-                          if (ok) {
-                            soundEngine.playPurchase();
-                            showNotice(`${w.shortName} unlocked & equipped!`, 'ok');
-                          } else {
-                            showNotice(`Need ${w.price - coins} more coins.`, 'warn');
-                          }
-                        }}
-                        className={`inline-flex min-h-[30px] w-full touch-manipulation items-center justify-center gap-1 rounded-xl text-[11px] font-extrabold transition-colors active:scale-95 sm:min-h-[32px] ${
-                          canAfford
-                            ? 'bg-[#F5B942] text-[#08090F] hover:bg-[#FFD066]'
-                            : 'cursor-not-allowed border border-white/10 bg-[#141826] text-[#7E87A3]'
-                        }`}
-                      >
-                        {canAfford ? (
-                          <>
-                            <Coins className="h-3 w-3" />
-                            <span>Buy · {w.price}</span>
-                          </>
-                        ) : (
-                          <>
-                            <Lock className="h-3 w-3" />
-                            <span>{w.price} coins</span>
-                          </>
-                        )}
-                      </button>
-                      <div className="inline-flex h-5 items-center justify-center gap-1 rounded-lg bg-white/[0.04] text-[8px] font-semibold text-[#9CA6C2] sm:h-6 sm:text-[9px]">
-                        <Crosshair className="h-2.5 w-2.5 text-[#38BDF8]" />
-                        <span>
-                          {w.builtInScope
-                            ? `Built-in ${w.scopeMaxZoom}× Scope`
-                            : `Supports ${w.scopeMaxZoom}× Scope`}
-                        </span>
-                      </div>
-                    </div>
-                  )}
+                    <WeaponIconSvg
+                      weaponId={id}
+                      showScope={gunScope}
+                      className="my-0.5 h-6 w-full drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)] sm:h-7"
+                    />
+                    <span className="w-full truncate text-center font-display text-[9px] font-bold leading-tight text-white sm:text-[10px]">
+                      {gun.shortName}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Selected gun compact specs */}
+            <div className="flex min-h-0 flex-1 flex-col justify-center gap-1 rounded-xl border border-white/10 bg-[#0B0F1B] px-2.5 py-1.5">
+              <div className="grid grid-cols-4 gap-1 rounded-lg bg-white/[0.04] px-1 py-1 text-center font-mono text-[9px] leading-tight">
+                <div>
+                  <span className="block text-[7px] uppercase text-[#7E87A3]">Body</span>
+                  <span className="font-extrabold text-white">{w.damage}</span>
+                </div>
+                <div className="border-l border-white/10">
+                  <span className="block text-[7px] uppercase text-[#7E87A3]">Head</span>
+                  <span className="font-extrabold text-[#FFD066]">{w.critDamage}</span>
+                </div>
+                <div className="border-l border-white/10">
+                  <span className="block text-[7px] uppercase text-[#7E87A3]">Mag</span>
+                  <span className="font-extrabold text-white">{w.magSize}</span>
+                </div>
+                <div className="border-l border-white/10">
+                  <span className="block text-[7px] uppercase text-[#7E87A3]">Rld</span>
+                  <span className="font-extrabold text-[#7DD3FC]">{(w.reloadMs / 1000).toFixed(1)}s</span>
                 </div>
               </div>
-            );
-          })}
-        </div>
 
-        {/* Compact Footer */}
-        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-white/10 px-3.5 py-1.5 sm:px-5 sm:py-2">
-          <span className="truncate text-[10px] text-[#9CA6C2] sm:text-[11px]">
-            Win Battle Ground (+180 coins) or Solo Zombies to unlock more guns.
-          </span>
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-[32px] shrink-0 touch-manipulation rounded-xl bg-[#F5B942] px-4 text-xs font-extrabold text-[#08090F] active:scale-95 sm:min-h-[36px]"
-          >
-            Done
-          </button>
+              <div className="flex flex-col gap-0.5 sm:gap-1">
+                <StatBar label="DMG" value={w.statDamage} color="#EF4444" />
+                <StatBar label="RATE" value={w.statFireRate} color="#F5B942" />
+                <StatBar label="ACC" value={w.statAccuracy} color="#38BDF8" />
+                <StatBar label="RNG" value={w.statRange} color="#34D399" />
+              </div>
+
+              <p className="truncate text-[9px] text-[#9CA6C2]">{w.description}</p>
+            </div>
+
+            {/* Action buttons row */}
+            <div className="flex shrink-0 items-center gap-1.5">
+              {owned ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playTap();
+                      onSelect(inspectedId);
+                      showNotice(`${w.shortName} equipped!`, 'ok');
+                    }}
+                    className={`inline-flex h-9 flex-1 touch-manipulation items-center justify-center gap-1 rounded-xl text-[11px] font-extrabold transition-colors active:scale-95 ${
+                      active
+                        ? 'border border-[#34D399]/50 bg-[#34D399]/20 text-[#6EE7B7]'
+                        : 'bg-[#2563EB] text-white hover:bg-[#3B82F6]'
+                    }`}
+                  >
+                    {active ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 stroke-[3]" />
+                        <span>Equipped</span>
+                      </>
+                    ) : (
+                      <span>Equip</span>
+                    )}
+                  </button>
+
+                  {!hasScope ? (
+                    <button
+                      type="button"
+                      disabled={!canAffordScope}
+                      onClick={() => {
+                        const ok = onBuyScope(inspectedId);
+                        if (ok) {
+                          soundEngine.playPurchase();
+                          showNotice(`${w.scopeLabel} attached to ${w.shortName}!`, 'ok');
+                        } else {
+                          showNotice(`Need ${w.scopePrice} coins for scope.`, 'warn');
+                        }
+                      }}
+                      className={`inline-flex h-9 shrink-0 touch-manipulation items-center justify-center gap-1 rounded-xl border px-2.5 text-[10px] font-extrabold transition-colors active:scale-95 ${
+                        canAffordScope
+                          ? 'border-[#38BDF8]/55 bg-[#0C4A6E]/65 text-[#BAE6FD] hover:bg-[#0284C7]/55'
+                          : 'cursor-not-allowed border-white/10 bg-[#141826] text-[#7E87A3]'
+                      }`}
+                    >
+                      <Crosshair className="h-3 w-3" />
+                      <span>+{w.scopeLabel} · {w.scopePrice}</span>
+                    </button>
+                  ) : (
+                    <div className="inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-xl border border-[#38BDF8]/30 bg-[#38BDF8]/10 px-2.5 text-[9.5px] font-extrabold text-[#7DD3FC]">
+                      <Crosshair className="h-3 w-3" />
+                      <span>{w.scopeLabel}</span>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!canAfford}
+                  onClick={() => {
+                    const ok = onBuy(inspectedId);
+                    if (ok) {
+                      soundEngine.playPurchase();
+                      showNotice(`${w.shortName} unlocked & equipped!`, 'ok');
+                    } else {
+                      showNotice(`Need ${w.price - coins} more coins.`, 'warn');
+                    }
+                  }}
+                  className={`inline-flex h-9 flex-1 touch-manipulation items-center justify-center gap-1.5 rounded-xl text-[11px] font-extrabold transition-colors active:scale-95 ${
+                    canAfford
+                      ? 'bg-[#F5B942] text-[#08090F] hover:bg-[#FFD066]'
+                      : 'cursor-not-allowed border border-white/10 bg-[#141826] text-[#7E87A3]'
+                  }`}
+                >
+                  {canAfford ? (
+                    <>
+                      <Coins className="h-3.5 w-3.5" />
+                      <span>Buy {w.shortName} · {w.price}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="h-3.5 w-3.5" />
+                      <span>Need {w.price - coins} more coins</span>
+                    </>
+                  )}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={onClose}
+                className="inline-flex h-9 shrink-0 touch-manipulation items-center justify-center rounded-xl border border-white/15 bg-[#1B2236] px-3.5 text-[11px] font-extrabold text-white hover:bg-[#242D46] active:scale-95"
+              >
+                Done
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>

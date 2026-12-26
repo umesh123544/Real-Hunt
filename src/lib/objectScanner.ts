@@ -211,16 +211,45 @@ export function isPointInRect(
 }
 
 /**
- * Returns true if the reticle point hits the upper head/shoulder zone (top 30%)
- * of a detected person for critical/headshot damage.
+ * Computes the anatomically calibrated head ellipse inside a COCO-SSD person box.
+ * Adjusts for full-body vs waist-up / close-up camera frames so shots aimed at
+ * the forehead, face, or jaw reliably register as HEADSHOT while chest & shoulder
+ * hits remain normal body hits.
+ */
+export function getPersonHeadEllipse(rect: ScreenRect): {
+  centerX: number;
+  centerY: number;
+  rx: number;
+  ry: number;
+  chinCutoffY: number;
+} {
+  const aspect = rect.height / Math.max(1, rect.width);
+  const isHalfBody = aspect < 1.85;
+  const centerY = rect.top + rect.height * (isHalfBody ? 0.165 : 0.125);
+  const rx = Math.max(14, rect.width * (isHalfBody ? 0.255 : 0.235));
+  const ry = Math.max(14, rect.height * (isHalfBody ? 0.138 : 0.112));
+  const chinCutoffY = rect.top + rect.height * (isHalfBody ? 0.305 : 0.245);
+  return { centerX: rect.centerX, centerY, rx, ry, chinCutoffY };
+}
+
+/**
+ * Returns true if the reticle point lands on the detected person's head zone
+ * (forehead, face, jaw), rejecting chest, shoulders, and torso shots.
  */
 export function isPointInHeadZone(
   px: number,
   py: number,
   rect: ScreenRect,
-  padding = 14
+  padding = 8
 ): boolean {
-  if (!isPointInRect(px, py, rect, padding)) return false;
-  return py <= rect.top + rect.height * 0.32;
+  if (rect.width <= 0 || rect.height <= 0) return false;
+  const extra = Math.min(10, Math.max(0, padding));
+  const head = getPersonHeadEllipse(rect);
+  if (py > head.chinCutoffY + Math.min(6, extra * 0.5)) return false;
+  const rx = head.rx + extra;
+  const ry = head.ry + extra;
+  const dx = (px - head.centerX) / rx;
+  const dy = (py - head.centerY) / ry;
+  return dx * dx + dy * dy <= 1;
 }
 

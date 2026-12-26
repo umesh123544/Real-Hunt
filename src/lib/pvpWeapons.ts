@@ -1,4 +1,5 @@
 export type PvpWeaponId = 'pistol' | 'm24' | 'smg' | 'shotgun' | 'rifle' | 'lmg' | 'sniper';
+export type ScopeStyle = 'reddot' | 'holo' | 'acog' | 'sniper';
 
 export interface PvpWeaponSpec {
   id: PvpWeaponId;
@@ -10,6 +11,8 @@ export interface PvpWeaponSpec {
   fireModeLabel: string;
   builtInScope: boolean;
   scopeMaxZoom: number; // Max optical/digital zoom when scope is active
+  scopeStyle: ScopeStyle;
+  scopeLabel: string;
   scopePrice: number; // 0 if built-in scope
   magSize: number;
   reloadMs: number;
@@ -59,7 +62,9 @@ export const PVP_WEAPONS: Record<PvpWeaponId, PvpWeaponSpec> = {
     price: 0,
     fireModeLabel: 'Semi · Tap',
     builtInScope: false,
-    scopeMaxZoom: 4,
+    scopeMaxZoom: 2,
+    scopeStyle: 'reddot',
+    scopeLabel: '2× Red Dot',
     scopePrice: 100,
     magSize: 12,
     reloadMs: 1150,
@@ -98,6 +103,8 @@ export const PVP_WEAPONS: Record<PvpWeaponId, PvpWeaponSpec> = {
     fireModeLabel: '6× Scope · Tap',
     builtInScope: true,
     scopeMaxZoom: 6,
+    scopeStyle: 'sniper',
+    scopeLabel: '6× Marksman',
     scopePrice: 0,
     magSize: 5,
     reloadMs: 2050,
@@ -135,7 +142,9 @@ export const PVP_WEAPONS: Record<PvpWeaponId, PvpWeaponSpec> = {
     price: 250,
     fireModeLabel: 'Auto · Hold',
     builtInScope: false,
-    scopeMaxZoom: 4,
+    scopeMaxZoom: 3,
+    scopeStyle: 'acog',
+    scopeLabel: '3× Tactical',
     scopePrice: 100,
     magSize: 28,
     reloadMs: 1450,
@@ -173,7 +182,9 @@ export const PVP_WEAPONS: Record<PvpWeaponId, PvpWeaponSpec> = {
     price: 400,
     fireModeLabel: 'Pump · Tap',
     builtInScope: false,
-    scopeMaxZoom: 3,
+    scopeMaxZoom: 2,
+    scopeStyle: 'holo',
+    scopeLabel: '2× Holo',
     scopePrice: 100,
     magSize: 6,
     reloadMs: 2100,
@@ -211,7 +222,9 @@ export const PVP_WEAPONS: Record<PvpWeaponId, PvpWeaponSpec> = {
     price: 550,
     fireModeLabel: 'Auto · Hold',
     builtInScope: false,
-    scopeMaxZoom: 6,
+    scopeMaxZoom: 4,
+    scopeStyle: 'acog',
+    scopeLabel: '4× ACOG',
     scopePrice: 120,
     magSize: 30,
     reloadMs: 1850,
@@ -249,7 +262,9 @@ export const PVP_WEAPONS: Record<PvpWeaponId, PvpWeaponSpec> = {
     price: 850,
     fireModeLabel: 'Auto · 100 Rnd',
     builtInScope: false,
-    scopeMaxZoom: 5,
+    scopeMaxZoom: 4,
+    scopeStyle: 'acog',
+    scopeLabel: '4× ACOG',
     scopePrice: 120,
     magSize: 100,
     reloadMs: 2650,
@@ -288,6 +303,8 @@ export const PVP_WEAPONS: Record<PvpWeaponId, PvpWeaponSpec> = {
     fireModeLabel: '8× Scope · Tap',
     builtInScope: true,
     scopeMaxZoom: 8,
+    scopeStyle: 'sniper',
+    scopeLabel: '8× Sniper',
     scopePrice: 0,
     magSize: 5,
     reloadMs: 2250,
