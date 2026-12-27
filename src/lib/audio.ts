@@ -75,8 +75,9 @@ class SoundEngine {
   private lastZombieGroanAt = 0;
   private lastZombieHitAt = 0;
   private lastBossHitAt = 0;
-  private lastBurstAt: Partial<Record<PvpWeaponId, number>> = {};
-  private activeBurstSource: Partial<Record<PvpWeaponId, AudioBufferSourceNode | null>> = {};
+  private activeBurstNodes: Partial<
+    Record<PvpWeaponId, { src: AudioBufferSourceNode; gain: GainNode } | null>
+  > = {};
   private sampleBuffers = new Map<SampleKey, AudioBuffer>();
   private sampleLoading = new Set<SampleKey>();
   private preloadStarted = false;
@@ -201,11 +202,44 @@ class SoundEngine {
   }
 
   /**
-   * Plays a full burst MP3 (e.g. M16/AK-47/SMG or M249) cleanly without muddy overlap.
-   * During hold-to-spray auto-fire it waits until `minRetriggerMs` before restarting;
-   * on single tap or Shop preview it immediately replaces the previous burst.
+   * Immediately fades out and stops any active automatic gunfire shot tail.
    */
-  private playContinuousBurst(
+  public stopGunshot(weaponId?: PvpWeaponId): void {
+    const ids: PvpWeaponId[] = weaponId
+      ? [weaponId]
+      : (Object.keys(this.activeBurstNodes) as PvpWeaponId[]);
+    for (const id of ids) {
+      this.stopActiveShotNode(id, 0.018);
+    }
+  }
+
+  private stopActiveShotNode(weaponId: PvpWeaponId, fadeSec = 0.012): void {
+    const active = this.activeBurstNodes[weaponId];
+    if (!active) return;
+    this.activeBurstNodes[weaponId] = null;
+    try {
+      const ctx = this.ctx;
+      if (ctx) {
+        const now = ctx.currentTime;
+        active.gain.gain.cancelScheduledValues(now);
+        const cur = Math.max(0.0001, active.gain.gain.value);
+        active.gain.gain.setValueAtTime(cur, now);
+        active.gain.gain.exponentialRampToValueAtTime(0.0001, now + fadeSec);
+        active.src.stop(now + fadeSec + 0.005);
+      } else {
+        active.src.stop();
+      }
+    } catch {
+      // already stopped
+    }
+  }
+
+  /**
+   * Plays exactly ONE crisp single-bullet slice from an uploaded automatic burst MP3,
+   * strictly trimmed before the second shot in the recording so 1 bullet = 1 sound.
+   * Returns false while decoding so caller uses tight procedural single-shot fallback.
+   */
+  private playAutoSingleShot(
     ctx: AudioContext,
     weaponId: PvpWeaponId,
     sampleKey: SampleKey,
@@ -216,87 +250,53 @@ class SoundEngine {
       playbackRate: number;
       volume: number;
       reverbAmount: number;
-      isAutoHold: boolean;
-      minRetriggerMs: number;
     }
   ): boolean {
-    const nowMs = Date.now();
-    const lastAt = this.lastBurstAt[weaponId] ?? 0;
-    if (opts.isAutoHold && nowMs - lastAt < opts.minRetriggerMs) {
-      return true;
-    }
-
     const buffer = this.sampleBuffers.get(sampleKey);
-    if (buffer) {
-      this.lastBurstAt[weaponId] = nowMs;
-      const prevSrc = this.activeBurstSource[weaponId];
-      if (prevSrc) {
-        try {
-          prevSrc.stop();
-        } catch {
-          // already stopped
-        }
-        this.activeBurstSource[weaponId] = null;
+    if (!buffer) {
+      if (!this.sampleLoading.has(sampleKey)) {
+        this.preloadAllSamples(ctx);
       }
-
-      const now = ctx.currentTime;
-      const offset = Math.max(0, Math.min(buffer.duration - 0.05, opts.offset));
-      const srcDur = Math.max(0.05, Math.min(buffer.duration - offset, opts.duration));
-      const wallDur = srcDur / opts.playbackRate;
-
-      const src = ctx.createBufferSource();
-      src.buffer = buffer;
-      src.playbackRate.setValueAtTime(opts.playbackRate, now);
-
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(opts.volume, now);
-      if (opts.fadeOut > 0 && wallDur > opts.fadeOut) {
-        gain.gain.setValueAtTime(opts.volume, now + wallDur - opts.fadeOut);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + wallDur);
-      }
-
-      src.connect(gain);
-      gain.connect(this.getOutput(ctx));
-      if (opts.reverbAmount > 0 && this.reverbSend) {
-        const send = ctx.createGain();
-        send.gain.setValueAtTime(opts.reverbAmount, now);
-        gain.connect(send);
-        send.connect(this.reverbSend);
-      }
-
-      src.onended = () => {
-        if (this.activeBurstSource[weaponId] === src) {
-          this.activeBurstSource[weaponId] = null;
-        }
-      };
-      this.activeBurstSource[weaponId] = src;
-      src.start(now, offset, srcDur + 0.02);
-      return true;
+      return false;
     }
 
-    if (!this.sampleLoading.has(sampleKey)) {
-      this.preloadAllSamples(ctx);
+    // Smoothly fade out any previous shot from the same gun to avoid muddy overlap
+    this.stopActiveShotNode(weaponId, 0.008);
+
+    const now = ctx.currentTime;
+    const offset = Math.max(0, Math.min(buffer.duration - 0.02, opts.offset));
+    const srcDur = Math.max(0.02, Math.min(buffer.duration - offset, opts.duration));
+    const wallDur = srcDur / opts.playbackRate;
+
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.playbackRate.setValueAtTime(opts.playbackRate, now);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(opts.volume, now);
+    if (opts.fadeOut > 0 && wallDur > opts.fadeOut) {
+      gain.gain.setValueAtTime(opts.volume, now + wallDur - opts.fadeOut);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + wallDur);
     }
-    if (typeof Audio !== 'undefined') {
-      this.lastBurstAt[weaponId] = nowMs;
-      try {
-        const audio = new Audio(SAMPLE_URLS[sampleKey]);
-        audio.volume = Math.min(1, opts.volume);
-        audio.currentTime = opts.offset;
-        void audio.play().catch(() => {});
-        window.setTimeout(() => {
-          try {
-            audio.pause();
-          } catch {
-            // ignore
-          }
-        }, (opts.duration / opts.playbackRate) * 1000 + 120);
-        return true;
-      } catch {
-        // fall through to procedural fallback
+
+    src.connect(gain);
+    gain.connect(this.getOutput(ctx));
+    if (opts.reverbAmount > 0 && this.reverbSend) {
+      const send = ctx.createGain();
+      send.gain.setValueAtTime(opts.reverbAmount, now);
+      gain.connect(send);
+      send.connect(this.reverbSend);
+    }
+
+    src.onended = () => {
+      if (this.activeBurstNodes[weaponId]?.src === src) {
+        this.activeBurstNodes[weaponId] = null;
       }
-    }
-    return false;
+    };
+    this.activeBurstNodes[weaponId] = { src, gain };
+    // Start with exact srcDur so the next shot in the burst MP3 never leaks through
+    src.start(now, offset, srcDur);
+    return true;
   }
 
   private buildMasterChain(ctx: AudioContext): void {
@@ -595,63 +595,60 @@ class SoundEngine {
         break;
       }
       case 'smg': {
-        // MP5 Submachine Gun: crisp faster-pitched uploaded M16 burst MP3
-        const played = this.playContinuousBurst(ctx, 'smg', 'm16Burst', {
+        // MP5 Submachine Gun: tight single-bullet slice strictly synced 1-to-1 per round
+        const played = this.playAutoSingleShot(ctx, 'smg', 'm16Burst', {
           offset: 0.06,
-          duration: 2.35,
-          fadeOut: 0.16,
-          playbackRate: 1.12,
+          duration: isAutoHold ? 0.072 : 0.078,
+          fadeOut: 0.024,
+          playbackRate: 1.14 * pitchVar,
           volume: 0.96,
-          reverbAmount: 0.06,
-          isAutoHold,
-          minRetriggerMs: 1700,
+          reverbAmount: isAutoHold ? 0.04 : 0.07,
         });
         if (played) {
-          this.playShellCasing(ctx, 0.28, false, 1.18);
+          this.playPunchOsc(ctx, 0, 0.052, 0.34, 'triangle', 265 * pitchVar, 58, true);
+          if (!isAutoHold) this.playShellCasing(ctx, 0.24, false, 1.18);
           return;
         }
-        this.playNoiseBurst(ctx, 0, 0.068, 0.64, 'bandpass', 1800 * pitchVar, 480, 0.78, true, 0.48);
-        this.playPunchOsc(ctx, 0, 0.062, 0.54, 'triangle', 270 * pitchVar, 56, true);
+        this.playNoiseBurst(ctx, 0, 0.062, 0.68, 'bandpass', 1800 * pitchVar, 480, 0.78, true, 0.48);
+        this.playPunchOsc(ctx, 0, 0.056, 0.54, 'triangle', 270 * pitchVar, 56, true);
         break;
       }
       case 'rifle': {
-        // AK-47 / M16 style rifle: full clean uploaded M16 interior burst MP3
-        const played = this.playContinuousBurst(ctx, 'rifle', 'm16Burst', {
+        // AK-47 Assault Rifle: deep single-bullet slice strictly synced 1-to-1 per round
+        const played = this.playAutoSingleShot(ctx, 'rifle', 'm16Burst', {
           offset: 0.06,
-          duration: 2.68,
-          fadeOut: 0.18,
-          playbackRate: 1.0,
+          duration: isAutoHold ? 0.08 : 0.084,
+          fadeOut: 0.028,
+          playbackRate: 0.88 * pitchVar,
           volume: 1.0,
-          reverbAmount: 0.08,
-          isAutoHold,
-          minRetriggerMs: 2050,
+          reverbAmount: isAutoHold ? 0.05 : 0.09,
         });
         if (played) {
-          this.playShellCasing(ctx, 0.34, false, 0.92);
+          this.playPunchOsc(ctx, 0, 0.076, 0.46, 'sawtooth', 168 * pitchVar, 38, true);
+          if (!isAutoHold) this.playShellCasing(ctx, 0.3, false, 0.92);
           return;
         }
-        this.playNoiseBurst(ctx, 0, 0.13, 0.88, 'bandpass', 1050 * pitchVar, 270, 0.62, true, 0.82);
-        this.playPunchOsc(ctx, 0, 0.11, 0.82, 'sawtooth', 168 * pitchVar, 36, true);
+        this.playNoiseBurst(ctx, 0, 0.095, 0.86, 'bandpass', 1050 * pitchVar, 270, 0.62, true, 0.78);
+        this.playPunchOsc(ctx, 0, 0.088, 0.78, 'sawtooth', 168 * pitchVar, 36, true);
         break;
       }
       case 'lmg': {
-        // M249 Machine Gun: full clean uploaded rapid machine-gun burst MP3
-        const played = this.playContinuousBurst(ctx, 'lmg', 'burst', {
-          offset: 0,
-          duration: 1.63,
-          fadeOut: 0.1,
-          playbackRate: 1.0,
+        // M249 Machine Gun: heavy belt-fed single-bullet slice synced 1-to-1 per round
+        const played = this.playAutoSingleShot(ctx, 'lmg', 'burst', {
+          offset: 0.016,
+          duration: isAutoHold ? 0.082 : 0.088,
+          fadeOut: 0.026,
+          playbackRate: 0.92 * pitchVar,
           volume: 1.0,
-          reverbAmount: 0.08,
-          isAutoHold,
-          minRetriggerMs: 1350,
+          reverbAmount: isAutoHold ? 0.05 : 0.09,
         });
         if (played) {
-          this.playShellCasing(ctx, 0.34, false, 0.98);
+          this.playPunchOsc(ctx, 0, 0.082, 0.52, 'sawtooth', 148 * pitchVar, 34, true);
+          if (!isAutoHold) this.playShellCasing(ctx, 0.3, false, 0.98);
           return;
         }
-        this.playNoiseBurst(ctx, 0, 0.145, 0.92, 'bandpass', 1120 * pitchVar, 250, 0.58, true, 0.88);
-        this.playPunchOsc(ctx, 0, 0.125, 0.88, 'sawtooth', 152 * pitchVar, 32, true);
+        this.playNoiseBurst(ctx, 0, 0.092, 0.9, 'bandpass', 1120 * pitchVar, 250, 0.58, true, 0.85);
+        this.playPunchOsc(ctx, 0, 0.086, 0.84, 'sawtooth', 152 * pitchVar, 32, true);
         break;
       }
       case 'shotgun': {
@@ -847,6 +844,46 @@ class SoundEngine {
     // Crisp metallic optic mount click
     this.playNoiseBurst(ctx, 0, 0.024, 0.18, 'bandpass', opening ? 2400 : 1850, 1050, 4.0);
     this.playPunchOsc(ctx, 0, 0.028, 0.12, 'triangle', opening ? 620 : 480, opening ? 920 : 320);
+  }
+
+  /**
+   * Realistic crisp metallic mechanical click / bolt-latch snap when selecting
+   * a gun in the Gun Shop, subtly pitch-weighted by weapon class.
+   */
+  public playWeaponSelectClick(weaponId: PvpWeaponId = 'rifle'): void {
+    if (!this.sfxEnabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const pitch =
+      weaponId === 'pistol'
+        ? 1.28
+        : weaponId === 'smg'
+        ? 1.15
+        : weaponId === 'shotgun'
+        ? 0.78
+        : weaponId === 'lmg'
+        ? 0.72
+        : weaponId === 'sniper' || weaponId === 'm24'
+        ? 0.84
+        : 0.96;
+
+    // Initial crisp steel detent snap
+    this.playNoiseBurst(ctx, 0, 0.022, 0.42, 'bandpass', 3200 * pitch, 1450 * pitch, 3.6);
+    this.playPunchOsc(ctx, 0, 0.026, 0.28, 'triangle', 760 * pitch, 280 * pitch);
+    // Secondary tiny lock-in click (~42ms later) like racking a safety/latch
+    this.playNoiseBurst(ctx, 0.042, 0.032, 0.52, 'bandpass', 2450 * pitch, 1120 * pitch, 3.2);
+    this.playPunchOsc(ctx, 0.042, 0.034, 0.36, 'triangle', 520 * pitch, 175 * pitch);
+  }
+
+  /**
+   * Clean non-blood hitmarker tick used in 1v1 / 2v2 / 4v4 PvP matches.
+   */
+  public playPvpHitTick(isCrit: boolean): void {
+    if (!this.sfxEnabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    this.playNoiseBurst(ctx, 0, 0.018, isCrit ? 0.26 : 0.16, 'highpass', isCrit ? 3400 : 2600, 1400, 3.2);
+    this.playTone(isCrit ? 1240 : 880, isCrit ? 0.065 : 0.04, 'triangle', isCrit ? 0.18 : 0.12, 0, isCrit ? 1620 : 720);
   }
 
   /**

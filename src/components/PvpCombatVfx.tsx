@@ -801,13 +801,13 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
   const handleCardTap = (id: PvpWeaponId) => {
     const gun = PVP_WEAPONS[id];
     setInspectedId(id);
+    soundEngine.unlock();
+    soundEngine.playWeaponSelectClick(id);
     if (unlockedSet.has(id)) {
-      soundEngine.playTap();
       onSelect(id);
       showNotice(`${gun.shortName} equipped!`, 'ok');
       return;
     }
-    soundEngine.playTap();
     if (coins >= gun.price) {
       showNotice(`Inspecting ${gun.shortName} · Tap Buy (${gun.price})`, 'ok');
     } else {
@@ -926,7 +926,7 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
             {/* Bottom HUD inside 3D showcase */}
             <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-center justify-between gap-2 px-2.5 pb-1.5">
               <span className="rounded-md bg-black/50 px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-wider text-[#9CA6C2] backdrop-blur-sm">
-                Drag to rotate 360°
+                Drag 360° · Double-tap zoom
               </span>
               <span className="inline-flex items-center gap-1 rounded-md border border-[#38BDF8]/30 bg-black/55 px-1.5 py-0.5 text-[8px] font-bold text-[#7DD3FC] backdrop-blur-sm">
                 <Crosshair className="h-2.5 w-2.5" />
@@ -1029,7 +1029,8 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      soundEngine.playTap();
+                      soundEngine.unlock();
+                      soundEngine.playWeaponSelectClick(inspectedId);
                       onSelect(inspectedId);
                       showNotice(`${w.shortName} equipped!`, 'ok');
                     }}

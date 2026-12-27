@@ -515,6 +515,7 @@ export function ZombieBattleScreen({
       if (autoFireTimerRef.current !== null) window.clearInterval(autoFireTimerRef.current);
       if (holdFireTimerRef.current !== null) window.clearTimeout(holdFireTimerRef.current);
       if (levelClearTimerRef.current !== null) window.clearTimeout(levelClearTimerRef.current);
+      soundEngine.stopGunshot();
     };
   }, [facing, startCamera, stopCamera]);
 
@@ -528,6 +529,7 @@ export function ZombieBattleScreen({
       window.clearInterval(autoFireTimerRef.current);
       autoFireTimerRef.current = null;
     }
+    soundEngine.stopGunshot();
   }, []);
 
   const clearReloadTimer = useCallback(() => {
@@ -984,6 +986,7 @@ export function ZombieBattleScreen({
       reloadingRef.current = true;
       setReloading(true);
       setReloadKey((k) => k + 1);
+      soundEngine.stopGunshot(w.id);
       soundEngine.playReload(w.id, w.reloadMs);
       clearReloadTimer();
       reloadTimerRef.current = window.setTimeout(() => {

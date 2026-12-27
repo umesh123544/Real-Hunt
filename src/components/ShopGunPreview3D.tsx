@@ -25,10 +25,129 @@ const isSoftwareGl = (() => {
   }
 })();
 
+function makePedestalTexture(): THREE.CanvasTexture {
+  const size = 512;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+
+  const cx = size / 2;
+  const cy = size / 2;
+  const bg = ctx.createRadialGradient(cx, cy, 24, cx, cy, size * 0.5);
+  bg.addColorStop(0, '#1f293b');
+  bg.addColorStop(0.55, '#111827');
+  bg.addColorStop(0.88, '#0b0f1a');
+  bg.addColorStop(1, '#1e293b');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, size, size);
+
+  // Fine concentric lathe rings
+  for (let r = 36; r < 248; r += 10) {
+    ctx.strokeStyle = r % 40 === 0 ? 'rgba(148,163,184,0.22)' : 'rgba(255,255,255,0.04)';
+    ctx.lineWidth = r % 40 === 0 ? 1.5 : 1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Degree tick marks around outer rim
+  for (let i = 0; i < 72; i++) {
+    const ang = (i / 72) * Math.PI * 2;
+    const major = i % 6 === 0;
+    const r1 = major ? 210 : 222;
+    const r2 = 240;
+    ctx.strokeStyle = major ? 'rgba(251,191,36,0.68)' : 'rgba(148,163,184,0.36)';
+    ctx.lineWidth = major ? 2.4 : 1.1;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
+    ctx.lineTo(cx + Math.cos(ang) * r2, cy + Math.sin(ang) * r2);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 /**
- * Real-time interactive 3D PBR gun showcase for the Gun Shop.
- * Reuses the high-detail Three.js weapon rigs (with hands hidden) inside
- * a studio-lit turntable viewer with pointer-drag 360° inspection.
+ * Builds standing caliber-matched 3D brass cartridges / red shotgun hulls
+ * beside the weapon on the Gunsmith showcase pedestal.
+ */
+function buildAmmoDisplay(
+  weaponId: PvpWeaponId,
+  mats: GunMaterialLib,
+  posX: number,
+  posY: number,
+  posZ: number
+): THREE.Group {
+  const g = new THREE.Group();
+  const isShotgun = weaponId === 'shotgun';
+  const isSniper = weaponId === 'sniper' || weaponId === 'm24';
+  const isPistol = weaponId === 'pistol' || weaponId === 'smg';
+
+  const count = isShotgun ? 2 : isPistol ? 3 : 2;
+  const scale = isSniper ? 1.25 : isShotgun ? 1.1 : isPistol ? 0.85 : 1.02;
+
+  for (let i = 0; i < count; i++) {
+    const round = new THREE.Group();
+    const ox = (i - (count - 1) / 2) * (isShotgun ? 0.042 : 0.028) * scale;
+    const oz = (i % 2) * 0.018;
+
+    if (isShotgun) {
+      // Classic 12-gauge red hull + gleaming brass base head + crimp tip
+      const hull = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.014, 0.014, 0.072, 16),
+        mats.shellRed
+      );
+      hull.position.y = 0.05;
+      round.add(hull);
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.0145, 0.0155, 0.024, 16),
+        mats.brass
+      );
+      base.position.y = 0.012;
+      round.add(base);
+    } else {
+      // Rim + brass casing body + neck shoulder + pointed copper FMJ bullet
+      const rBody = isSniper ? 0.0095 : isPistol ? 0.0068 : 0.008;
+      const hBody = isSniper ? 0.074 : isPistol ? 0.032 : 0.052;
+      const rim = new THREE.Mesh(
+        new THREE.CylinderGeometry(rBody * 1.12, rBody * 1.12, 0.005, 14),
+        mats.brass
+      );
+      rim.position.y = 0.0025;
+      round.add(rim);
+
+      const casing = new THREE.Mesh(
+        new THREE.CylinderGeometry(rBody * 0.88, rBody, hBody, 14),
+        mats.brass
+      );
+      casing.position.y = 0.005 + hBody / 2;
+      round.add(casing);
+
+      const tip = new THREE.Mesh(
+        new THREE.ConeGeometry(rBody * 0.72, isSniper ? 0.036 : isPistol ? 0.016 : 0.026, 14),
+        mats.copper
+      );
+      tip.position.y = 0.005 + hBody + (isSniper ? 0.018 : isPistol ? 0.008 : 0.013);
+      round.add(tip);
+    }
+
+    round.scale.setScalar(scale);
+    round.position.set(ox, 0, oz);
+    g.add(round);
+  }
+
+  g.position.set(posX, posY, posZ);
+  return g;
+}
+
+/**
+ * Real-time interactive 3D PBR gunsmith showcase for the Gun Shop.
+ * Displays the full detailed Three.js weapon rig on a rotating machined
+ * pedestal with caliber-matched 3D cartridges, 360° drag & scroll-zoom inspection.
  */
 export const ShopGunPreview3D: React.FC<ShopGunPreview3DProps> = ({
   weaponId,
@@ -42,6 +161,9 @@ export const ShopGunPreview3D: React.FC<ShopGunPreview3DProps> = ({
     lastY: 0,
     userYaw: 0,
     userPitch: 0,
+    zoomMul: 1,
+    baseCamDist: 1,
+    baseCamY: 0.08,
     lastInteractAt: 0,
   });
 
@@ -50,14 +172,26 @@ export const ShopGunPreview3D: React.FC<ShopGunPreview3DProps> = ({
     pivot: THREE.Group | null;
     mats: GunMaterialLib | null;
     rig: WeaponRig3D | null;
+    ammoGroup: THREE.Group | null;
+    pedestal: THREE.Group | null;
     camera: THREE.PerspectiveCamera | null;
   }>({
     scene: null,
     pivot: null,
     mats: null,
     rig: null,
+    ammoGroup: null,
+    pedestal: null,
     camera: null,
   });
+
+  const disposeGroup = (group: THREE.Object3D) => {
+    group.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        obj.geometry?.dispose();
+      }
+    });
+  };
 
   const mountWeapon = (id: PvpWeaponId) => {
     const s = sceneStateRef.current;
@@ -67,6 +201,11 @@ export const ShopGunPreview3D: React.FC<ShopGunPreview3DProps> = ({
       s.pivot.remove(s.rig.root);
       s.rig.dispose();
       s.rig = null;
+    }
+    if (s.ammoGroup) {
+      s.pivot.remove(s.ammoGroup);
+      disposeGroup(s.ammoGroup);
+      s.ammoGroup = null;
     }
 
     const rig = buildWeaponRig3D(id, s.mats);
@@ -78,7 +217,7 @@ export const ShopGunPreview3D: React.FC<ShopGunPreview3DProps> = ({
     rig.gunBody.position.set(0, 0, 0);
     rig.gunBody.rotation.set(0, 0, 0);
 
-    // Auto-frame weapon nicely by bounding box so every gun fills the showcase cleanly
+    // Auto-frame weapon tightly by bounding box so every rail, screw & engraving reads razor-sharp
     rig.root.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(rig.gunBody);
     const center = new THREE.Vector3();
@@ -87,17 +226,41 @@ export const ShopGunPreview3D: React.FC<ShopGunPreview3DProps> = ({
     box.getSize(size);
 
     rig.gunBody.position.sub(center);
+    rig.gunBody.position.y += 0.015;
     s.pivot.add(rig.root);
     s.rig = rig;
 
     const maxDim = Math.max(size.x, size.y, size.z, 0.2);
-    const distScale = id === 'pistol' ? 1.55 : id === 'smg' ? 1.48 : id === 'sniper' || id === 'm24' ? 1.18 : 1.28;
-    s.camera.position.set(0, maxDim * 0.08, maxDim * distScale);
+    const distScale =
+      id === 'pistol'
+        ? 1.38
+        : id === 'smg'
+        ? 1.32
+        : id === 'sniper' || id === 'm24'
+        ? 1.08
+        : 1.16;
+
+    // Stand matching 3D brass cartridges right on the showcase pedestal beside the gun
+    const floorY = -size.y * 0.56 - 0.025;
+    const ammoGroup = buildAmmoDisplay(id, s.mats, size.x * 0.4 + 0.09, floorY, size.z * 0.28 + 0.08);
+    s.pivot.add(ammoGroup);
+    s.ammoGroup = ammoGroup;
+
+    if (s.pedestal) {
+      s.pedestal.position.y = floorY;
+      const pScale = Math.max(0.7, Math.min(1.45, maxDim * 1.18));
+      s.pedestal.scale.set(pScale, 1, pScale);
+    }
+
+    dragRef.current.baseCamDist = maxDim * distScale;
+    dragRef.current.baseCamY = maxDim * 0.1;
+    dragRef.current.zoomMul = 1;
+    s.camera.position.set(0, dragRef.current.baseCamY, dragRef.current.baseCamDist);
     s.camera.lookAt(0, 0, 0);
 
-    // Reset slight hero side-profile angle whenever switching weapons
-    dragRef.current.userYaw = Math.PI * 0.42;
-    dragRef.current.userPitch = 0.08;
+    // Classic hero 3/4 side-profile angle whenever switching weapons
+    dragRef.current.userYaw = Math.PI * 0.41;
+    dragRef.current.userPitch = 0.09;
     dragRef.current.lastInteractAt = 0;
   };
 
@@ -122,7 +285,7 @@ export const ShopGunPreview3D: React.FC<ShopGunPreview3DProps> = ({
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.24;
+    renderer.toneMappingExposure = 1.38;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(w, h, false);
     renderer.setClearColor(0x000000, 0);
@@ -131,48 +294,74 @@ export const ShopGunPreview3D: React.FC<ShopGunPreview3DProps> = ({
 
     const scene = new THREE.Scene();
     const pmrem = new THREE.PMREMGenerator(renderer);
-    const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    const envRT = pmrem.fromScene(new RoomEnvironment(), 0.035);
     scene.environment = envRT.texture;
     pmrem.dispose();
 
-    const camera = new THREE.PerspectiveCamera(32, w / h, 0.05, 12);
+    const camera = new THREE.PerspectiveCamera(31, w / h, 0.04, 14);
 
-    // Studio 3-point armory showcase lighting for sharp steel, brass & wood highlights
-    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.05);
+    // High-contrast AAA armory 4-point lighting so brushed steel, chrome & knurling gleam
+    const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 1.15);
     scene.add(hemi);
 
-    const key = new THREE.DirectionalLight(0xfff3dc, 2.8);
-    key.position.set(2.2, 2.8, 3.0);
+    const key = new THREE.DirectionalLight(0xfff6e5, 3.2);
+    key.position.set(2.4, 3.1, 3.2);
     scene.add(key);
 
-    const fill = new THREE.DirectionalLight(0x93c5fd, 1.15);
-    fill.position.set(-2.6, 0.8, 1.6);
+    const fill = new THREE.DirectionalLight(0x93c5fd, 1.55);
+    fill.position.set(-2.8, 1.0, 1.8);
     scene.add(fill);
 
-    const rim = new THREE.DirectionalLight(0xfbbf24, 1.45);
-    rim.position.set(-1.2, 2.2, -2.8);
+    const rim = new THREE.DirectionalLight(0xfbbf24, 2.0);
+    rim.position.set(-1.4, 2.3, -3.0);
     scene.add(rim);
 
-    // Subtle grounded contact disc under the weapon
-    const discGeo = new THREE.CircleGeometry(0.45, 36);
-    discGeo.rotateX(-Math.PI / 2);
-    const discMat = new THREE.MeshBasicMaterial({
-      color: 0x000000,
-      transparent: true,
-      opacity: 0.28,
-      depthWrite: false,
-    });
-    const shadowDisc = new THREE.Mesh(discGeo, discMat);
-    shadowDisc.position.y = -0.22;
-    scene.add(shadowDisc);
+    const underBounce = new THREE.DirectionalLight(0x38bdf8, 0.65);
+    underBounce.position.set(0, -2.5, 1.0);
+    scene.add(underBounce);
 
     const pivot = new THREE.Group();
     scene.add(pivot);
 
+    // Machined gunsmith turntable pedestal with degree markings & glowing bevel rim
+    const pedestal = new THREE.Group();
+    const pedTex = makePedestalTexture();
+    const topDiscGeo = new THREE.CylinderGeometry(0.46, 0.49, 0.022, 48);
+    const topDiscMat = new THREE.MeshStandardMaterial({
+      map: pedTex,
+      metalness: 0.72,
+      roughness: 0.34,
+    });
+    const topDisc = new THREE.Mesh(topDiscGeo, topDiscMat);
+    topDisc.position.y = -0.012;
+    pedestal.add(topDisc);
+
+    const rimRingGeo = new THREE.TorusGeometry(0.475, 0.008, 10, 64);
+    rimRingGeo.rotateX(Math.PI / 2);
+    const rimRingMat = new THREE.MeshBasicMaterial({
+      color: 0xf5b942,
+      transparent: true,
+      opacity: 0.72,
+    });
+    const rimRing = new THREE.Mesh(rimRingGeo, rimRingMat);
+    rimRing.position.y = -0.002;
+    pedestal.add(rimRing);
+
+    const baseCollarGeo = new THREE.CylinderGeometry(0.51, 0.54, 0.018, 48);
+    const baseCollarMat = new THREE.MeshStandardMaterial({
+      color: 0x0f172a,
+      metalness: 0.82,
+      roughness: 0.38,
+    });
+    const baseCollar = new THREE.Mesh(baseCollarGeo, baseCollarMat);
+    baseCollar.position.y = -0.028;
+    pedestal.add(baseCollar);
+    pivot.add(pedestal);
+
     const maxAniso = renderer.capabilities.getMaxAnisotropy?.() ?? 4;
     const mats = createGunMaterials(maxAniso);
 
-    sceneStateRef.current = { scene, pivot, mats, rig: null, camera };
+    sceneStateRef.current = { scene, pivot, mats, rig: null, ammoGroup: null, pedestal, camera };
     mountWeapon(weaponRef.current);
 
     const onResize = () => {
@@ -216,11 +405,15 @@ export const ShopGunPreview3D: React.FC<ShopGunPreview3DProps> = ({
       // Gentle auto-turntable when user isn't dragging
       const idleMs = performance.now() - d.lastInteractAt;
       if (!d.active && (d.lastInteractAt === 0 || idleMs > 1800)) {
-        d.userYaw += dt * 0.42;
+        d.userYaw += dt * 0.4;
       }
 
       pivot.rotation.y = THREE.MathUtils.damp(pivot.rotation.y, d.userYaw, 10, dt);
       pivot.rotation.x = THREE.MathUtils.damp(pivot.rotation.x, d.userPitch, 10, dt);
+
+      const targetDist = d.baseCamDist * d.zoomMul;
+      camera.position.z = THREE.MathUtils.damp(camera.position.z, targetDist, 9, dt);
+      camera.position.y = THREE.MathUtils.damp(camera.position.y, d.baseCamY * d.zoomMul, 9, dt);
 
       renderer.render(scene, camera);
 
@@ -246,15 +439,32 @@ export const ShopGunPreview3D: React.FC<ShopGunPreview3DProps> = ({
         sceneStateRef.current.rig.dispose();
         sceneStateRef.current.rig = null;
       }
-      discGeo.dispose();
-      discMat.dispose();
+      if (sceneStateRef.current.ammoGroup) {
+        disposeGroup(sceneStateRef.current.ammoGroup);
+        sceneStateRef.current.ammoGroup = null;
+      }
+      pedTex.dispose();
+      topDiscGeo.dispose();
+      topDiscMat.dispose();
+      rimRingGeo.dispose();
+      rimRingMat.dispose();
+      baseCollarGeo.dispose();
+      baseCollarMat.dispose();
       envRT.dispose();
       mats.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === host) {
         host.removeChild(renderer.domElement);
       }
-      sceneStateRef.current = { scene: null, pivot: null, mats: null, rig: null, camera: null };
+      sceneStateRef.current = {
+        scene: null,
+        pivot: null,
+        mats: null,
+        rig: null,
+        ammoGroup: null,
+        pedestal: null,
+        camera: null,
+      };
     };
   }, []);
 
@@ -262,6 +472,18 @@ export const ShopGunPreview3D: React.FC<ShopGunPreview3DProps> = ({
     <div
       ref={hostRef}
       className={`relative cursor-grab active:cursor-grabbing ${className}`}
+      onWheel={(e) => {
+        e.stopPropagation();
+        const next = dragRef.current.zoomMul + (e.deltaY > 0 ? 0.08 : -0.08);
+        dragRef.current.zoomMul = Math.max(0.68, Math.min(1.45, next));
+        dragRef.current.lastInteractAt = performance.now();
+      }}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        // Double-tap / double-click toggles tight macro inspection zoom
+        dragRef.current.zoomMul = dragRef.current.zoomMul < 0.85 ? 1 : 0.72;
+        dragRef.current.lastInteractAt = performance.now();
+      }}
       onPointerDown={(e) => {
         e.stopPropagation();
         e.currentTarget.setPointerCapture?.(e.pointerId);

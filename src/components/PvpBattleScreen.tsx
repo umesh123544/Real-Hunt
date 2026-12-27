@@ -51,7 +51,6 @@ import {
   isValidPvpWeaponId,
 } from '../lib/pvpWeapons';
 import {
-  BloodBurst,
   BloodSplatterLayer,
   BulletTracersLayer,
   SelfBloodOverlay,
@@ -214,7 +213,6 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   const [recoil, setRecoil] = useState(false);
   const [pops, setPops] = useState<DamagePop[]>([]);
   const [pulses, setPulses] = useState<ShotPulse[]>([]);
-  const [bloodBursts, setBloodBursts] = useState<BloodBurst[]>([]);
   const [sparkBursts, setSparkBursts] = useState<SparkBurst[]>([]);
   const [tracers, setTracers] = useState<TracerBurst[]>([]);
   const [shells, setShells] = useState<ShellEject[]>([]);
@@ -263,6 +261,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       autoFireTimerRef.current = null;
     }
     autoFiringRef.current = false;
+    soundEngine.stopGunshot();
   }, []);
 
   const triggerShake = useCallback(() => {
@@ -399,36 +398,6 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       headshotTimerRef.current = null;
     }, 1260);
   }, []);
-
-  const spawnBloodBurst = useCallback(
-    (xPct: number, yPct: number, crit: boolean, weaponId: PvpWeaponId = 'rifle') => {
-      const id = vfxIdRef.current++;
-      const burst: BloodBurst = {
-        id,
-        xPct,
-        yPct,
-        crit,
-        scale: 0.94 + Math.random() * 0.28,
-        rotation: Math.floor(Math.random() * 360),
-        weaponId,
-      };
-      const lifetimeMs =
-        weaponId === 'smg'
-          ? 920
-          : weaponId === 'pistol'
-          ? 1120
-          : weaponId === 'sniper'
-          ? 2000
-          : weaponId === 'm24' || weaponId === 'shotgun'
-          ? 1820
-          : 1560;
-      setBloodBursts((prev) => [...prev.slice(-6), burst]);
-      window.setTimeout(() => {
-        setBloodBursts((prev) => prev.filter((b) => b.id !== id));
-      }, lifetimeMs);
-    },
-    []
-  );
 
   const spawnSparkBurst = useCallback((xPct: number, yPct: number) => {
     const id = vfxIdRef.current++;
@@ -983,6 +952,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       reloadingRef.current = true;
       setReloading(true);
       setReloadKey((k) => k + 1);
+      soundEngine.stopGunshot(w.id);
       soundEngine.playReload(w.id, w.reloadMs);
       clearReloadTimer();
       reloadTimerRef.current = window.setTimeout(() => {
@@ -1129,51 +1099,12 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         spawnSparkBurst(shotX, shotY);
         setHitmarker('blocked');
       } else {
-        // Play caliber-matched bullet-hitting-person foley right after gunshot (~48ms travel time)
-        const hitWeaponId = activeWeapon.id;
-        window.setTimeout(() => soundEngine.playBloodImpact(critHit, hitWeaponId), 48);
-        spawnBloodBurst(shotX, shotY, critHit, hitWeaponId);
-
-        if (hitWeaponId === 'shotgun') {
-          // Staggered buckshot pellet splatters across a wide spread
-          window.setTimeout(() => {
-            spawnBloodBurst(
-              shotX + (Math.random() - 0.5) * 14,
-              shotY + (Math.random() - 0.5) * 11,
-              false,
-              'pistol'
-            );
-          }, 28);
-          window.setTimeout(() => {
-            spawnBloodBurst(
-              shotX + (Math.random() - 0.5) * 16,
-              shotY + (Math.random() - 0.5) * 12,
-              false,
-              'smg'
-            );
-          }, 62);
-        } else if (hitWeaponId === 'sniper' || hitWeaponId === 'm24') {
-          // High-velocity exit spray offset to sell sniper penetration power
-          window.setTimeout(() => {
-            spawnBloodBurst(
-              shotX + (Math.random() > 0.5 ? 6 : -6),
-              shotY + (Math.random() - 0.5) * 5,
-              critHit,
-              'rifle'
-            );
-          }, 42);
-        }
-
+        // PvP (1v1/2v2/4v4): clean non-blood hit tick (blood splatters & flesh sound are Zombie-only)
+        window.setTimeout(() => soundEngine.playPvpHitTick(critHit), 42);
         if (critHit) {
           playedHeadshotCallout = true;
           window.setTimeout(() => soundEngine.playHeadshotVoice(), 110);
           triggerHeadshotBanner();
-          spawnBloodBurst(
-            shotX + (Math.random() - 0.5) * 8,
-            shotY + (Math.random() - 0.5) * 8,
-            false,
-            hitWeaponId === 'smg' ? 'pistol' : hitWeaponId
-          );
         }
         setHitmarker(critHit ? 'crit' : 'normal');
       }
@@ -1183,7 +1114,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     const res = await firePvpShot(match.matchId, hitRealPerson, critHit, activeWeapon.id);
 
     if (res.dodged) {
-      pushPop('DODGED!', '#60A5FA', shotX, shotY);
+      pushPop('DODGED', '#60A5FA', shotX, shotY);
     } else if (res.hit) {
       if (res.blocked) {
         if (!playedLocalImpact || !oppCurrentlyShielded) {
@@ -1191,20 +1122,20 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
           spawnSparkBurst(shotX, shotY);
           setHitmarker('blocked');
         }
-        pushPop(`-${res.damage} BLOCKED`, '#60A5FA', shotX, shotY);
+        pushPop(`-${res.damage}`, '#60A5FA', shotX, shotY);
       } else {
         if (!playedLocalImpact || oppCurrentlyShielded) {
-          soundEngine.playBloodImpact(res.crit, activeWeapon.id);
-          spawnBloodBurst(shotX, shotY, res.crit, activeWeapon.id);
+          soundEngine.playPvpHitTick(res.crit);
           setHitmarker(res.crit ? 'crit' : 'normal');
         }
         if (res.crit && !playedHeadshotCallout) {
           soundEngine.playHeadshotVoice();
           triggerHeadshotBanner();
         }
+        // Small compact point-loss floating number on opponent hit
         pushPop(
-          res.crit ? `-${res.damage} HEADSHOT!` : `-${res.damage}`,
-          res.crit ? '#FFD066' : '#F87171',
+          `-${res.damage}`,
+          res.crit ? '#FFD066' : '#FCA5A5',
           shotX,
           shotY
         );
@@ -1225,7 +1156,6 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     preCountdown,
     pushPop,
     settings.vibrationEnabled,
-    spawnBloodBurst,
     spawnShotPulse,
     spawnSparkBurst,
     stopAutoFire,
@@ -1984,18 +1914,18 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         />
       )}
 
-      {/* Floating Damage / Status Pops anchored above the exact shot point */}
+      {/* Small compact floating point-loss numbers anchored above the hit point */}
       <div className="pointer-events-none absolute inset-0 z-[26] overflow-hidden">
         {pops.map((p) => (
           <span
             key={p.id}
             style={{
               left: `${p.xPct}%`,
-              top: `${Math.max(12, p.yPct - 8)}%`,
+              top: `${Math.max(12, p.yPct - 6)}%`,
               color: p.color,
               transform: 'translate(-50%, -100%)',
             }}
-            className="absolute font-display text-lg font-extrabold whitespace-nowrap drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]"
+            className="animate-float-up absolute font-mono text-[11px] font-extrabold leading-none tracking-tight whitespace-nowrap drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)] sm:text-xs"
           >
             {p.text}
           </span>
@@ -2005,8 +1935,8 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       {/* Detailed flying bullet tracers & tumbling ejected casings */}
       <BulletTracersLayer tracers={tracers} shells={shells} />
 
-      {/* Real Crimson Blood Splatters right on the hit Real Person / Blue Shield Sparks */}
-      <BloodSplatterLayer bursts={bloodBursts} sparks={sparkBursts} />
+      {/* Blue shield deflect sparks ONLY (no blood splatters on opponents in 1v1/2v2/4v4) */}
+      <BloodSplatterLayer bursts={[]} sparks={sparkBursts} />
 
       {/* Bold HEADSHOT callout flash banner (never blocks camera or firing) */}
       {headshotBannerId > 0 && (
