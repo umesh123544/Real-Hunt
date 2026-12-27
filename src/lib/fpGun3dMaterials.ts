@@ -39,6 +39,7 @@ export interface GunMaterialLib {
   decalShotgun: THREE.MeshStandardMaterial;
   decalLmg: THREE.MeshStandardMaterial;
   decalSniper: THREE.MeshStandardMaterial;
+  decalAwp: THREE.MeshStandardMaterial;
   ammoBoxStencil: THREE.MeshStandardMaterial;
   magWindow: THREE.MeshPhysicalMaterial;
   skin: THREE.MeshPhysicalMaterial;
@@ -1384,6 +1385,7 @@ export function createGunMaterials(maxAnisotropy = 4): GunMaterialLib {
   const decalShotgun = makeWeaponDecal('M870', 'SN R870-319', '12 GAUGE', '#383e48', aniso, trackTex, trackMat);
   const decalLmg = makeWeaponDecal('M249 SAW', 'SN FN-55692', '5.56 NATO', '#2c3139', aniso, trackTex, trackMat);
   const decalSniper = makeWeaponDecal('M24 SWS', 'SN US-2409X', '7.62 NATO', '#28362c', aniso, trackTex, trackMat);
+  const decalAwp = makeWeaponDecal('AWP L115', 'SN AI-338X', '.338 LAPUA', '#183624', aniso, trackTex, trackMat);
 
   return {
     steel: trackMat(
@@ -1523,17 +1525,17 @@ export function createGunMaterials(maxAnisotropy = 4): GunMaterialLib {
       new THREE.MeshPhysicalMaterial({
         map: leatherMap,
         normalMap: leatherNormal,
-        normalScale: new THREE.Vector2(0.38, 0.38),
+        normalScale: new THREE.Vector2(0.62, 0.62),
         roughnessMap: leatherRough,
         color: 0xffffff,
-        metalness: 0.04,
-        roughness: 0.54,
-        clearcoat: 0.14,
-        clearcoatRoughness: 0.56,
-        sheen: 0.14,
-        sheenRoughness: 0.72,
-        sheenColor: new THREE.Color(0x3a3f49),
-        envMapIntensity: 0.62,
+        metalness: 0.05,
+        roughness: 0.52,
+        clearcoat: 0.18,
+        clearcoatRoughness: 0.5,
+        sheen: 0.18,
+        sheenRoughness: 0.68,
+        sheenColor: new THREE.Color(0x475060),
+        envMapIntensity: 0.78,
       })
     ),
     leatherPerf: trackMat(
@@ -1748,6 +1750,7 @@ export function createGunMaterials(maxAnisotropy = 4): GunMaterialLib {
     decalShotgun,
     decalLmg,
     decalSniper,
+    decalAwp,
     ammoBoxStencil: trackMat(
       new THREE.MeshStandardMaterial({
         map: ammoStencilTex,
@@ -1775,24 +1778,24 @@ export function createGunMaterials(maxAnisotropy = 4): GunMaterialLib {
       new THREE.MeshPhysicalMaterial({
         map: skinMap,
         normalMap: skinNormal,
-        normalScale: new THREE.Vector2(0.55, 0.55),
+        normalScale: new THREE.Vector2(0.75, 0.75),
         metalness: 0.0,
-        roughness: 0.5,
-        clearcoat: 0.14,
-        clearcoatRoughness: 0.56,
-        sheen: 0.18,
-        sheenRoughness: 0.65,
-        sheenColor: new THREE.Color(0xf0a890),
-        envMapIntensity: 0.82,
+        roughness: 0.46,
+        clearcoat: 0.18,
+        clearcoatRoughness: 0.5,
+        sheen: 0.24,
+        sheenRoughness: 0.58,
+        sheenColor: new THREE.Color(0xf4aa90),
+        envMapIntensity: 0.92,
       })
     ),
     nail: trackMat(
       new THREE.MeshPhysicalMaterial({
         map: nailMap,
-        metalness: 0.03,
-        roughness: 0.22,
-        clearcoat: 0.92,
-        clearcoatRoughness: 0.1,
+        metalness: 0.04,
+        roughness: 0.18,
+        clearcoat: 0.96,
+        clearcoatRoughness: 0.08,
       })
     ),
     brass: trackMat(

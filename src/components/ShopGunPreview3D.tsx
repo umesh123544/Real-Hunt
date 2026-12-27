@@ -231,36 +231,47 @@ export const ShopGunPreview3D: React.FC<ShopGunPreview3DProps> = ({
     s.rig = rig;
 
     const maxDim = Math.max(size.x, size.y, size.z, 0.2);
+    const vFov = THREE.MathUtils.degToRad(s.camera.fov);
+    const aspect = Math.max(0.75, s.camera.aspect || 1.5);
+    const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
+
+    // Project gun's rotated silhouette height & width cleanly inside the showcase viewport
+    const fitH = (size.y * 1.48) / (2 * Math.tan(vFov / 2));
+    const fitW = (size.z * 1.24 + size.x * 0.65) / (2 * Math.tan(hFov / 2));
     const distScale =
       id === 'pistol'
-        ? 1.38
+        ? 1.18
         : id === 'smg'
-        ? 1.32
+        ? 1.12
         : id === 'sniper' || id === 'm24'
-        ? 1.08
-        : 1.16;
+        ? 1.06
+        : 1.08;
+    const computedDist = Math.max(fitH, fitW, maxDim * 1.12) * distScale;
+
+    // Slight vertical offset so gun clears both top title and bottom pedestal bezel cleanly
+    rig.gunBody.position.y += size.y * 0.06;
 
     // Stand matching 3D brass cartridges right on the showcase pedestal beside the gun
     const floorY = -size.y * 0.56 - 0.025;
-    const ammoGroup = buildAmmoDisplay(id, s.mats, size.x * 0.4 + 0.09, floorY, size.z * 0.28 + 0.08);
+    const ammoGroup = buildAmmoDisplay(id, s.mats, size.x * 0.4 + 0.085, floorY, size.z * 0.24 + 0.075);
     s.pivot.add(ammoGroup);
     s.ammoGroup = ammoGroup;
 
     if (s.pedestal) {
       s.pedestal.position.y = floorY;
-      const pScale = Math.max(0.7, Math.min(1.45, maxDim * 1.18));
+      const pScale = Math.max(0.68, Math.min(1.42, maxDim * 1.12));
       s.pedestal.scale.set(pScale, 1, pScale);
     }
 
-    dragRef.current.baseCamDist = maxDim * distScale;
-    dragRef.current.baseCamY = maxDim * 0.1;
+    dragRef.current.baseCamDist = computedDist;
+    dragRef.current.baseCamY = computedDist * 0.14;
     dragRef.current.zoomMul = 1;
     s.camera.position.set(0, dragRef.current.baseCamY, dragRef.current.baseCamDist);
-    s.camera.lookAt(0, 0, 0);
+    s.camera.lookAt(0, -size.y * 0.04, 0);
 
     // Classic hero 3/4 side-profile angle whenever switching weapons
-    dragRef.current.userYaw = Math.PI * 0.41;
-    dragRef.current.userPitch = 0.09;
+    dragRef.current.userYaw = Math.PI * 0.4;
+    dragRef.current.userPitch = 0.07;
     dragRef.current.lastInteractAt = 0;
   };
 
@@ -285,7 +296,7 @@ export const ShopGunPreview3D: React.FC<ShopGunPreview3DProps> = ({
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.38;
+    renderer.toneMappingExposure = 1.4;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(w, h, false);
     renderer.setClearColor(0x000000, 0);
@@ -294,30 +305,30 @@ export const ShopGunPreview3D: React.FC<ShopGunPreview3DProps> = ({
 
     const scene = new THREE.Scene();
     const pmrem = new THREE.PMREMGenerator(renderer);
-    const envRT = pmrem.fromScene(new RoomEnvironment(), 0.035);
+    const envRT = pmrem.fromScene(new RoomEnvironment(), 0.032);
     scene.environment = envRT.texture;
     pmrem.dispose();
 
     const camera = new THREE.PerspectiveCamera(31, w / h, 0.04, 14);
 
-    // High-contrast AAA armory 4-point lighting so brushed steel, chrome & knurling gleam
-    const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 1.15);
+    // High-contrast AAA armory lighting so brushed steel, wood grain, chrome & knurling gleam
+    const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 1.25);
     scene.add(hemi);
 
-    const key = new THREE.DirectionalLight(0xfff6e5, 3.2);
-    key.position.set(2.4, 3.1, 3.2);
+    const key = new THREE.DirectionalLight(0xfff5e0, 3.35);
+    key.position.set(2.4, 3.3, 3.4);
     scene.add(key);
 
-    const fill = new THREE.DirectionalLight(0x93c5fd, 1.55);
-    fill.position.set(-2.8, 1.0, 1.8);
+    const fill = new THREE.DirectionalLight(0x93c5fd, 1.65);
+    fill.position.set(-2.9, 1.2, 2.0);
     scene.add(fill);
 
-    const rim = new THREE.DirectionalLight(0xfbbf24, 2.0);
-    rim.position.set(-1.4, 2.3, -3.0);
+    const rim = new THREE.DirectionalLight(0xfbbf24, 2.15);
+    rim.position.set(-1.4, 2.4, -3.2);
     scene.add(rim);
 
-    const underBounce = new THREE.DirectionalLight(0x38bdf8, 0.65);
-    underBounce.position.set(0, -2.5, 1.0);
+    const underBounce = new THREE.DirectionalLight(0x38bdf8, 0.72);
+    underBounce.position.set(0, -2.4, 1.2);
     scene.add(underBounce);
 
     const pivot = new THREE.Group();
@@ -329,19 +340,33 @@ export const ShopGunPreview3D: React.FC<ShopGunPreview3DProps> = ({
     const topDiscGeo = new THREE.CylinderGeometry(0.46, 0.49, 0.022, 48);
     const topDiscMat = new THREE.MeshStandardMaterial({
       map: pedTex,
-      metalness: 0.72,
-      roughness: 0.34,
+      metalness: 0.76,
+      roughness: 0.3,
     });
     const topDisc = new THREE.Mesh(topDiscGeo, topDiscMat);
     topDisc.position.y = -0.012;
     pedestal.add(topDisc);
 
-    const rimRingGeo = new THREE.TorusGeometry(0.475, 0.008, 10, 64);
+    // Soft dark radial contact shadow disc directly beneath the showcased firearm
+    const shadowGeo = new THREE.CircleGeometry(0.36, 36);
+    shadowGeo.rotateX(-Math.PI / 2);
+    const shadowMat = new THREE.MeshBasicMaterial({
+      color: 0x020617,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false,
+    });
+    const shadowDisc = new THREE.Mesh(shadowGeo, shadowMat);
+    shadowDisc.position.y = 0.001;
+    shadowDisc.scale.set(0.62, 1, 1.15);
+    pedestal.add(shadowDisc);
+
+    const rimRingGeo = new THREE.TorusGeometry(0.475, 0.0085, 10, 64);
     rimRingGeo.rotateX(Math.PI / 2);
     const rimRingMat = new THREE.MeshBasicMaterial({
       color: 0xf5b942,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.78,
     });
     const rimRing = new THREE.Mesh(rimRingGeo, rimRingMat);
     rimRing.position.y = -0.002;
@@ -350,8 +375,8 @@ export const ShopGunPreview3D: React.FC<ShopGunPreview3DProps> = ({
     const baseCollarGeo = new THREE.CylinderGeometry(0.51, 0.54, 0.018, 48);
     const baseCollarMat = new THREE.MeshStandardMaterial({
       color: 0x0f172a,
-      metalness: 0.82,
-      roughness: 0.38,
+      metalness: 0.85,
+      roughness: 0.34,
     });
     const baseCollar = new THREE.Mesh(baseCollarGeo, baseCollarMat);
     baseCollar.position.y = -0.028;
@@ -371,6 +396,21 @@ export const ShopGunPreview3D: React.FC<ShopGunPreview3DProps> = ({
       camera.aspect = nw / nh;
       camera.updateProjectionMatrix();
       renderer.setSize(nw, nh, false);
+      // Keep gun smoothly framed if viewport aspect changes (e.g., rotate/resize)
+      if (sceneStateRef.current.rig) {
+        const box = new THREE.Box3().setFromObject(sceneStateRef.current.rig.gunBody);
+        const size = new THREE.Vector3();
+        box.getSize(size);
+        const vFov = THREE.MathUtils.degToRad(camera.fov);
+        const hFov = 2 * Math.atan(Math.tan(vFov / 2) * Math.max(0.75, camera.aspect));
+        const fitH = (size.y * 1.48) / (2 * Math.tan(vFov / 2));
+        const fitW = (size.z * 1.24 + size.x * 0.65) / (2 * Math.tan(hFov / 2));
+        const maxDim = Math.max(size.x, size.y, size.z, 0.2);
+        const wid = weaponRef.current;
+        const distScale = wid === 'pistol' ? 1.18 : wid === 'smg' ? 1.12 : wid === 'sniper' || wid === 'm24' ? 1.06 : 1.08;
+        dragRef.current.baseCamDist = Math.max(fitH, fitW, maxDim * 1.12) * distScale;
+        dragRef.current.baseCamY = dragRef.current.baseCamDist * 0.14;
+      }
     };
     const ro = new ResizeObserver(onResize);
     ro.observe(host);
@@ -446,6 +486,8 @@ export const ShopGunPreview3D: React.FC<ShopGunPreview3DProps> = ({
       pedTex.dispose();
       topDiscGeo.dispose();
       topDiscMat.dispose();
+      shadowGeo.dispose();
+      shadowMat.dispose();
       rimRingGeo.dispose();
       rimRingMat.dispose();
       baseCollarGeo.dispose();

@@ -53,20 +53,21 @@ export const WeaponIconSvg: React.FC<WeaponGraphicProps> = ({
           <path d="M126 18h5v5h-5z" fill="#1E293B" stroke="#94A3B8" strokeWidth="0.6" />
           <circle cx="128.5" cy="19.6" r="1" fill="#4ADE80" />
           {/* Beveled steel slide with ejection port & serrations */}
-          <path d="M32 23h103l3 3v11H32V23z" fill="url(#m9Slide)" stroke="#CBD5E1" strokeWidth="0.8" />
-          <path d="M34 25h99" stroke="#F8FAFC" strokeOpacity="0.4" strokeWidth="0.8" />
+          <path d="M32 23h103l3 3v11H32V23z" fill="url(#m9Slide)" stroke="#E2E8F0" strokeWidth="1" />
+          <path d="M34 25h99" stroke="#FFFFFF" strokeOpacity="0.6" strokeWidth="1" />
           {/* Rear & front slide serrations */}
           {[38, 42, 46, 50, 54, 108, 112, 116].map((x) => (
-            <line key={x} x1={x} y1="25" x2={x - 1.5} y2="35" stroke="#0F172A" strokeWidth="1.5" opacity="0.8" />
+            <line key={x} x1={x} y1="25" x2={x - 1.5} y2="35" stroke="#0F172A" strokeWidth="1.6" opacity="0.9" />
           ))}
-          {/* Ejection port + exposed stainless barrel hood */}
-          <rect x="74" y="22.5" width="22" height="7" rx="1" fill="#0B1120" stroke="#64748B" strokeWidth="0.7" />
-          <rect x="76" y="23.5" width="16" height="4.8" rx="0.8" fill="#CBD5E1" opacity="0.75" />
-          {/* Threaded barrel & muzzle crown */}
-          <rect x="138" y="25.5" width="14" height="6.5" rx="1" fill="#475569" stroke="#CBD5E1" strokeWidth="0.7" />
-          <rect x="150" y="24.5" width="5" height="8.5" rx="0.8" fill="#1E293B" stroke="#94A3B8" strokeWidth="0.6" />
+          {/* Ejection port + exposed stainless barrel hood + brass round edge */}
+          <rect x="74" y="22.5" width="22" height="7" rx="1" fill="#0B1120" stroke="#94A3B8" strokeWidth="0.8" />
+          <rect x="76" y="23.5" width="16" height="4.8" rx="0.8" fill="#E2E8F0" opacity="0.85" />
+          <rect x="88" y="24.2" width="5" height="3.2" rx="0.6" fill="#F5B942" />
+          {/* Heat-blued threaded barrel & muzzle crown */}
+          <rect x="138" y="25.5" width="14" height="6.5" rx="1" fill="#64748B" stroke="#E2E8F0" strokeWidth="0.8" />
+          <rect x="150" y="24.5" width="5.5" height="8.5" rx="0.8" fill="#1E293B" stroke="#F5B942" strokeWidth="0.7" />
           {/* Hammer */}
-          <path d="M32 25l-6-4-2 5 8 5v-6z" fill="#334155" stroke="#94A3B8" strokeWidth="0.6" />
+          <path d="M32 25l-6-4-2 5 8 5v-6z" fill="#475569" stroke="#CBD5E1" strokeWidth="0.7" />
           {/* Receiver frame + under-barrel Picatinny rail */}
           <path d="M33 37h102l-2 9H86l-4 1h-26l-4 28H29l9-32-5-6z" fill="url(#m9Frame)" stroke="#64748B" strokeWidth="0.9" />
           {/* Picatinny rail teeth */}
@@ -153,11 +154,12 @@ export const WeaponIconSvg: React.FC<WeaponGraphicProps> = ({
           <rect x="175.5" y="17.5" width="2" height="6" fill="#0F172A" />
           {/* Iconic slant muzzle brake */}
           <path d="M190 27 h11 l-3 8 h-8 z" fill="#0F172A" stroke="#94A3B8" strokeWidth="0.7" />
-          {/* Curved ribbed 7.62 banana magazine */}
-          <path d="M90 41 h18 c4 14 11 26 20 34 l-14 4 c-11-10-19-23-24-38 z" fill="#1E293B" stroke="#64748B" strokeWidth="0.9" />
+          {/* Curved ribbed 7.62 banana magazine + visible brass top round */}
+          <path d="M90 41 h18 c4 14 11 26 20 34 l-14 4 c-11-10-19-23-24-38 z" fill="#1E293B" stroke="#94A3B8" strokeWidth="1" />
           {[48, 55, 62, 69].map((y, i) => (
-            <path key={y} d={`M${93 + i * 3.8} ${y} l13 -2.5`} stroke="#475569" strokeWidth="1.3" />
+            <path key={y} d={`M${93 + i * 3.8} ${y} l13 -2.5`} stroke="#64748B" strokeWidth="1.5" />
           ))}
+          <rect x="92" y="42" width="14" height="2.4" rx="0.8" fill="#F5B942" />
           {/* Bakelite pistol grip + trigger guard */}
           <path d="M54 41 h13 l-6 26 h-13 l6 -26 z" fill="url(#akWalnut)" stroke="#B45309" strokeWidth="0.8" />
           <path d="M70 41 h16 v10 c0 2-2 3-4 3 h-12 z" fill="#090D16" stroke="#64748B" strokeWidth="1.4" />
@@ -328,14 +330,15 @@ export const WeaponIconSvg: React.FC<WeaponGraphicProps> = ({
           <path d="M168 36 L158 68 M174 36 L184 68" stroke="#94A3B8" strokeWidth="2.4" strokeLinecap="round" />
           <circle cx="158" cy="68" r="2.2" fill="#0F172A" stroke="#64748B" strokeWidth="0.7" />
           <circle cx="184" cy="68" r="2.2" fill="#0F172A" stroke="#64748B" strokeWidth="0.7" />
-          {/* 100-round OD green ammo box drum */}
-          <rect x="78" y="43" width="34" height="28" rx="2.5" fill="url(#lmgAmmo)" stroke="#84CC16" strokeWidth="0.8" strokeOpacity="0.65" />
-          <rect x="82" y="49" width="26" height="16" rx="1" fill="none" stroke="#1A2E05" strokeWidth="1" />
+          {/* 100-round OD green ammo box drum + stencil line */}
+          <rect x="78" y="43" width="34" height="28" rx="2.5" fill="url(#lmgAmmo)" stroke="#A3E635" strokeWidth="0.95" strokeOpacity="0.8" />
+          <rect x="82" y="49" width="26" height="16" rx="1" fill="none" stroke="#1A2E05" strokeWidth="1.2" />
+          <rect x="85" y="55" width="20" height="4" rx="0.6" fill="#FACC15" opacity="0.72" />
           {/* Visible linked 5.56 brass cartridge belt */}
           {[82, 87, 92, 97, 102].map((x) => (
             <g key={x}>
-              <rect x={x} y="32" width="3.5" height="11" rx="0.6" fill="#F5B942" />
-              <path d={`M${x} 32 l1.75-3.2 l1.75 3.2 z`} fill="#EA580C" />
+              <rect x={x} y="32" width="3.8" height="11" rx="0.6" fill="#FCD34D" />
+              <path d={`M${x} 32 l1.9-3.4 l1.9 3.4 z`} fill="#F97316" />
             </g>
           ))}
           {/* Pistol grip & trigger guard */}
@@ -408,19 +411,20 @@ export const WeaponIconSvg: React.FC<WeaponGraphicProps> = ({
             </linearGradient>
           </defs>
           {/* Iconic OD green Accuracy International thumbhole chassis */}
-          <path d="M4 30 H48 V48 L36 53 H4 V30 Z" fill="url(#awpGreen)" stroke="#4ADE80" strokeOpacity="0.45" strokeWidth="0.8" />
-          <rect x="2" y="29" width="4" height="24" rx="1" fill="#090D16" stroke="#475569" strokeWidth="0.6" />
-          <ellipse cx="28" cy="40" rx="8" ry="5" fill="#090D16" stroke="#14532D" strokeWidth="1" />
-          <rect x="48" y="30" width="76" height="16" rx="1.6" fill="url(#awpGreen)" stroke="#94A3B8" strokeWidth="0.7" />
+          <path d="M4 30 H48 V48 L36 53 H4 V30 Z" fill="url(#awpGreen)" stroke="#86EFAC" strokeOpacity="0.65" strokeWidth="0.95" />
+          <path d="M12 27 H36 V30 H12 Z" fill="#18181B" stroke="#94A3B8" strokeWidth="0.6" />
+          <rect x="2" y="29" width="4" height="24" rx="1" fill="#090D16" stroke="#64748B" strokeWidth="0.7" />
+          <ellipse cx="28" cy="40" rx="8" ry="5" fill="#090D16" stroke="#22C55E" strokeOpacity="0.55" strokeWidth="1" />
+          <rect x="48" y="30" width="76" height="16" rx="1.6" fill="url(#awpGreen)" stroke="#CBD5E1" strokeWidth="0.8" />
           {/* Heavy stainless receiver housing */}
-          <rect x="64" y="27" width="48" height="7" rx="1" fill="#334155" stroke="#CBD5E1" strokeWidth="0.6" />
+          <rect x="64" y="27" width="48" height="7" rx="1" fill="#475569" stroke="#E2E8F0" strokeWidth="0.7" />
           {/* Built-in 8× high-power sniper scope + sunshade + turrets */}
-          <rect x="50" y="12" width="68" height="11" rx="2.5" fill="#0F172A" stroke="#38BDF8" strokeWidth="1" />
-          <rect x="41" y="10" width="11" height="15" rx="1.5" fill="#1E293B" stroke="#64748B" strokeWidth="0.8" />
-          <rect x="116" y="9" width="15" height="17" rx="1.5" fill="#1E293B" stroke="#64748B" strokeWidth="0.8" />
-          <rect x="130" y="11" width="3.2" height="13" rx="0.6" fill="url(#awpLens)" opacity="0.9" />
-          <rect x="78" y="6.5" width="11" height="5.5" rx="1" fill="#334155" stroke="#CBD5E1" strokeWidth="0.6" />
-          <circle cx="83.5" cy="17.5" r="3" fill="#475569" stroke="#CBD5E1" strokeWidth="0.6" />
+          <rect x="50" y="12" width="68" height="11" rx="2.5" fill="#0F172A" stroke="#7DD3FC" strokeWidth="1.1" />
+          <rect x="41" y="10" width="11" height="15" rx="1.5" fill="#1E293B" stroke="#94A3B8" strokeWidth="0.8" />
+          <rect x="116" y="9" width="15" height="17" rx="1.5" fill="#1E293B" stroke="#94A3B8" strokeWidth="0.8" />
+          <rect x="130" y="11" width="3.5" height="13" rx="0.6" fill="url(#awpLens)" opacity="0.95" />
+          <rect x="78" y="6.5" width="11" height="5.5" rx="1" fill="#475569" stroke="#E2E8F0" strokeWidth="0.7" />
+          <circle cx="83.5" cy="17.5" r="3" fill="#64748B" stroke="#E2E8F0" strokeWidth="0.7" />
           <rect x="66" y="23" width="5" height="6" fill="#64748B" />
           <rect x="96" y="23" width="5" height="6" fill="#64748B" />
           {/* Long .338 Lapua fluted barrel + massive dual-chamber muzzle brake */}
