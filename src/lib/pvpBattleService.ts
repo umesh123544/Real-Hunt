@@ -2,9 +2,11 @@ import {
   Timestamp,
   doc,
   getDoc,
+  increment,
   onSnapshot,
   runTransaction,
   serverTimestamp,
+  updateDoc,
   writeBatch,
 } from 'firebase/firestore';
 import { AvatarId } from '../types/game';
@@ -183,6 +185,19 @@ export async function createPvpMatch(
   }
 }
 
+// Per-match caches to eliminate read-modify-write transaction contention on mobile networks
+const latestMatchCache = new Map<string, PvpMatchDoc>();
+const predictedOppHp = new Map<string, { hp: number; atMs: number }>();
+const lastMissSyncMs = new Map<string, number>();
+
+function clearMatchPredictionCache(matchId: string): void {
+  const prefix = `${matchId}:`;
+  for (const key of predictedOppHp.keys()) {
+    if (key.startsWith(prefix)) predictedOppHp.delete(key);
+  }
+  lastMissSyncMs.delete(matchId);
+}
+
 export async function syncPvpPosition(
   matchId: string,
   posX: number
@@ -192,18 +207,12 @@ export async function syncPvpPosition(
   const clamped = Math.max(-1, Math.min(1, Number(posX.toFixed(2))));
   const ref = doc(db, 'pvpMatches', matchId);
   try {
-    await runTransaction(db, async (tx) => {
-      const snap = await tx.get(ref);
-      if (!snap.exists()) return;
-      const m = snap.data() as PvpMatchDoc;
-      if (m.status !== 'active' || !m.players[uid]) return;
-      tx.update(ref, {
-        [`players.${uid}.posX`]: clamped,
-        updatedAt: serverTimestamp(),
-      });
+    await updateDoc(ref, {
+      [`players.${uid}.posX`]: clamped,
+      updatedAt: serverTimestamp(),
     });
   } catch {
-    // Non-fatal motion sync drop
+    // Non-fatal motion sync drop or match already ended
   }
 }
 
@@ -213,18 +222,12 @@ export async function activatePvpShield(matchId: string): Promise<void> {
   const now = Date.now();
   const ref = doc(db, 'pvpMatches', matchId);
   try {
-    await runTransaction(db, async (tx) => {
-      const snap = await tx.get(ref);
-      if (!snap.exists()) return;
-      const m = snap.data() as PvpMatchDoc;
-      if (m.status !== 'active' || !m.players[uid]) return;
-      tx.update(ref, {
-        [`players.${uid}.shieldUntilMs`]: now + PVP_SHIELD_MS,
-        updatedAt: serverTimestamp(),
-      });
+    await updateDoc(ref, {
+      [`players.${uid}.shieldUntilMs`]: now + PVP_SHIELD_MS,
+      updatedAt: serverTimestamp(),
     });
   } catch {
-    // ignore contention
+    // ignore contention or ended match
   }
 }
 
@@ -235,19 +238,13 @@ export async function activatePvpDodge(matchId: string, nextPosX: number): Promi
   const clamped = Math.max(-1, Math.min(1, Number(nextPosX.toFixed(2))));
   const ref = doc(db, 'pvpMatches', matchId);
   try {
-    await runTransaction(db, async (tx) => {
-      const snap = await tx.get(ref);
-      if (!snap.exists()) return;
-      const m = snap.data() as PvpMatchDoc;
-      if (m.status !== 'active' || !m.players[uid]) return;
-      tx.update(ref, {
-        [`players.${uid}.dodgeUntilMs`]: now + PVP_DODGE_MS,
-        [`players.${uid}.posX`]: clamped,
-        updatedAt: serverTimestamp(),
-      });
+    await updateDoc(ref, {
+      [`players.${uid}.dodgeUntilMs`]: now + PVP_DODGE_MS,
+      [`players.${uid}.posX`]: clamped,
+      updatedAt: serverTimestamp(),
     });
   } catch {
-    // ignore contention
+    // ignore contention or ended match
   }
 }
 
@@ -259,18 +256,12 @@ export async function selectPvpWeapon(
   if (!uid) return;
   const ref = doc(db, 'pvpMatches', matchId);
   try {
-    await runTransaction(db, async (tx) => {
-      const snap = await tx.get(ref);
-      if (!snap.exists()) return;
-      const m = snap.data() as PvpMatchDoc;
-      if (m.status !== 'active' || !m.players[uid]) return;
-      tx.update(ref, {
-        [`players.${uid}.weaponId`]: weaponId,
-        updatedAt: serverTimestamp(),
-      });
+    await updateDoc(ref, {
+      [`players.${uid}.weaponId`]: weaponId,
+      updatedAt: serverTimestamp(),
     });
   } catch {
-    // non-fatal weapon sync drop
+    // non-fatal weapon sync drop or ended match
   }
 }
 
@@ -278,116 +269,193 @@ export async function firePvpShot(
   matchId: string,
   landedHit: boolean,
   isCritical = false,
-  weaponId: PvpWeaponId = 'rifle'
+  weaponId: PvpWeaponId = 'rifle',
+  latestMatch?: PvpMatchDoc
 ): Promise<{ hit: boolean; damage: number; blocked: boolean; dodged: boolean; crit: boolean }> {
   const uid = auth.currentUser?.uid;
   if (!uid) return { hit: false, damage: 0, blocked: false, dodged: false, crit: false };
 
   const spec = PVP_WEAPONS[weaponId] ?? PVP_WEAPONS.rifle;
   const ref = doc(db, 'pvpMatches', matchId);
-  try {
-    return await runTransaction(db, async (tx) => {
-      const snap = await tx.get(ref);
+  const now = Date.now();
+
+  let m = latestMatch ?? latestMatchCache.get(matchId);
+  if (!m) {
+    try {
+      const snap = await getDoc(ref);
       if (!snap.exists()) {
         return { hit: false, damage: 0, blocked: false, dodged: false, crit: false };
       }
-      const m = snap.data() as PvpMatchDoc;
-      const now = Date.now();
-      if (m.status !== 'active' || now < m.startAtMs - 500) {
-        return { hit: false, damage: 0, blocked: false, dodged: false, crit: false };
-      }
+      m = snap.data() as PvpMatchDoc;
+      latestMatchCache.set(matchId, m);
+    } catch {
+      return { hit: false, damage: 0, blocked: false, dodged: false, crit: false };
+    }
+  }
 
-      const me = m.players[uid];
-      if (!me) {
-        return { hit: false, damage: 0, blocked: false, dodged: false, crit: false };
-      }
-      const myTeam: BattleTeam = me.team ?? 'A';
-      // Prefer targeting an alive player on the opposite team (supports 1v1, 2v2, 4v4)
-      const enemyIds = m.playerIds.filter((id) => {
-        if (id === uid) return false;
-        const p = m.players[id];
-        if (!p) return false;
-        const pTeam: BattleTeam = p.team ?? (id === m.playerIds[0] ? 'A' : 'B');
-        return pTeam !== myTeam && p.hp > 0;
-      });
-      const oppId =
-        enemyIds[0] ??
-        m.playerIds.find((id) => id !== uid && (m.players[id]?.hp ?? 0) > 0) ??
-        m.playerIds.find((id) => id !== uid);
-      const opp = oppId ? m.players[oppId] : undefined;
-      if (!opp || !oppId) {
-        return { hit: false, damage: 0, blocked: false, dodged: false, crit: false };
-      }
+  if (m.status !== 'active' || now < m.startAtMs - 500) {
+    return { hit: false, damage: 0, blocked: false, dodged: false, crit: false };
+  }
 
-      const nextMe: PvpPlayerState = {
-        ...me,
-        weaponId: spec.id,
-        lastShotWeapon: spec.id,
-        lastShotAtMs: now,
-        shotsFired: me.shotsFired + 1,
-      };
+  const me = m.players[uid];
+  if (!me) {
+    return { hit: false, damage: 0, blocked: false, dodged: false, crit: false };
+  }
 
-      if (!landedHit) {
-        tx.update(ref, {
-          players: { ...m.players, [uid]: nextMe },
-          updatedAt: serverTimestamp(),
-        });
-        return { hit: false, damage: 0, blocked: false, dodged: false, crit: false };
-      }
-
-      const oppDodging = opp.dodgeUntilMs > now;
-      if (oppDodging) {
-        tx.update(ref, {
-          players: { ...m.players, [uid]: nextMe },
-          updatedAt: serverTimestamp(),
-        });
-        return { hit: false, damage: 0, blocked: false, dodged: true, crit: false };
-      }
-
-      const oppShielded = opp.shieldUntilMs > now;
-      const rawDamage = isCritical ? spec.critDamage : spec.damage;
-      const damage = oppShielded ? Math.max(2, Math.round(rawDamage * 0.2)) : rawDamage;
-      const nextOppHp = Math.max(0, opp.hp - damage);
-
-      nextMe.shotsHit = me.shotsHit + 1;
-      nextMe.damageDealt = me.damageDealt + damage;
-
-      const nextOpp: PvpPlayerState = {
-        ...opp,
-        hp: nextOppHp,
-        lastHitAtMs: now,
-        lastHitDamage: damage,
-        lastHitCrit: isCritical,
-      };
-
-      const nextPlayers = {
-        ...m.players,
-        [uid]: nextMe,
-        [oppId]: nextOpp,
-      };
-
-      // End match when all players on the enemy team are eliminated
-      const remainingEnemies = m.playerIds.filter((id) => {
-        if (id === uid) return false;
-        const p = nextPlayers[id];
-        if (!p) return false;
-        const pTeam: BattleTeam = p.team ?? (id === m.playerIds[0] ? 'A' : 'B');
-        return pTeam !== myTeam && p.hp > 0;
-      });
-      const ended = remainingEnemies.length === 0;
-      tx.update(ref, {
-        players: nextPlayers,
-        status: ended ? 'ended' : 'active',
-        winnerId: ended ? uid : '',
-        winnerTeam: ended ? myTeam : '',
+  // Throttle missed shots so auto-fire misses never jam the KO write on mobile networks
+  if (!landedHit) {
+    const prevMissAt = lastMissSyncMs.get(matchId) ?? 0;
+    if (now - prevMissAt >= 320) {
+      lastMissSyncMs.set(matchId, now);
+      void updateDoc(ref, {
+        [`players.${uid}.weaponId`]: spec.id,
+        [`players.${uid}.lastShotWeapon`]: spec.id,
+        [`players.${uid}.lastShotAtMs`]: now,
+        [`players.${uid}.shotsFired`]: increment(1),
         updatedAt: serverTimestamp(),
-      });
+      }).catch(() => {});
+    }
+    return { hit: false, damage: 0, blocked: false, dodged: false, crit: false };
+  }
 
-      return { hit: true, damage, blocked: oppShielded, dodged: false, crit: isCritical };
+  const myTeam: BattleTeam = me.team ?? 'A';
+  // Prefer targeting an alive player on the opposite team (supports 1v1, 2v2, 4v4)
+  const enemyIds = m.playerIds.filter((id) => {
+    if (id === uid) return false;
+    const p = m.players[id];
+    if (!p) return false;
+    const pTeam: BattleTeam = p.team ?? (id === m.playerIds[0] ? 'A' : 'B');
+    if (pTeam === myTeam) return false;
+    const pred = predictedOppHp.get(`${matchId}:${id}`);
+    const effHp = pred && now - pred.atMs < 1200 ? Math.min(p.hp, pred.hp) : p.hp;
+    return effHp > 0;
+  });
+  const oppId =
+    enemyIds[0] ??
+    m.playerIds.find((id) => id !== uid && (m.players[id]?.hp ?? 0) > 0) ??
+    m.playerIds.find((id) => id !== uid);
+  const opp = oppId ? m.players[oppId] : undefined;
+  if (!opp || !oppId) {
+    return { hit: false, damage: 0, blocked: false, dodged: false, crit: false };
+  }
+
+  const oppDodging = opp.dodgeUntilMs > now;
+  if (oppDodging) {
+    void updateDoc(ref, {
+      [`players.${uid}.weaponId`]: spec.id,
+      [`players.${uid}.lastShotWeapon`]: spec.id,
+      [`players.${uid}.lastShotAtMs`]: now,
+      [`players.${uid}.shotsFired`]: increment(1),
+      updatedAt: serverTimestamp(),
+    }).catch(() => {});
+    return { hit: false, damage: 0, blocked: false, dodged: true, crit: false };
+  }
+
+  const oppShielded = opp.shieldUntilMs > now;
+  const rawDamage = isCritical ? spec.critDamage : spec.damage;
+  const damage = oppShielded ? Math.max(2, Math.round(rawDamage * 0.2)) : rawDamage;
+
+  const predKey = `${matchId}:${oppId}`;
+  const prevPred = predictedOppHp.get(predKey);
+  const baseHp =
+    prevPred && now - prevPred.atMs < 1200
+      ? Math.min(opp.hp, prevPred.hp)
+      : opp.hp;
+  if (baseHp <= 0) {
+    return { hit: false, damage: 0, blocked: false, dodged: false, crit: false };
+  }
+  const nextOppHp = Math.max(0, baseHp - damage);
+  predictedOppHp.set(predKey, { hp: nextOppHp, atMs: now });
+
+  // End match when all players on the enemy team are eliminated
+  const remainingEnemies = m.playerIds.filter((id) => {
+    if (id === uid) return false;
+    const p = m.players[id];
+    if (!p) return false;
+    const pTeam: BattleTeam = p.team ?? (id === m.playerIds[0] ? 'A' : 'B');
+    if (pTeam === myTeam) return false;
+    if (id === oppId) return nextOppHp > 0;
+    const otherPred = predictedOppHp.get(`${matchId}:${id}`);
+    const effHp = otherPred && now - otherPred.atMs < 1200 ? Math.min(p.hp, otherPred.hp) : p.hp;
+    return effHp > 0;
+  });
+  const ended = remainingEnemies.length === 0;
+
+  const patch: Record<string, unknown> = {
+    [`players.${uid}.weaponId`]: spec.id,
+    [`players.${uid}.lastShotWeapon`]: spec.id,
+    [`players.${uid}.lastShotAtMs`]: now,
+    [`players.${uid}.shotsFired`]: increment(1),
+    [`players.${uid}.shotsHit`]: increment(1),
+    [`players.${uid}.damageDealt`]: increment(damage),
+    [`players.${oppId}.hp`]: nextOppHp,
+    [`players.${oppId}.lastHitAtMs`]: now,
+    [`players.${oppId}.lastHitDamage`]: damage,
+    [`players.${oppId}.lastHitCrit`]: isCritical,
+    updatedAt: serverTimestamp(),
+  };
+
+  if (ended) {
+    patch.status = 'ended';
+    patch.winnerId = uid;
+    patch.winnerTeam = myTeam;
+  }
+
+  // Send single atomic field-path write (zero transaction retries -> fast simultaneous push to both phones!)
+  try {
+    void updateDoc(ref, patch).catch(() => {
+      // Match already ended or server rejected stale shot after KO
     });
   } catch (error) {
-    console.error('[BATTLE GROUND] Shot transaction error:', error);
-    return { hit: false, damage: 0, blocked: false, dodged: false, crit: false };
+    console.error('[BATTLE GROUND] Shot update error:', error);
+  }
+
+  return { hit: true, damage, blocked: oppShielded, dodged: false, crit: isCritical };
+}
+
+/**
+ * Safety net: if any client observes an entire team at 0 HP while status is still 'active',
+ * immediately push the authoritative ended state via direct updateDoc.
+ */
+export async function finalizePvpElimination(match: PvpMatchDoc): Promise<void> {
+  if (match.status !== 'active') return;
+  let teamAAlive = 0;
+  let teamBAlive = 0;
+  match.playerIds.forEach((pid, idx) => {
+    const p = match.players[pid];
+    if (!p || p.hp <= 0) return;
+    const team: BattleTeam = p.team ?? (idx % 2 === 0 ? 'A' : 'B');
+    if (team === 'A') teamAAlive += 1;
+    else teamBAlive += 1;
+  });
+  if (teamAAlive > 0 && teamBAlive > 0) return;
+
+  const winnerTeam: 'A' | 'B' | 'tie' =
+    teamAAlive > 0 ? 'A' : teamBAlive > 0 ? 'B' : 'tie';
+  const winnerId =
+    winnerTeam === 'tie'
+      ? 'tie'
+      : match.playerIds.find((pid, idx) => {
+          const p = match.players[pid];
+          const team: BattleTeam = p?.team ?? (idx % 2 === 0 ? 'A' : 'B');
+          return team === winnerTeam && (p?.hp ?? 0) > 0;
+        }) ??
+        match.playerIds.find((pid, idx) => {
+          const p = match.players[pid];
+          const team: BattleTeam = p?.team ?? (idx % 2 === 0 ? 'A' : 'B');
+          return team === winnerTeam;
+        }) ??
+        'tie';
+
+  try {
+    await updateDoc(doc(db, 'pvpMatches', match.matchId), {
+      status: 'ended',
+      winnerId,
+      winnerTeam,
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Another player already finalized the match
   }
 }
 
@@ -512,19 +580,13 @@ export async function notifyPvpPlayerLeft(
   if (!uid) return;
   const ref = doc(db, 'pvpMatches', matchId);
   try {
-    await runTransaction(db, async (tx) => {
-      const snap = await tx.get(ref);
-      if (!snap.exists()) return;
-      const m = snap.data() as PvpMatchDoc;
-      if (m.status !== 'active' || !m.players[uid]) return;
-      tx.update(ref, {
-        leaveNotice: {
-          uid,
-          username: safeName(username),
-          atMs: Date.now(),
-        },
-        updatedAt: serverTimestamp(),
-      });
+    await updateDoc(ref, {
+      leaveNotice: {
+        uid,
+        username: safeName(username),
+        atMs: Date.now(),
+      },
+      updatedAt: serverTimestamp(),
     });
   } catch {
     // Non-fatal leave notice error
@@ -536,15 +598,9 @@ export async function clearPvpLeaveNotice(matchId: string): Promise<void> {
   if (!uid) return;
   const ref = doc(db, 'pvpMatches', matchId);
   try {
-    await runTransaction(db, async (tx) => {
-      const snap = await tx.get(ref);
-      if (!snap.exists()) return;
-      const m = snap.data() as PvpMatchDoc;
-      if (!m.players[uid]) return;
-      tx.update(ref, {
-        leaveNotice: null,
-        updatedAt: serverTimestamp(),
-      });
+    await updateDoc(ref, {
+      leaveNotice: null,
+      updatedAt: serverTimestamp(),
     });
   } catch {
     // ignore contention
@@ -594,8 +650,25 @@ export function subscribePvpMatch(
 ): () => void {
   return onSnapshot(
     doc(db, 'pvpMatches', matchId),
+    { includeMetadataChanges: true },
     (snap) => {
-      onMatch(snap.exists() ? (snap.data() as PvpMatchDoc) : null);
+      if (!snap.exists()) {
+        latestMatchCache.delete(matchId);
+        onMatch(null);
+        return;
+      }
+      const data = snap.data() as PvpMatchDoc;
+      // Wait for server acknowledgement before firing match end so shooter and
+      // opponent mobiles flip to YOU WIN / YOU LOSE simultaneously instead of
+      // the shooter seeing an optimistic win seconds ahead of the other device.
+      if (data.status === 'ended' && snap.metadata.hasPendingWrites) {
+        return;
+      }
+      if (data.status === 'ended') {
+        clearMatchPredictionCache(matchId);
+      }
+      latestMatchCache.set(matchId, data);
+      onMatch(data);
     },
     (err) => {
       const msg = err instanceof Error ? err.message : 'Lost PvP match sync.';

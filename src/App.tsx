@@ -122,6 +122,14 @@ export default function App() {
   const [useRealObjectScan, setUseRealObjectScan] = useState(true);
   const [activeRoom, setActiveRoom] = useState<MultiplayerRoomDoc | null>(null);
   const [activeBattleMatchId, setActiveBattleMatchId] = useState<string | null>(null);
+  const [pendingJoinCode, setPendingJoinCode] = useState<string>(() => {
+    try {
+      const q = new URL(window.location.href).searchParams.get('room');
+      return q && /^[A-Z0-9]{6}$/i.test(q) ? q.toUpperCase() : '';
+    } catch {
+      return '';
+    }
+  });
   const [authUser, setAuthUser] = useState<FirebaseUser | null>(null);
   const [hasSavedSession] = useState<boolean>(() => Boolean(loadActiveSession()));
   const [sessionRestoreDone, setSessionRestoreDone] = useState<boolean>(
@@ -245,6 +253,14 @@ export default function App() {
           return;
         }
         const roomData = roomSnap.data() as MultiplayerRoomDoc;
+        if (!roomData.playerIds.includes(authUser.uid) && roomData.status !== 'ended') {
+          setPendingJoinCode(saved.roomCode);
+          clearActiveSession();
+          setScreen((curr) =>
+            curr === AppScreen.Splash ? AppScreen.JoinRoom : curr
+          );
+          return;
+        }
         if (!roomData.playerIds.includes(authUser.uid) || roomData.status === 'ended') {
           clearActiveSession();
           setScreen((curr) =>
@@ -507,7 +523,9 @@ export default function App() {
         <LiveJoinRoomScreen
           profile={activeProfile}
           authUser={authUser}
+          initialCode={pendingJoinCode}
           onRoomJoined={(room) => {
+            setPendingJoinCode('');
             setActiveRoom(room);
             setSelectedMode(room.mode);
             setSelectedDifficulty(room.difficulty);

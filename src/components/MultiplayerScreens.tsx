@@ -5,6 +5,7 @@ import {
   Copy,
   LogOut,
   Play,
+  QrCode,
   Share2,
   ShieldAlert,
   UserCheck,
@@ -45,6 +46,7 @@ import { createHideSeekMatch } from '../lib/hideSeekService';
 import { createPvpMatch } from '../lib/pvpBattleService';
 import { AvatarBadge } from './AvatarBadge';
 import { soundEngine } from '../lib/audio';
+import { QrScannerModal, RoomQrCard, buildRoomInviteUrl } from './RoomQrWidgets';
 
 interface AuthGateProps {
   onSignedIn: () => void;
@@ -433,22 +435,32 @@ export const LiveCreateRoomScreen: React.FC<{
 export const LiveJoinRoomScreen: React.FC<{
   profile: PlayerProfile;
   authUser: User | null;
+  initialCode?: string;
   onRoomJoined: (room: MultiplayerRoomDoc) => void;
   onOpenGuide: () => void;
   onBack: () => void;
-}> = ({ profile, authUser, onRoomJoined, onOpenGuide, onBack }) => {
-  const [code, setCode] = useState('');
+}> = ({ profile, authUser, initialCode, onRoomJoined, onOpenGuide, onBack }) => {
+  const [code, setCode] = useState(() =>
+    (initialCode ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)
+  );
+  const [scannerOpen, setScannerOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleaned = code.trim().toUpperCase();
+  useEffect(() => {
+    if (initialCode) {
+      const cleaned = initialCode.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+      if (cleaned) setCode(cleaned);
+    }
+  }, [initialCode]);
+
+  const joinByCode = async (rawCode: string) => {
+    const cleaned = rawCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    setCode(cleaned);
     if (cleaned.length !== 6) {
-      setError('Enter a 6-character room code (for example: H9K2QP).');
+      setError('Enter a 6-character room code (for example: H9K2QP) or scan the QR.');
       return;
     }
-    soundEngine.playTap();
     setSubmitting(true);
     setError(null);
     try {
@@ -464,6 +476,17 @@ export const LiveJoinRoomScreen: React.FC<{
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    soundEngine.playTap();
+    await joinByCode(code);
+  };
+
+  const handleQrDetected = (detectedCode: string) => {
+    setScannerOpen(false);
+    void joinByCode(detectedCode);
   };
 
   return (
@@ -485,7 +508,7 @@ export const LiveJoinRoomScreen: React.FC<{
               Join Room
             </h1>
             <p className="truncate text-[11px] text-[#60A5FA]">
-              Validates existence, expiry, capacity &amp; duplicates
+              Scan QR with camera or enter the 6-character code
             </p>
           </div>
         </div>
@@ -498,41 +521,34 @@ export const LiveJoinRoomScreen: React.FC<{
           <div className="flex min-h-0 flex-1 items-center justify-center">
             <form
               onSubmit={(e) => void handleSubmit(e)}
-              className="grid max-h-full w-full grid-cols-1 gap-4 overflow-y-auto no-scrollbar rounded-3xl border border-white/10 bg-[#111420] p-4 sm:grid-cols-2 sm:items-center sm:gap-6 sm:p-6"
+              className="grid max-h-full w-full grid-cols-1 gap-3.5 overflow-y-auto no-scrollbar rounded-3xl border border-white/10 bg-[#111420] p-4 sm:grid-cols-2 sm:items-center sm:gap-6 sm:p-6"
             >
-              <div>
-                <label htmlFor="live-room-code" className="block text-xs font-semibold text-[#CBD2E6]">
-                  6-Character Room Code
-                </label>
-                <input
-                  id="live-room-code"
-                  type="text"
-                  value={code}
-                  onChange={(e) => {
-                    setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6));
-                    if (error) setError(null);
-                  }}
-                  placeholder="H9K2QP"
-                  className="mt-2 min-h-[54px] w-full rounded-xl border border-white/12 bg-[#0B0D16] px-4 text-center font-mono text-2xl font-bold tracking-[0.3em] text-[#FFD066] placeholder-[#4B5563] outline-none focus:border-[#60A5FA]"
-                />
-
-                {error && (
-                  <p className="mt-2.5 rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-2.5 text-xs text-[#FCA5A5]">
-                    {error}
-                  </p>
-                )}
-              </div>
-
-              <div className="flex flex-col gap-3 sm:border-l sm:border-white/8 sm:pl-6">
+              {/* Option 1: Scan QR via Camera */}
+              <div className="flex flex-col gap-2.5">
                 <button
-                  type="submit"
+                  type="button"
                   disabled={submitting}
-                  className="min-h-[48px] w-full rounded-xl bg-[#3B82F6] text-sm font-bold text-white hover:bg-[#60A5FA] disabled:opacity-60"
+                  onClick={() => {
+                    soundEngine.playTap();
+                    setError(null);
+                    setScannerOpen(true);
+                  }}
+                  className="flex min-h-[112px] w-full flex-col items-center justify-center gap-2 rounded-2xl border border-[#F5B942]/45 bg-[#161B2C] px-4 py-3 text-center transition-colors hover:border-[#FFD066] hover:bg-[#1D243A] active:scale-[0.98] disabled:opacity-60 sm:min-h-[136px]"
                 >
-                  {submitting ? 'Joining Room...' : 'Join Live Room'}
+                  <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F5B942] text-[#08090F] shadow-[0_6px_18px_rgba(245,185,66,0.35)]">
+                    <QrCode className="h-6 w-6" />
+                  </span>
+                  <div>
+                    <p className="font-display text-sm font-bold text-white sm:text-base">
+                      Scan QR Code
+                    </p>
+                    <p className="text-[11px] text-[#CBD2E6]">
+                      Open camera to join instantly
+                    </p>
+                  </div>
                 </button>
 
-                <div className="flex items-center justify-between gap-2 border-t border-white/8 pt-2.5 text-xs text-[#9CA6C2]">
+                <div className="flex items-center justify-between gap-2 text-xs text-[#9CA6C2]">
                   <span className="truncate">
                     Account:{' '}
                     <span className="font-semibold text-white">
@@ -550,14 +566,54 @@ export const LiveJoinRoomScreen: React.FC<{
                     Switch Account
                   </button>
                 </div>
-                <p className="text-[11px] leading-relaxed text-[#7E87A3]">
-                  Use a different Google account or Guest login than the Host so both phones join as separate players.
+              </div>
+
+              {/* Option 2: Type 6-Character Code */}
+              <div className="flex flex-col gap-2.5 sm:border-l sm:border-white/8 sm:pl-6">
+                <label htmlFor="live-room-code" className="block text-xs font-semibold text-[#CBD2E6]">
+                  Or Type 6-Character Code
+                </label>
+                <input
+                  id="live-room-code"
+                  type="text"
+                  value={code}
+                  onChange={(e) => {
+                    setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6));
+                    if (error) setError(null);
+                  }}
+                  placeholder="H9K2QP"
+                  className="min-h-[52px] w-full rounded-xl border border-white/12 bg-[#0B0D16] px-4 text-center font-mono text-2xl font-bold tracking-[0.28em] text-[#FFD066] placeholder-[#4B5563] outline-none focus:border-[#60A5FA]"
+                />
+
+                {error && (
+                  <p className="rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-2 text-xs text-[#FCA5A5]">
+                    {error}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="min-h-[46px] w-full rounded-xl bg-[#3B82F6] text-sm font-bold text-white hover:bg-[#60A5FA] disabled:opacity-60"
+                >
+                  {submitting ? 'Joining Room...' : 'Join Live Room'}
+                </button>
+
+                <p className="text-[10px] leading-snug text-[#7E87A3]">
+                  Use a different Google account or Guest login than the Host so both phones join separately.
                 </p>
               </div>
             </form>
           </div>
         )}
       </div>
+
+      {scannerOpen && (
+        <QrScannerModal
+          onDetected={handleQrDetected}
+          onClose={() => setScannerOpen(false)}
+        />
+      )}
     </div>
   );
 };
@@ -697,20 +753,21 @@ export const LiveLobbyScreen: React.FC<{
 
   const handleShare = async () => {
     soundEngine.playTap();
+    const inviteUrl = buildRoomInviteUrl(room.code);
     const shareText = `Join my battle room with code: ${room.code}`;
     if (navigator.share) {
       try {
         await navigator.share({
           title: 'Room Invitation',
           text: shareText,
-          url: window.location.origin,
+          url: inviteUrl,
         });
         return;
       } catch {
         // User canceled or share unsupported; fall back to copy
       }
     }
-    navigator.clipboard?.writeText(`${shareText} — ${window.location.origin}`).catch(() => {});
+    navigator.clipboard?.writeText(`${shareText} — ${inviteUrl}`).catch(() => {});
     setSharedNotice(true);
     window.setTimeout(() => setSharedNotice(false), 2000);
   };
@@ -838,28 +895,31 @@ export const LiveLobbyScreen: React.FC<{
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-hidden rounded-3xl border border-white/10 bg-[#111420] p-3 sm:grid-cols-12 sm:gap-4 sm:p-4">
           {/* Left Column: Room Code & Controls (Always visible without scroll) */}
           <div className="flex min-h-0 flex-col justify-between gap-2.5 sm:col-span-5">
-            <div className="flex flex-col items-center rounded-2xl border border-white/8 bg-[#0B0D16] px-3 py-3 text-center">
-              <span className="text-[10px] font-medium uppercase tracking-wider text-[#9CA6C2]">
-                Share Room Code
-              </span>
-              <div className="mt-0.5 font-mono text-2xl font-bold tracking-[0.22em] text-[#FFD066] sm:text-3xl">
-                {room.code}
-              </div>
-              <div className="mt-2.5 flex items-center gap-2">
-                <button
-                  onClick={handleCopy}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-white/12 bg-[#141724] px-3 text-xs font-semibold text-white whitespace-nowrap"
-                >
-                  {copied ? <Check className="h-3.5 w-3.5 text-[#34D399]" /> : <Copy className="h-3.5 w-3.5" />}
-                  <span>{copied ? 'Copied' : 'Copy Code'}</span>
-                </button>
-                <button
-                  onClick={() => void handleShare()}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#1D243A] px-3 text-xs font-semibold text-[#93C5FD] whitespace-nowrap"
-                >
-                  <Share2 className="h-3.5 w-3.5" />
-                  <span>{sharedNotice ? 'Copied' : 'Share'}</span>
-                </button>
+            <div className="flex items-center gap-3 rounded-2xl border border-white/8 bg-[#0B0D16] p-2.5 sm:p-3">
+              <RoomQrCard code={room.code} />
+              <div className="flex min-w-0 flex-1 flex-col items-start text-left">
+                <span className="text-[10px] font-medium uppercase tracking-wider text-[#9CA6C2]">
+                  Room Code &amp; QR
+                </span>
+                <div className="mt-0.5 font-mono text-xl font-bold tracking-[0.16em] text-[#FFD066] sm:text-2xl">
+                  {room.code}
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  <button
+                    onClick={handleCopy}
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-white/12 bg-[#141724] px-2.5 text-[11px] font-semibold text-white whitespace-nowrap"
+                  >
+                    {copied ? <Check className="h-3.5 w-3.5 text-[#34D399]" /> : <Copy className="h-3.5 w-3.5" />}
+                    <span>{copied ? 'Copied' : 'Copy'}</span>
+                  </button>
+                  <button
+                    onClick={() => void handleShare()}
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-[#1D243A] px-2.5 text-[11px] font-semibold text-[#93C5FD] whitespace-nowrap"
+                  >
+                    <Share2 className="h-3.5 w-3.5" />
+                    <span>{sharedNotice ? 'Copied' : 'Share'}</span>
+                  </button>
+                </div>
               </div>
             </div>
 

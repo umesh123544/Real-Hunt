@@ -37,6 +37,7 @@ import {
   PvpMatchDoc,
   activatePvpShield,
   clearPvpLeaveNotice,
+  finalizePvpElimination,
   firePvpShot,
   launchPvpRematch,
   notifyPvpPlayerLeft,
@@ -615,6 +616,20 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       matchId,
       (m) => {
         setMatch(m);
+        if (m && m.status === 'active') {
+          let aliveA = 0;
+          let aliveB = 0;
+          m.playerIds.forEach((pid, idx) => {
+            const p = m.players[pid];
+            if (!p || p.hp <= 0) return;
+            const t = p.team ?? (idx % 2 === 0 ? 'A' : 'B');
+            if (t === 'A') aliveA += 1;
+            else aliveB += 1;
+          });
+          if (aliveA === 0 || aliveB === 0) {
+            void finalizePvpElimination(m);
+          }
+        }
         if (m && m.status === 'ended' && m.nextMatchId) {
           onSwitchMatch(m.nextMatchId);
         }
@@ -630,8 +645,13 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     if (rewardedMatchRef.current === match.matchId) return;
     rewardedMatchRef.current = match.matchId;
     stopAutoFire();
-    const isTie = match.winnerId === 'tie';
-    const iWon = match.winnerId === authUser.uid;
+    const myPlayerTeam = match.players[authUser.uid]?.team ?? 'A';
+    const isTie = match.winnerId === 'tie' || match.winnerTeam === 'tie';
+    const iWon =
+      !isTie &&
+      (match.winnerTeam
+        ? match.winnerTeam === myPlayerTeam
+        : match.winnerId === authUser.uid);
     const reward = isTie ? PVP_TIE_COINS : iWon ? PVP_WIN_COINS : PVP_PLAY_COINS;
     onAwardMatchCoins(reward, iWon);
   }, [authUser.uid, match, onAwardMatchCoins, stopAutoFire]);
@@ -1111,7 +1131,13 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       window.setTimeout(() => setHitmarker('none'), 210);
     }
 
-    const res = await firePvpShot(match.matchId, hitRealPerson, critHit, activeWeapon.id);
+    const res = await firePvpShot(
+      match.matchId,
+      hitRealPerson,
+      critHit,
+      activeWeapon.id,
+      match
+    );
 
     if (res.dodged) {
       pushPop('DODGED', '#60A5FA', shotX, shotY);
@@ -1955,25 +1981,31 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       <SelfBloodOverlay hitIntensity={hitFlash} hpRatio={me.hp / me.maxHp} />
 
       {/* Full-screen cinematic YOU WIN / YOU LOSE right over live gameplay before results card */}
-      {showOutcomeIntro && (
-        <MatchOutcomeOverlay
-          outcome={
-            match.winnerId === 'tie'
-              ? 'draw'
-              : match.winnerId === authUser.uid
-              ? 'win'
-              : 'lose'
-          }
-          subtitle={
-            match.winnerId === 'tie'
-              ? 'Evenly Matched'
-              : match.winnerId === authUser.uid
-              ? `${me.username} · KO Victory`
-              : `${opp.username} Wins · Eliminated`
-          }
-          onContinue={() => setOutcomeDoneMatchId(match.matchId)}
-        />
-      )}
+      {showOutcomeIntro && (() => {
+        const isTieOverlay = match.winnerId === 'tie' || match.winnerTeam === 'tie';
+        const iWonOverlay =
+          !isTieOverlay &&
+          (match.winnerTeam
+            ? match.winnerTeam === myTeam
+            : match.winnerId === authUser.uid);
+        return (
+          <MatchOutcomeOverlay
+            outcome={isTieOverlay ? 'draw' : iWonOverlay ? 'win' : 'lose'}
+            subtitle={
+              isTieOverlay
+                ? 'Evenly Matched'
+                : iWonOverlay
+                ? formatLabel === '1v1'
+                  ? `${me.username} · KO Victory`
+                  : `Team ${myTeam} Victory · ${formatLabel}`
+                : formatLabel === '1v1'
+                ? `${opp.username} Wins · Eliminated`
+                : `Team ${myTeam === 'A' ? 'B' : 'A'} Wins · Eliminated`
+            }
+            onContinue={() => setOutcomeDoneMatchId(match.matchId)}
+          />
+        );
+      })()}
 
       {/* Pre-Match Countdown */}
       {preCountdown !== null && !armoryOpen && (
