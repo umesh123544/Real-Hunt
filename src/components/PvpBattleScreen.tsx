@@ -18,9 +18,11 @@ import { User } from 'firebase/auth';
 import { GameSettings, PlayerProfile } from '../types/game';
 import { MatchOutcomeBanner, MatchOutcomeOverlay } from './MatchOutcomeBanner';
 import {
+  assignWeaponLoadoutSlot,
   getAttachedScopes,
   getEquippedWeapon,
   getUnlockedWeapons,
+  getWeaponLoadout,
   getWeaponScopeMaxZoom,
   hasScopeAttached,
 } from '../lib/storage';
@@ -36,6 +38,7 @@ import {
 import {
   PvpMatchDoc,
   activatePvpShield,
+  applyPvpFragDamage,
   clearPvpLeaveNotice,
   finalizePvpElimination,
   firePvpShot,
@@ -45,6 +48,7 @@ import {
   restartPvpMatch,
   selectPvpWeapon,
   subscribePvpMatch,
+  syncPvpThrow,
   votePvpRematch,
 } from '../lib/pvpBattleService';
 import {
@@ -63,6 +67,20 @@ import {
 } from './PvpCombatVfx';
 import { SideZoomSlider, SniperScopeOverlay } from './PvpScopeOverlay';
 import { FirstPersonGunHand } from './FirstPersonGunHand';
+import {
+  ActiveFragExplosion,
+  ActiveSmokeCloud,
+  ActiveThrowableFlight,
+  DualWeaponBar,
+  FRAG_FLIGHT_MS,
+  FRAG_FUSE_MS,
+  PubgFireCluster,
+  SMOKE_CLOUD_DURATION_MS,
+  SMOKE_FLIGHT_MS,
+  THROW_COOLDOWN_MS,
+  ThrowableButtons,
+  ThrowablesVfxLayer,
+} from './ThrowablesLayer';
 import { AvatarBadge } from './AvatarBadge';
 import { requestLandscapeFullscreen } from '../lib/orientation';
 import { soundEngine } from '../lib/audio';
@@ -84,9 +102,6 @@ interface PvpBattleScreenProps {
 }
 
 const SHIELD_COOLDOWN_MS = 7000;
-const TAP_MOVE_THRESHOLD_PX = 12;
-const TAP_MAX_DURATION_MS = 380;
-const AUTO_HOLD_DELAY_MS = 135;
 const PVP_WIN_COINS = 180;
 const PVP_TIE_COINS = 100;
 const PVP_PLAY_COINS = 60;
@@ -151,12 +166,18 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   const [cameraState, setCameraState] = useState<'starting' | 'live' | 'denied'>('starting');
   const [scannerReady, setScannerReady] = useState(false);
 
-  // Owned guns & attached scopes from Gun Shop (no on-screen gun viewmodel!)
+  // Owned guns, 2-gun loadout & attached scopes from Gun Shop
   const unlockedWeapons = getUnlockedWeapons(profile);
   const attachedScopes = getAttachedScopes(profile);
-  const [selectedWeapon, setSelectedWeapon] = useState<PvpWeaponId>(() =>
-    getEquippedWeapon(profile)
+  const [loadout, setLoadout] = useState<[PvpWeaponId, PvpWeaponId]>(() =>
+    getWeaponLoadout(profile)
   );
+  const [activeSlot, setActiveSlot] = useState<0 | 1>(() => {
+    const init = getWeaponLoadout(profile);
+    const eq = getEquippedWeapon(profile);
+    return init[0] === eq ? 0 : init[1] === eq ? 1 : 0;
+  });
+  const selectedWeapon = loadout[activeSlot];
   const [armoryOpen, setArmoryOpen] = useState(false);
   const activeWeapon = PVP_WEAPONS[selectedWeapon];
   const weaponHasScope = hasScopeAttached(profile, selectedWeapon);
@@ -203,11 +224,16 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     moved: false,
   });
 
-  // Live combat state
-  const [ammo, setAmmo] = useState(() => PVP_WEAPONS[getEquippedWeapon(profile)].magSize);
+  // Live combat state (per-slot ammo so swapping guns keeps each magazine intact)
+  const [ammoBySlot, setAmmoBySlot] = useState<[number, number]>(() => {
+    const init = getWeaponLoadout(profile);
+    return [PVP_WEAPONS[init[0]].magSize, PVP_WEAPONS[init[1]].magSize];
+  });
+  const ammo = ammoBySlot[activeSlot];
   const [reloading, setReloading] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [fireCount, setFireCount] = useState(0);
+  const [firePressed, setFirePressed] = useState(false);
   const [shieldReadyAt, setShieldReadyAt] = useState(0);
   const [hitFlash, setHitFlash] = useState(0);
   const [headshotBannerId, setHeadshotBannerId] = useState(0);
@@ -223,6 +249,17 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   const [oppDamagedFlash, setOppDamagedFlash] = useState(false);
   const headshotTimerRef = useRef<number | null>(null);
 
+  // Throwables: Frag Grenades (BOM) & PUBG Smoke Gas Canisters (GAS)
+  const [fragCount, setFragCount] = useState(2);
+  const [smokeCount, setSmokeCount] = useState(2);
+  const [throwCooldown, setThrowCooldown] = useState(false);
+  const [flights, setFlights] = useState<ActiveThrowableFlight[]>([]);
+  const [explosions, setExplosions] = useState<ActiveFragExplosion[]>([]);
+  const [smokes, setSmokes] = useState<ActiveSmokeCloud[]>([]);
+  const prevOppThrowsRef = useRef<Record<string, number>>({});
+  const throwTimersRef = useRef<number[]>([]);
+  const fireBtnPointerRef = useRef<number | null>(null);
+
   const [preCountdown, setPreCountdown] = useState<number | null>(null);
   const [voting, setVoting] = useState(false);
   const [launching, setLaunching] = useState(false);
@@ -233,6 +270,9 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   const prevOppShotAtRef = useRef(0);
   const lastPersonSeenMsRef = useRef(0);
   const lastFireMsRef = useRef(0);
+  const loadoutRef = useRef<[PvpWeaponId, PvpWeaponId]>(loadout);
+  const activeSlotRef = useRef<0 | 1>(activeSlot);
+  const ammoBySlotRef = useRef<[number, number]>(ammoBySlot);
   const ammoRef = useRef(ammo);
   const reloadingRef = useRef(false);
   const reloadTimerRef = useRef<number | null>(null);
@@ -254,7 +294,18 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   const digitalScaleRef = useRef(1);
   digitalScaleRef.current = digitalScale;
 
+  const setActiveAmmo = useCallback((nextVal: number) => {
+    const slot = activeSlotRef.current;
+    ammoRef.current = nextVal;
+    const nextPair: [number, number] = [ammoBySlotRef.current[0], ammoBySlotRef.current[1]];
+    nextPair[slot] = nextVal;
+    ammoBySlotRef.current = nextPair;
+    setAmmoBySlot(nextPair);
+  }, []);
+
   const stopAutoFire = useCallback(() => {
+    fireBtnPointerRef.current = null;
+    setFirePressed(false);
     if (holdFireTimerRef.current !== null) {
       window.clearTimeout(holdFireTimerRef.current);
       holdFireTimerRef.current = null;
@@ -307,16 +358,19 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   }, [clearPersonLock, updateAim]);
 
   useEffect(() => {
-    ammoRef.current = ammo;
-  }, [ammo]);
+    ammoBySlotRef.current = ammoBySlot;
+    ammoRef.current = ammoBySlot[activeSlot];
+  }, [ammoBySlot, activeSlot]);
 
   useEffect(() => {
     reloadingRef.current = reloading;
   }, [reloading]);
 
   useEffect(() => {
-    selectedWeaponRef.current = selectedWeapon;
-  }, [selectedWeapon]);
+    loadoutRef.current = loadout;
+    activeSlotRef.current = activeSlot;
+    selectedWeaponRef.current = loadout[activeSlot];
+  }, [loadout, activeSlot]);
 
   useEffect(() => {
     if (armoryOpen) stopAutoFire();
@@ -607,11 +661,31 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     prevHitAtRef.current = 0;
     prevOppHitAtRef.current = 0;
     prevOppShotAtRef.current = 0;
+    prevOppThrowsRef.current = {};
+    throwTimersRef.current.forEach((t) => window.clearTimeout(t));
+    throwTimersRef.current = [];
     clearReloadTimer();
     stopAutoFire();
-    const initialWeapon = getEquippedWeapon(profile);
-    setSelectedWeapon(initialWeapon);
-    setAmmo(PVP_WEAPONS[initialWeapon].magSize);
+    const initLoadout = getWeaponLoadout(profile);
+    const eq = getEquippedWeapon(profile);
+    const initSlot: 0 | 1 = initLoadout[0] === eq ? 0 : initLoadout[1] === eq ? 1 : 0;
+    const initAmmo: [number, number] = [
+      PVP_WEAPONS[initLoadout[0]].magSize,
+      PVP_WEAPONS[initLoadout[1]].magSize,
+    ];
+    loadoutRef.current = initLoadout;
+    activeSlotRef.current = initSlot;
+    ammoBySlotRef.current = initAmmo;
+    selectedWeaponRef.current = initLoadout[initSlot];
+    ammoRef.current = initAmmo[initSlot];
+    setLoadout(initLoadout);
+    setActiveSlot(initSlot);
+    setAmmoBySlot(initAmmo);
+    setFragCount(2);
+    setSmokeCount(2);
+    setFlights([]);
+    setExplosions([]);
+    setSmokes([]);
     setReloading(false);
     setSyncError(null);
     return subscribePvpMatch(
@@ -743,7 +817,52 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       window.setTimeout(() => setOppDamagedFlash(false), 300);
     }
     prevOppHitAtRef.current = enemy.lastHitAtMs;
-  }, [match, authUser.uid]);
+
+    // Live multiplayer sync for opponent Frag Bomb & PUBG Smoke Gas throws!
+    match.playerIds.forEach((pid) => {
+      if (pid === authUser.uid) return;
+      const p = match.players[pid];
+      if (!p || !p.lastThrowAtMs || !p.lastThrowType) return;
+      const prevSeen = prevOppThrowsRef.current[pid] ?? 0;
+      if (prevSeen === 0) {
+        prevOppThrowsRef.current[pid] = p.lastThrowAtMs;
+        return;
+      }
+      if (p.lastThrowAtMs <= prevSeen) return;
+      prevOppThrowsRef.current[pid] = p.lastThrowAtMs;
+
+      const tx = typeof p.lastThrowX === 'number' ? p.lastThrowX : 50;
+      const ty = typeof p.lastThrowY === 'number' ? p.lastThrowY : 50;
+      if (p.lastThrowType === 'frag') {
+        const expId = vfxIdRef.current++;
+        const dt = window.setTimeout(() => {
+          soundEngine.playFragExplosion();
+          triggerShake();
+          setExplosions((prev) => [...prev.slice(-2), { id: expId, xPct: tx, yPct: ty, startedAtMs: Date.now() }]);
+          const rm = window.setTimeout(() => {
+            setExplosions((prev) => prev.filter((ex) => ex.id !== expId));
+          }, 1250);
+          throwTimersRef.current.push(rm);
+        }, FRAG_FLIGHT_MS + 180);
+        throwTimersRef.current.push(dt);
+      } else if (p.lastThrowType === 'smoke') {
+        const dt = window.setTimeout(() => {
+          soundEngine.playSmokePopAndHiss();
+          const sid = vfxIdRef.current++;
+          const now = Date.now();
+          setSmokes((prev) => [
+            ...prev.slice(-2),
+            { id: sid, xPct: tx, yPct: ty, radiusPct: 26, startedAtMs: now, endsAtMs: now + SMOKE_CLOUD_DURATION_MS },
+          ]);
+          const rm = window.setTimeout(() => {
+            setSmokes((prev) => prev.filter((s) => s.id !== sid));
+          }, SMOKE_CLOUD_DURATION_MS + 100);
+          throwTimersRef.current.push(rm);
+        }, SMOKE_FLIGHT_MS);
+        throwTimersRef.current.push(dt);
+      }
+    });
+  }, [match, authUser.uid, triggerShake]);
 
   // Pre-match countdown (no time limit during battle — last standing wins!)
   useEffect(() => {
@@ -930,18 +1049,8 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     return () => window.clearInterval(id);
   }, [clearPersonLock, match, updateAim]);
 
-  const handleSelectWeapon = useCallback(
+  const syncScopeForWeapon = useCallback(
     (weaponId: PvpWeaponId) => {
-      if (!unlockedWeapons.includes(weaponId)) return;
-      if (weaponId === selectedWeapon) return;
-      clearReloadTimer();
-      stopAutoFire();
-      setSelectedWeapon(weaponId);
-      setAmmo(PVP_WEAPONS[weaponId].magSize);
-      setReloading(false);
-      lastFireMsRef.current = 0;
-
-      // Turn off scope if newly equipped weapon doesn't have one attached
       const nextHasScope = hasScopeAttached(profile, weaponId);
       if (!nextHasScope && scopeActiveRef.current) {
         scopeActiveRef.current = false;
@@ -953,13 +1062,69 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         const nextMax = PVP_WEAPONS[weaponId].scopeMaxZoom;
         applyCameraZoom(Math.min(zoomRef.current, nextMax), nextMax);
       }
+    },
+    [applyCameraZoom, profile]
+  );
 
-      onEquipWeapon(weaponId);
+  const handleSwitchSlot = useCallback(
+    (slot: 0 | 1) => {
+      if (slot === activeSlotRef.current) return;
+      clearReloadTimer();
+      stopAutoFire();
+      reloadingRef.current = false;
+      setReloading(false);
+      const nextWeaponId = loadoutRef.current[slot];
+      activeSlotRef.current = slot;
+      selectedWeaponRef.current = nextWeaponId;
+      ammoRef.current = ammoBySlotRef.current[slot];
+      setActiveSlot(slot);
+      lastFireMsRef.current = 0;
+      soundEngine.unlock();
+      soundEngine.playWeaponSelectClick(nextWeaponId);
+      syncScopeForWeapon(nextWeaponId);
+      onEquipWeapon(nextWeaponId);
       if (match && match.status === 'active') {
-        void selectPvpWeapon(match.matchId, weaponId);
+        void selectPvpWeapon(match.matchId, nextWeaponId);
       }
     },
-    [applyCameraZoom, clearReloadTimer, match, onEquipWeapon, profile, selectedWeapon, stopAutoFire, unlockedWeapons]
+    [clearReloadTimer, match, onEquipWeapon, stopAutoFire, syncScopeForWeapon]
+  );
+
+  const handleAssignSlot = useCallback(
+    (slot: 0 | 1, weaponId: PvpWeaponId) => {
+      if (!unlockedWeapons.includes(weaponId)) return;
+      clearReloadTimer();
+      stopAutoFire();
+      reloadingRef.current = false;
+      setReloading(false);
+      const nextLoadout = assignWeaponLoadoutSlot(profile, slot, weaponId);
+      loadoutRef.current = nextLoadout;
+      setLoadout(nextLoadout);
+      const nextAmmo: [number, number] = [
+        PVP_WEAPONS[nextLoadout[0]].magSize,
+        PVP_WEAPONS[nextLoadout[1]].magSize,
+      ];
+      ammoBySlotRef.current = nextAmmo;
+      setAmmoBySlot(nextAmmo);
+      activeSlotRef.current = slot;
+      selectedWeaponRef.current = nextLoadout[slot];
+      ammoRef.current = nextAmmo[slot];
+      setActiveSlot(slot);
+      lastFireMsRef.current = 0;
+      syncScopeForWeapon(nextLoadout[slot]);
+      onEquipWeapon(nextLoadout[slot]);
+      if (match && match.status === 'active') {
+        void selectPvpWeapon(match.matchId, nextLoadout[slot]);
+      }
+    },
+    [clearReloadTimer, match, onEquipWeapon, profile, stopAutoFire, syncScopeForWeapon, unlockedWeapons]
+  );
+
+  const handleSelectWeapon = useCallback(
+    (weaponId: PvpWeaponId) => {
+      handleAssignSlot(activeSlotRef.current, weaponId);
+    },
+    [handleAssignSlot]
   );
 
   const handleToggleScope = useCallback(() => {
@@ -997,8 +1162,9 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
 
   const triggerReload = useCallback(
     (forceWeaponId?: PvpWeaponId) => {
-      const w = PVP_WEAPONS[forceWeaponId ?? selectedWeapon];
-      if (reloadingRef.current || ammoRef.current >= w.magSize) return;
+      const slot = activeSlotRef.current;
+      const w = PVP_WEAPONS[forceWeaponId ?? selectedWeaponRef.current];
+      if (reloadingRef.current || ammoBySlotRef.current[slot] >= w.magSize) return;
       reloadingRef.current = true;
       setReloading(true);
       setReloadKey((k) => k + 1);
@@ -1006,14 +1172,20 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       soundEngine.playReload(w.id, w.reloadMs);
       clearReloadTimer();
       reloadTimerRef.current = window.setTimeout(() => {
-        setAmmo(w.magSize);
-        ammoRef.current = w.magSize;
+        if (activeSlotRef.current === slot) {
+          setActiveAmmo(w.magSize);
+        } else {
+          const nextPair: [number, number] = [ammoBySlotRef.current[0], ammoBySlotRef.current[1]];
+          nextPair[slot] = w.magSize;
+          ammoBySlotRef.current = nextPair;
+          setAmmoBySlot(nextPair);
+        }
         reloadingRef.current = false;
         setReloading(false);
         reloadTimerRef.current = null;
       }, w.reloadMs);
     },
-    [clearReloadTimer, selectedWeapon]
+    [clearReloadTimer, setActiveAmmo]
   );
 
   const me = match?.players[authUser.uid];
@@ -1104,8 +1276,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
 
     lastFireMsRef.current = now;
     const nextAmmo = ammoRef.current - 1;
-    ammoRef.current = nextAmmo;
-    setAmmo(nextAmmo);
+    setActiveAmmo(nextAmmo);
 
     const shotX = aimPosRef.current.xPct;
     const shotY = aimPosRef.current.yPct;
@@ -1228,18 +1399,182 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     triggerHeadshotBanner,
     triggerReload,
     triggerShake,
+    setActiveAmmo,
   ]);
 
   useEffect(() => {
     handleFireRef.current = handleFire;
   }, [handleFire]);
 
-  // Full-screen gesture surface: drag moves target reticle; tap fires; hold fires full-auto guns!
+  // Multiplayer-synced Frag Grenade throw (1v1 / 2v2 / 4v4)
+  const handleThrowFrag = useCallback(() => {
+    if (!canPlayerFire || !match || fragCount <= 0 || throwCooldown) return;
+    soundEngine.unlock();
+    soundEngine.playPinPull();
+    setFragCount((c) => Math.max(0, c - 1));
+    setThrowCooldown(true);
+    setHintVisible(false);
+
+    const toXPct = aimPosRef.current.xPct;
+    const toYPct = aimPosRef.current.yPct;
+    const fid = vfxIdRef.current++;
+    const now = Date.now();
+    setFlights((prev) => [
+      ...prev,
+      {
+        id: fid,
+        kind: 'frag',
+        fromXPct: 22,
+        fromYPct: 82,
+        toXPct,
+        toYPct,
+        startedAtMs: now,
+        durationMs: FRAG_FLIGHT_MS,
+        fuseEndMs: now + FRAG_FLIGHT_MS + FRAG_FUSE_MS,
+      },
+    ]);
+    void syncPvpThrow(match.matchId, 'frag', toXPct, toYPct);
+
+    const t1 = window.setTimeout(() => soundEngine.playThrowWhoosh(), 80);
+    const t2 = window.setTimeout(() => soundEngine.playGrenadeBounce(), FRAG_FLIGHT_MS - 30);
+    const t3 = window.setTimeout(() => soundEngine.playFragFuseBeep(false), FRAG_FLIGHT_MS + 40);
+    const t4 = window.setTimeout(() => soundEngine.playFragFuseBeep(true), FRAG_FLIGHT_MS + 250);
+    const t5 = window.setTimeout(() => {
+      setFlights((prev) => prev.filter((f) => f.id !== fid));
+      const expId = vfxIdRef.current++;
+      setExplosions((prev) => [...prev.slice(-2), { id: expId, xPct: toXPct, yPct: toYPct, startedAtMs: Date.now() }]);
+      const rm = window.setTimeout(() => {
+        setExplosions((prev) => prev.filter((ex) => ex.id !== expId));
+      }, 1250);
+      throwTimersRef.current.push(rm);
+      soundEngine.playFragExplosion();
+      triggerShake();
+      if (settings.vibrationEnabled && navigator.vibrate) {
+        navigator.vibrate([120, 40, 80]);
+      }
+
+      // Compute splash hit against detected opponent on camera
+      const liveRect = computeMappedPersonRect(
+        rawPersonRectRef.current,
+        digitalScaleRef.current,
+        panRef.current
+      );
+      if (liveRect && match.status === 'active') {
+        const vwNow = Math.max(1, window.innerWidth);
+        const vhNow = Math.max(1, window.innerHeight);
+        const pxPct = (liveRect.centerX / vwNow) * 100;
+        const pyPct = (liveRect.centerY / vhNow) * 100;
+        const dist = Math.hypot(pxPct - toXPct, pyPct - toYPct);
+        if (dist <= 34) {
+          const dmg = Math.round(62 * Math.max(0.45, 1 - dist / 42));
+          void applyPvpFragDamage(match.matchId, dmg, match).then((res) => {
+            if (res.hit) {
+              setHitmarker(res.blocked ? 'blocked' : 'crit');
+              window.setTimeout(() => setHitmarker('none'), 240);
+              pushPop(
+                res.blocked ? `FRAG -${res.damage}` : `BOOM -${res.damage}`,
+                res.blocked ? '#60A5FA' : '#FFD066',
+                pxPct,
+                Math.max(14, pyPct - 6)
+              );
+            }
+          });
+        } else {
+          pushPop('FRAG MISS', '#9CA3AF', toXPct, Math.max(16, toYPct - 6));
+        }
+      } else {
+        pushPop('BOOM!', '#FB923C', toXPct, Math.max(16, toYPct - 6));
+      }
+    }, FRAG_FLIGHT_MS + FRAG_FUSE_MS);
+    const t6 = window.setTimeout(() => setThrowCooldown(false), THROW_COOLDOWN_MS);
+    throwTimersRef.current.push(t1, t2, t3, t4, t5, t6);
+  }, [canPlayerFire, computeMappedPersonRect, fragCount, match, pushPop, settings.vibrationEnabled, throwCooldown, triggerShake]);
+
+  // Multiplayer-synced PUBG-style Smoke Gas throw (1v1 / 2v2 / 4v4)
+  const handleThrowSmoke = useCallback(() => {
+    if (!canPlayerFire || !match || smokeCount <= 0 || throwCooldown) return;
+    soundEngine.unlock();
+    soundEngine.playPinPull();
+    setSmokeCount((c) => Math.max(0, c - 1));
+    setThrowCooldown(true);
+    setHintVisible(false);
+
+    const toXPct = aimPosRef.current.xPct;
+    const toYPct = aimPosRef.current.yPct;
+    const fid = vfxIdRef.current++;
+    const now = Date.now();
+    setFlights((prev) => [
+      ...prev,
+      {
+        id: fid,
+        kind: 'smoke',
+        fromXPct: 26,
+        fromYPct: 82,
+        toXPct,
+        toYPct,
+        startedAtMs: now,
+        durationMs: SMOKE_FLIGHT_MS,
+      },
+    ]);
+    void syncPvpThrow(match.matchId, 'smoke', toXPct, toYPct);
+
+    const t1 = window.setTimeout(() => soundEngine.playThrowWhoosh(), 70);
+    const t2 = window.setTimeout(() => soundEngine.playGrenadeBounce(), SMOKE_FLIGHT_MS - 30);
+    const t3 = window.setTimeout(() => {
+      setFlights((prev) => prev.filter((f) => f.id !== fid));
+      soundEngine.playSmokePopAndHiss();
+      const sid = vfxIdRef.current++;
+      const deployAt = Date.now();
+      setSmokes((prev) => [
+        ...prev.slice(-2),
+        { id: sid, xPct: toXPct, yPct: toYPct, radiusPct: 26, startedAtMs: deployAt, endsAtMs: deployAt + SMOKE_CLOUD_DURATION_MS },
+      ]);
+      pushPop('SMOKE OUT', '#E2E8F0', toXPct, Math.max(18, toYPct - 8));
+      const rm = window.setTimeout(() => {
+        setSmokes((prev) => prev.filter((s) => s.id !== sid));
+      }, SMOKE_CLOUD_DURATION_MS + 100);
+      throwTimersRef.current.push(rm);
+    }, SMOKE_FLIGHT_MS);
+    const t4 = window.setTimeout(() => setThrowCooldown(false), THROW_COOLDOWN_MS);
+    throwTimersRef.current.push(t1, t2, t3, t4);
+  }, [canPlayerFire, match, pushPop, smokeCount, throwCooldown]);
+
+  const handleFireBtnStart = useCallback(
+    (pointerId: number) => {
+      if (!canPlayerFire) return;
+      soundEngine.unlock();
+      setHintVisible(false);
+      stopAutoFire();
+      fireBtnPointerRef.current = pointerId;
+      setFirePressed(true);
+      const gun = PVP_WEAPONS[selectedWeaponRef.current];
+      void handleFireRef.current();
+      if (gun.auto) {
+        autoFiringRef.current = true;
+        autoFireTimerRef.current = window.setInterval(() => {
+          void handleFireRef.current();
+        }, gun.fireIntervalMs);
+      }
+    },
+    [canPlayerFire, stopAutoFire]
+  );
+
+  const handleFireBtnEnd = useCallback(
+    (pointerId: number) => {
+      if (fireBtnPointerRef.current !== null && fireBtnPointerRef.current !== pointerId) return;
+      stopAutoFire();
+    },
+    [stopAutoFire]
+  );
+
+  // PURE PUBG-style full-screen drag-to-aim (NO tap-to-shoot, NO tap-to-lock players!)
+  // Multi-touch safe: ignores fingers pressing Fire/Bomb/Gas/Reload/Scope/Slot buttons
   const handleArenaPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!canPlayerFire) return;
+    if (e.pointerId === fireBtnPointerRef.current) return;
+    if (gestureRef.current.pointerId !== null) return;
     soundEngine.unlock();
     e.currentTarget.setPointerCapture(e.pointerId);
-    stopAutoFire();
     gestureRef.current = {
       pointerId: e.pointerId,
       startX: e.clientX,
@@ -1249,77 +1584,30 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       startTime: Date.now(),
       moved: false,
     };
-
-    const gun = PVP_WEAPONS[selectedWeaponRef.current];
-    if (gun.auto) {
-      const startX = e.clientX;
-      const startY = e.clientY;
-      holdFireTimerRef.current = window.setTimeout(() => {
-        holdFireTimerRef.current = null;
-        if (gestureRef.current.pointerId === null || gestureRef.current.moved) return;
-        const liveRect = computeMappedPersonRect(
-          rawPersonRectRef.current,
-          digitalScaleRef.current,
-          panRef.current
-        );
-        if (
-          liveRect &&
-          isPointInRect(startX, startY, liveRect, Math.max(32, gun.aimTolerancePx * 0.95))
-        ) {
-          const zone: 'body' | 'head' = isPointInHeadZone(
-            startX,
-            startY,
-            liveRect,
-            10
-          )
-            ? 'head'
-            : 'body';
-          personLockModeRef.current = zone;
-          setPersonLockMode(zone);
-          snapAimToPersonRect(liveRect, zone);
-        }
-        autoFiringRef.current = true;
-        setHintVisible(false);
-        void handleFireRef.current();
-        autoFireTimerRef.current = window.setInterval(() => {
-          void handleFireRef.current();
-        }, gun.fireIntervalMs);
-      }, AUTO_HOLD_DELAY_MS);
-    }
   };
 
   const handleArenaPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const g = gestureRef.current;
     if (g.pointerId !== e.pointerId) return;
-
-    const totalDist = Math.hypot(e.clientX - g.startX, e.clientY - g.startY);
-    if (!autoFiringRef.current && totalDist > TAP_MOVE_THRESHOLD_PX) {
+    const dx = e.clientX - g.lastX;
+    const dy = e.clientY - g.lastY;
+    if (!g.moved && Math.hypot(e.clientX - g.startX, e.clientY - g.startY) > 3) {
       g.moved = true;
       setHintVisible(false);
       clearPersonLock();
-      if (holdFireTimerRef.current !== null) {
-        window.clearTimeout(holdFireTimerRef.current);
-        holdFireTimerRef.current = null;
-      }
     }
+    const w = Math.max(1, window.innerWidth);
+    const h = Math.max(1, window.innerHeight);
+    const zoomDamp = 1 / Math.min(3.2, 0.72 + zoomRef.current * 0.35);
 
-    if (g.moved || autoFiringRef.current) {
-      const dx = e.clientX - g.lastX;
-      const dy = e.clientY - g.lastY;
-      const w = Math.max(1, window.innerWidth);
-      const h = Math.max(1, window.innerHeight);
-      const zoomDamp = 1 / Math.min(3.2, 0.72 + zoomRef.current * 0.35);
-
-      if (scopeActiveRef.current && digitalScale > 1.04) {
-        // Inside sniper scope: finger drags smoothly pan the zoomed camera world behind the fixed crosshair
-        clampAndSetPan(panRef.current.x + dx * 0.95, panRef.current.y + dy * 0.95);
-      } else {
-        const sens = (autoFiringRef.current ? 1.0 : 1.25) * zoomDamp;
-        updateAim({
-          xPct: aimPosRef.current.xPct + (dx / w) * 100 * sens,
-          yPct: aimPosRef.current.yPct + (dy / h) * 100 * sens,
-        });
-      }
+    if (scopeActiveRef.current && digitalScale > 1.04) {
+      clampAndSetPan(panRef.current.x + dx * 0.95, panRef.current.y + dy * 0.95);
+    } else {
+      const sens = (autoFiringRef.current ? 1.05 : 1.32) * zoomDamp;
+      updateAim({
+        xPct: aimPosRef.current.xPct + (dx / w) * 100 * sens,
+        yPct: aimPosRef.current.yPct + (dy / h) * 100 * sens,
+      });
     }
 
     g.lastX = e.clientX;
@@ -1329,56 +1617,12 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   const handleArenaPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     const g = gestureRef.current;
     if (g.pointerId !== e.pointerId) return;
-    const elapsed = Date.now() - g.startTime;
-    const wasSpraying = autoFiringRef.current;
-    const wasTap = !wasSpraying && !g.moved && elapsed <= TAP_MAX_DURATION_MS;
-    stopAutoFire();
     g.pointerId = null;
     g.moved = false;
-
-    if (wasTap && canPlayerFire) {
-      setHintVisible(false);
-      const gun = PVP_WEAPONS[selectedWeaponRef.current];
-      const liveRect = computeMappedPersonRect(
-        rawPersonRectRef.current,
-        digitalScaleRef.current,
-        panRef.current
-      );
-      if (
-        liveRect &&
-        isPointInRect(e.clientX, e.clientY, liveRect, Math.max(32, gun.aimTolerancePx * 0.95))
-      ) {
-        const zone: 'body' | 'head' = isPointInHeadZone(
-          e.clientX,
-          e.clientY,
-          liveRect,
-          10
-        )
-          ? 'head'
-          : 'body';
-        const isNewLock = personLockModeRef.current !== zone;
-        personLockModeRef.current = zone;
-        setPersonLockMode(zone);
-        const aimPct = snapAimToPersonRect(liveRect, zone);
-        if (isNewLock) {
-          pushPop(
-            zone === 'head' ? 'HEAD LOCK' : 'LOCKED',
-            zone === 'head' ? '#FFD066' : '#F87171',
-            aimPct.xPct,
-            Math.max(12, aimPct.yPct - 8)
-          );
-          if (settings.vibrationEnabled && navigator.vibrate) {
-            navigator.vibrate(18);
-          }
-        }
-      }
-      void handleFire();
-    }
   };
 
   const handleArenaPointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
     if (gestureRef.current.pointerId === e.pointerId) {
-      stopAutoFire();
       gestureRef.current.pointerId = null;
       gestureRef.current.moved = false;
     }
@@ -1695,10 +1939,10 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         </div>
       )}
 
-      {/* Full-Screen Gesture & Tap-to-Fire Touch Layer (Drag = move target · Tap = fire) */}
+      {/* Full-Screen PUBG-Style Drag-to-Aim Surface (NO tap-to-shoot on players!) */}
       <div
         role="application"
-        aria-label="Aim target with finger drag or tilt, tap anywhere to fire"
+        aria-label="Drag anywhere to aim target, use FIRE button to shoot"
         onPointerDown={handleArenaPointerDown}
         onPointerMove={handleArenaPointerMove}
         onPointerUp={handleArenaPointerUp}
@@ -1941,6 +2185,9 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       {/* Blue shield deflect sparks ONLY (no blood splatters on opponents in 1v1/2v2/4v4) */}
       <BloodSplatterLayer bursts={[]} sparks={sparkBursts} />
 
+      {/* Synced Frag Grenade explosions & PUBG-style Smoke Gas clouds */}
+      <ThrowablesVfxLayer flights={flights} explosions={explosions} smokes={smokes} />
+
       {/* Bold HEADSHOT callout flash banner (never blocks camera or firing) */}
       {headshotBannerId > 0 && (
         <div
@@ -1994,7 +2241,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
             {preCountdown}
           </div>
           <p className="mt-2 max-w-xs text-xs text-[#CBD2E6]">
-            Drag or tilt phone to move the target. Tap anywhere on screen to fire at the real person!
+            Drag anywhere on screen to aim. Use the FIRE button to shoot, plus BOM &amp; GAS!
           </p>
         </div>
       )}
@@ -2023,7 +2270,18 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
                 setLeaveBusy(true);
                 stopAutoFire();
                 clearReloadTimer();
-                setAmmo(PVP_WEAPONS[selectedWeapon].magSize);
+                const resetPair: [number, number] = [
+                  PVP_WEAPONS[loadoutRef.current[0]].magSize,
+                  PVP_WEAPONS[loadoutRef.current[1]].magSize,
+                ];
+                ammoBySlotRef.current = resetPair;
+                ammoRef.current = resetPair[activeSlotRef.current];
+                setAmmoBySlot(resetPair);
+                setFragCount(2);
+                setSmokeCount(2);
+                setFlights([]);
+                setExplosions([]);
+                setSmokes([]);
                 setReloading(false);
                 applyCameraZoom(1, 1);
                 clearPersonLock();
@@ -2052,13 +2310,15 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         </div>
       )}
 
-      {/* Gun Shop Modal (buy guns, attach scopes, equip owned weapons) */}
+      {/* Gun Shop Modal (assign Slot 1 & Slot 2 guns, attach scopes, buy guns) */}
       {armoryOpen && (
         <WeaponArmoryModal
           selectedId={selectedWeapon}
           unlockedIds={unlockedWeapons}
           attachedScopes={attachedScopes}
           coins={profile.totalCoins}
+          loadout={loadout}
+          onSelectSlot={handleAssignSlot}
           onSelect={handleSelectWeapon}
           onBuyScope={onBuyScope}
           onBuy={(id) => {
@@ -2066,8 +2326,17 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
             if (ok) {
               clearReloadTimer();
               stopAutoFire();
-              setSelectedWeapon(id);
-              setAmmo(PVP_WEAPONS[id].magSize);
+              const slot = activeSlotRef.current;
+              const nextLoadout: [PvpWeaponId, PvpWeaponId] = [loadoutRef.current[0], loadoutRef.current[1]];
+              nextLoadout[slot] = id;
+              loadoutRef.current = nextLoadout;
+              setLoadout(nextLoadout);
+              const nextPair: [number, number] = [ammoBySlotRef.current[0], ammoBySlotRef.current[1]];
+              nextPair[slot] = PVP_WEAPONS[id].magSize;
+              ammoBySlotRef.current = nextPair;
+              setAmmoBySlot(nextPair);
+              selectedWeaponRef.current = id;
+              ammoRef.current = nextPair[slot];
               setReloading(false);
               lastFireMsRef.current = 0;
               if (match && match.status === 'active') {
@@ -2228,87 +2497,83 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
           </div>
         </div>
 
-        {/* Bottom Row: Minimal Hint/Status Left · Compact Shield / Ammo / Shop Right */}
-        <div className="flex items-end justify-between gap-2">
-          <div className="rounded-xl border border-white/12 bg-[#0B0D16]/75 px-3 py-1.5 text-[10px] font-semibold text-[#CBD2E6]">
-            {!scannerReady
-              ? 'Loading camera person scanner...'
-              : !personRect
-              ? activeWeapon.auto
-                ? 'Point at person · Drag/tilt to aim · Hold to spray'
-                : 'Point camera at opponent · Drag/tilt to aim · Tap to fire'
-              : hintVisible
-              ? activeWeapon.auto
-                ? `${activeWeapon.shortName} AUTO · Tap or hold to spray!`
-                : `${activeWeapon.shortName} · Tap anywhere to fire`
-              : personLocked || personLockMode !== 'none'
-              ? activeWeapon.auto
-                ? 'Target Locked! Hold to spray!'
-                : 'Target Locked! Tap to fire'
-              : 'Tap person to lock · Drag to aim'}
-          </div>
+        {/* Bottom Row: PUBG-style Controls — BOM/GAS + Shield Left · Dual Weapon Switcher Center · Scope/Reload/FIRE Right */}
+        <div className="flex flex-col gap-1.5">
+          {hintVisible && (
+            <div className="pointer-events-none mx-auto rounded-xl border border-white/12 bg-[#0B0D16]/78 px-3 py-1 text-[10px] font-semibold text-[#CBD2E6]">
+              Drag anywhere to aim · Press FIRE to shoot · BOM / GAS
+            </div>
+          )}
 
-          <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              onClick={handleToggleScope}
-              aria-label={scopeActive ? 'Exit scope' : weaponHasScope ? 'Open scope' : 'Buy scope in shop'}
-              className={`flex h-10 shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-[10px] font-extrabold uppercase transition-colors ${
-                scopeActive
-                  ? 'border-[#7DD3FC] bg-[#0284C7] text-white shadow-[0_0_16px_rgba(56,189,248,0.55)]'
-                  : weaponHasScope
-                  ? 'border-[#38BDF8]/55 bg-[#0B0D16]/85 text-[#7DD3FC]'
-                  : 'border-white/15 bg-[#0B0D16]/85 text-[#9CA6C2]'
-              }`}
-            >
-              <Crosshair className="h-3.5 w-3.5 shrink-0" />
-              <span>
-                {scopeActive
-                  ? `${zoom.toFixed(1)}×`
-                  : weaponHasScope
-                  ? `${activeWeapon.scopeMaxZoom}× Scope`
-                  : `+${activeWeapon.scopeMaxZoom}× Scope`}
-              </span>
-            </button>
+          <div className="flex items-end justify-between gap-2">
+            {/* Left: Shop + Shield + Frag Bomb & Smoke Gas */}
+            <div className="flex flex-col items-start gap-1.5">
+              <div className="pointer-events-auto flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    soundEngine.playTap();
+                    stopAutoFire();
+                    setArmoryOpen(true);
+                  }}
+                  aria-label="Open gun shop"
+                  className="flex h-8 shrink-0 touch-manipulation items-center gap-1 rounded-xl border border-[#F5B942]/45 bg-[#0B0D16]/85 px-2 text-[9.5px] font-bold text-[#FFD066] active:scale-95"
+                >
+                  <ShoppingBag className="h-3 w-3 shrink-0" />
+                  <span>SHOP</span>
+                </button>
+                <button
+                  type="button"
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    handleShield();
+                  }}
+                  disabled={shieldCdSec > 0 || preCountdown !== null || !canPlayerFire}
+                  aria-label="Activate shield"
+                  className={`flex h-8 shrink-0 touch-manipulation items-center gap-1 rounded-xl border px-2 text-[9.5px] font-bold uppercase active:scale-95 disabled:opacity-45 ${
+                    myShieldActive
+                      ? 'border-[#93C5FD] bg-[#3B82F6] text-white'
+                      : 'border-[#60A5FA]/60 bg-[#0B0D16]/85 text-[#60A5FA]'
+                  }`}
+                >
+                  <Shield className="h-3 w-3" />
+                  <span>{shieldCdSec > 0 ? `${shieldCdSec}s` : 'SHLD'}</span>
+                </button>
+              </div>
+              <ThrowableButtons
+                fragCount={fragCount}
+                smokeCount={smokeCount}
+                cooldownActive={throwCooldown}
+                disabled={!canPlayerFire}
+                onThrowFrag={handleThrowFrag}
+                onThrowSmoke={handleThrowSmoke}
+              />
+            </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.playTap();
-                stopAutoFire();
-                setArmoryOpen(true);
-              }}
-              aria-label="Open gun shop"
-              className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-[#F5B942]/35 bg-[#0B0D16]/85 px-2.5 text-[10px] font-bold text-[#FFD066]"
-            >
-              <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
-              <span className="hidden sm:inline">
-                {activeWeapon.shortName} · {activeWeapon.auto ? 'AUTO' : 'SHOP'}
-              </span>
-            </button>
+            {/* Center: Dual Weapon Slot Switcher (Slot 1 & Slot 2) */}
+            <DualWeaponBar
+              loadout={loadout}
+              activeSlot={activeSlot}
+              ammoBySlot={ammoBySlot}
+              reloading={reloading}
+              onSelectSlot={handleSwitchSlot}
+            />
 
-            <button
-              type="button"
-              onClick={() => triggerReload()}
-              className="flex h-10 min-w-[60px] shrink-0 items-center justify-center gap-1 rounded-xl border border-white/15 bg-[#0B0D16]/85 px-2.5 font-mono text-xs font-extrabold tabular-nums text-[#FFD066]"
-            >
-              {reloading ? '···' : `${ammo}/${activeWeapon.magSize}`}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleShield}
-              disabled={shieldCdSec > 0 || preCountdown !== null}
-              aria-label="Activate shield"
-              className={`flex h-10 shrink-0 items-center gap-1 rounded-xl border px-2.5 text-[10px] font-bold uppercase disabled:opacity-45 ${
-                myShieldActive
-                  ? 'border-[#93C5FD] bg-[#3B82F6] text-white'
-                  : 'border-[#60A5FA]/60 bg-[#0B0D16]/85 text-[#60A5FA]'
-              }`}
-            >
-              <Shield className="h-3.5 w-3.5" />
-              <span>{shieldCdSec > 0 ? `${shieldCdSec}s` : 'Shield'}</span>
-            </button>
+            {/* Right: Dedicated PUBG FIRE Thumb Cluster (disabled immediately on KO!) */}
+            <PubgFireCluster
+              firing={firePressed}
+              reloading={reloading}
+              auto={activeWeapon.auto}
+              scopeActive={scopeActive}
+              scopeLabel={`${activeWeapon.scopeMaxZoom}×`}
+              weaponHasScope={weaponHasScope}
+              disabled={!canPlayerFire}
+              onFireStart={handleFireBtnStart}
+              onFireEnd={handleFireBtnEnd}
+              onReload={() => triggerReload()}
+              onToggleScope={handleToggleScope}
+            />
           </div>
         </div>
       </div>

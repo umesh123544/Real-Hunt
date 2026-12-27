@@ -13,6 +13,7 @@ import {
 const PROFILE_KEY = 'real_hunt_player_profile_v1';
 const SETTINGS_KEY = 'real_hunt_settings_v1';
 const HISTORY_KEY = 'real_hunt_match_history_v1';
+const LOADOUT_KEY = 'real_hunt_weapon_loadout_v1';
 const STARTING_COINS = 300;
 
 function todayIsoDate(): string {
@@ -35,6 +36,76 @@ export function getEquippedWeapon(profile: PlayerProfile): PvpWeaponId {
     return profile.equippedWeapon;
   }
   return unlocked[0] ?? 'pistol';
+}
+
+export function getWeaponLoadout(profile: PlayerProfile): [PvpWeaponId, PvpWeaponId] {
+  const unlocked = getUnlockedWeapons(profile);
+  const equipped = getEquippedWeapon(profile);
+  let slot1: PvpWeaponId = equipped;
+  let slot2: PvpWeaponId | null = null;
+
+  try {
+    const raw = localStorage.getItem(LOADOUT_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as unknown;
+      if (Array.isArray(parsed) && parsed.length >= 2) {
+        const a = parsed[0];
+        const b = parsed[1];
+        if (typeof a === 'string' && isValidPvpWeaponId(a) && unlocked.includes(a)) {
+          slot1 = a;
+        }
+        if (typeof b === 'string' && isValidPvpWeaponId(b) && unlocked.includes(b)) {
+          slot2 = b;
+        }
+      }
+    }
+  } catch {
+    // ignore restricted storage
+  }
+
+  // Ensure primary matches unlocked equipped weapon if neither slot holds it
+  if (slot1 !== equipped && slot2 !== equipped) {
+    slot2 = slot1;
+    slot1 = equipped;
+  }
+
+  if (!slot2 || slot2 === slot1) {
+    const other = unlocked.find((id) => id !== slot1);
+    slot2 = other ?? slot1;
+  }
+
+  return [slot1, slot2];
+}
+
+export function saveWeaponLoadout(
+  slot1: PvpWeaponId,
+  slot2: PvpWeaponId
+): [PvpWeaponId, PvpWeaponId] {
+  const safe: [PvpWeaponId, PvpWeaponId] = [slot1, slot2];
+  try {
+    localStorage.setItem(LOADOUT_KEY, JSON.stringify(safe));
+  } catch {
+    // ignore storage errors
+  }
+  return safe;
+}
+
+export function assignWeaponLoadoutSlot(
+  profile: PlayerProfile,
+  slot: 0 | 1,
+  weaponId: PvpWeaponId
+): [PvpWeaponId, PvpWeaponId] {
+  const unlocked = getUnlockedWeapons(profile);
+  const current = getWeaponLoadout(profile);
+  if (!unlocked.includes(weaponId)) return current;
+  const next: [PvpWeaponId, PvpWeaponId] = [current[0], current[1]];
+  const otherSlot: 0 | 1 = slot === 0 ? 1 : 0;
+  if (next[otherSlot] === weaponId && current[slot] !== weaponId) {
+    // Clean swap when selecting the gun already seated in the other slot
+    next[otherSlot] = current[slot];
+  }
+  next[slot] = weaponId;
+  return saveWeaponLoadout(next[0], next[1]);
 }
 
 export function getAttachedScopes(profile: PlayerProfile): PvpWeaponId[] {

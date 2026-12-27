@@ -10,6 +10,7 @@ import {
   PlayerProfile,
 } from './types/game';
 import {
+  assignWeaponLoadoutSlot,
   awardPvpMatchCoins,
   clearLocalData,
   createDefaultProfile,
@@ -17,6 +18,7 @@ import {
   getAttachedScopes,
   getEquippedWeapon,
   getUnlockedWeapons,
+  getWeaponLoadout,
   loadMatchHistory,
   loadProfile,
   loadSettings,
@@ -742,6 +744,11 @@ export default function App() {
           unlockedIds={getUnlockedWeapons(activeProfile)}
           attachedScopes={getAttachedScopes(activeProfile)}
           coins={activeProfile.totalCoins}
+          loadout={getWeaponLoadout(activeProfile)}
+          onSelectSlot={(slot, id) => {
+            const next = assignWeaponLoadoutSlot(activeProfile, slot, id);
+            handleEquipWeapon(next[0]);
+          }}
           onSelect={handleEquipWeapon}
           onBuy={handleBuyWeapon}
           onBuyScope={handleBuyScope}

@@ -92,52 +92,126 @@ function buildAmmoDisplay(
 
   for (let i = 0; i < count; i++) {
     const round = new THREE.Group();
-    const ox = (i - (count - 1) / 2) * (isShotgun ? 0.042 : 0.028) * scale;
-    const oz = (i % 2) * 0.018;
+    const ox = (i - (count - 1) / 2) * (isShotgun ? 0.044 : 0.031) * scale;
+    const oz = (i % 2) * 0.02;
 
     if (isShotgun) {
-      // Classic 12-gauge red hull + gleaming brass base head + crimp tip
+      // High-brass 12-gauge red hull + star-crimp top recess + gleaming brass head + rim + silver primer
       const hull = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.014, 0.014, 0.072, 16),
+        new THREE.CylinderGeometry(0.014, 0.014, 0.072, 18),
         mats.shellRed
       );
       hull.position.y = 0.05;
       round.add(hull);
+      const crimp = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.0115, 0.0135, 0.008, 6),
+        mats.darkBore
+      );
+      crimp.position.y = 0.086;
+      round.add(crimp);
       const base = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.0145, 0.0155, 0.024, 16),
+        new THREE.CylinderGeometry(0.0146, 0.0154, 0.028, 18),
         mats.brass
       );
-      base.position.y = 0.012;
+      base.position.y = 0.016;
       round.add(base);
-    } else {
-      // Rim + brass casing body + neck shoulder + pointed copper FMJ bullet
-      const rBody = isSniper ? 0.0095 : isPistol ? 0.0068 : 0.008;
-      const hBody = isSniper ? 0.074 : isPistol ? 0.032 : 0.052;
       const rim = new THREE.Mesh(
-        new THREE.CylinderGeometry(rBody * 1.12, rBody * 1.12, 0.005, 14),
+        new THREE.CylinderGeometry(0.0166, 0.0166, 0.0045, 18),
         mats.brass
       );
-      rim.position.y = 0.0025;
+      rim.position.y = 0.0022;
+      round.add(rim);
+      const primer = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.0046, 0.0046, 0.002, 12),
+        mats.chrome
+      );
+      primer.position.y = 0.0008;
+      round.add(primer);
+    } else {
+      // Rim + extractor groove + tapered brass body + shoulder + neck + pointed copper FMJ ogive
+      const rBody = isSniper ? 0.0096 : isPistol ? 0.0068 : 0.0082;
+      const hBody = isSniper ? 0.058 : isPistol ? 0.032 : 0.044;
+      const rim = new THREE.Mesh(
+        new THREE.CylinderGeometry(rBody * 1.12, rBody * 1.12, 0.0045, 16),
+        mats.brass
+      );
+      rim.position.y = 0.0022;
       round.add(rim);
 
+      const groove = new THREE.Mesh(
+        new THREE.CylinderGeometry(rBody * 0.82, rBody * 0.82, 0.0036, 14),
+        mats.darkBore
+      );
+      groove.position.y = 0.0062;
+      round.add(groove);
+
       const casing = new THREE.Mesh(
-        new THREE.CylinderGeometry(rBody * 0.88, rBody, hBody, 14),
+        new THREE.CylinderGeometry(rBody * 0.9, rBody, hBody, 16),
         mats.brass
       );
-      casing.position.y = 0.005 + hBody / 2;
+      casing.position.y = 0.008 + hBody / 2;
       round.add(casing);
 
+      let tipBaseY = 0.008 + hBody;
+      if (!isPistol) {
+        const hShoulder = isSniper ? 0.012 : 0.009;
+        const shoulder = new THREE.Mesh(
+          new THREE.CylinderGeometry(rBody * 0.68, rBody * 0.9, hShoulder, 16),
+          mats.brass
+        );
+        shoulder.position.y = tipBaseY + hShoulder / 2;
+        round.add(shoulder);
+        tipBaseY += hShoulder;
+
+        const hNeck = isSniper ? 0.01 : 0.007;
+        const neck = new THREE.Mesh(
+          new THREE.CylinderGeometry(rBody * 0.66, rBody * 0.68, hNeck, 16),
+          mats.brass
+        );
+        neck.position.y = tipBaseY + hNeck / 2;
+        round.add(neck);
+        tipBaseY += hNeck;
+      }
+
+      const tipH = isSniper ? 0.034 : isPistol ? 0.016 : 0.025;
       const tip = new THREE.Mesh(
-        new THREE.ConeGeometry(rBody * 0.72, isSniper ? 0.036 : isPistol ? 0.016 : 0.026, 14),
+        new THREE.ConeGeometry(rBody * (isPistol ? 0.84 : 0.64), tipH, 16),
         mats.copper
       );
-      tip.position.y = 0.005 + hBody + (isSniper ? 0.018 : isPistol ? 0.008 : 0.013);
+      tip.position.y = tipBaseY + tipH / 2;
       round.add(tip);
     }
 
     round.scale.setScalar(scale);
     round.position.set(ox, 0, oz);
     g.add(round);
+  }
+
+  // Hero loose cartridge lying flat beside standing rounds to show primer headstamp & ogive profile
+  if (!isShotgun) {
+    const flatRound = new THREE.Group();
+    const rBody = isSniper ? 0.0096 : isPistol ? 0.0068 : 0.0082;
+    const hBody = isSniper ? 0.056 : isPistol ? 0.03 : 0.042;
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(rBody * 1.12, rBody * 1.12, 0.0042, 16), mats.brass);
+    rim.rotation.x = Math.PI / 2;
+    flatRound.add(rim);
+    const primer = new THREE.Mesh(new THREE.CylinderGeometry(rBody * 0.38, rBody * 0.38, 0.0022, 12), mats.chrome);
+    primer.rotation.x = Math.PI / 2;
+    primer.position.z = -0.0018;
+    flatRound.add(primer);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(rBody * 0.9, rBody, hBody, 16), mats.brass);
+    body.rotation.x = Math.PI / 2;
+    body.position.z = hBody / 2 + 0.002;
+    flatRound.add(body);
+    const tipH = isSniper ? 0.032 : isPistol ? 0.015 : 0.024;
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(rBody * (isPistol ? 0.84 : 0.64), tipH, 16), mats.copper);
+    tip.rotation.x = Math.PI / 2;
+    tip.position.z = hBody + 0.002 + tipH / 2;
+    flatRound.add(tip);
+    flatRound.scale.setScalar(scale);
+    flatRound.position.set(0.05 * scale, rBody * scale * 1.05, 0.038 * scale);
+    flatRound.rotation.y = 0.65;
+    g.add(flatRound);
   }
 
   g.position.set(posX, posY, posZ);
@@ -337,11 +411,11 @@ export const ShopGunPreview3D: React.FC<ShopGunPreview3DProps> = ({
     // Machined gunsmith turntable pedestal with degree markings & glowing bevel rim
     const pedestal = new THREE.Group();
     const pedTex = makePedestalTexture();
-    const topDiscGeo = new THREE.CylinderGeometry(0.46, 0.49, 0.022, 48);
+    const topDiscGeo = new THREE.CylinderGeometry(0.46, 0.49, 0.022, 56);
     const topDiscMat = new THREE.MeshStandardMaterial({
       map: pedTex,
-      metalness: 0.76,
-      roughness: 0.3,
+      metalness: 0.84,
+      roughness: 0.24,
     });
     const topDisc = new THREE.Mesh(topDiscGeo, topDiscMat);
     topDisc.position.y = -0.012;
@@ -353,7 +427,7 @@ export const ShopGunPreview3D: React.FC<ShopGunPreview3DProps> = ({
     const shadowMat = new THREE.MeshBasicMaterial({
       color: 0x020617,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.48,
       depthWrite: false,
     });
     const shadowDisc = new THREE.Mesh(shadowGeo, shadowMat);
@@ -366,17 +440,42 @@ export const ShopGunPreview3D: React.FC<ShopGunPreview3DProps> = ({
     const rimRingMat = new THREE.MeshBasicMaterial({
       color: 0xf5b942,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.82,
     });
     const rimRing = new THREE.Mesh(rimRingGeo, rimRingMat);
     rimRing.position.y = -0.002;
     pedestal.add(rimRing);
 
-    const baseCollarGeo = new THREE.CylinderGeometry(0.51, 0.54, 0.018, 48);
+    // Recessed brushed cyan-steel caliper ring + 8 machined socket-head perimeter bolts
+    const innerRingGeo = new THREE.TorusGeometry(0.385, 0.0026, 8, 64);
+    innerRingGeo.rotateX(Math.PI / 2);
+    const innerRingMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.34,
+    });
+    const innerRing = new THREE.Mesh(innerRingGeo, innerRingMat);
+    innerRing.position.y = 0.0008;
+    pedestal.add(innerRing);
+
+    const boltGeo = new THREE.CylinderGeometry(0.011, 0.011, 0.008, 6);
+    const boltMat = new THREE.MeshStandardMaterial({
+      color: 0x94a3b8,
+      metalness: 0.92,
+      roughness: 0.25,
+    });
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const bolt = new THREE.Mesh(boltGeo, boltMat);
+      bolt.position.set(Math.cos(a) * 0.495, -0.016, Math.sin(a) * 0.495);
+      pedestal.add(bolt);
+    }
+
+    const baseCollarGeo = new THREE.CylinderGeometry(0.51, 0.54, 0.018, 56);
     const baseCollarMat = new THREE.MeshStandardMaterial({
       color: 0x0f172a,
-      metalness: 0.85,
-      roughness: 0.34,
+      metalness: 0.88,
+      roughness: 0.28,
     });
     const baseCollar = new THREE.Mesh(baseCollarGeo, baseCollarMat);
     baseCollar.position.y = -0.028;
@@ -490,6 +589,10 @@ export const ShopGunPreview3D: React.FC<ShopGunPreview3DProps> = ({
       shadowMat.dispose();
       rimRingGeo.dispose();
       rimRingMat.dispose();
+      innerRingGeo.dispose();
+      innerRingMat.dispose();
+      boltGeo.dispose();
+      boltMat.dispose();
       baseCollarGeo.dispose();
       baseCollarMat.dispose();
       envRT.dispose();

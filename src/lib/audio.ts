@@ -1803,6 +1803,88 @@ class SoundEngine {
     });
   }
 
+  /** Metallic grenade safety pin pull + spoon click. */
+  public playPinPull(): void {
+    if (!this.sfxEnabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    this.playNoiseBurst(ctx, 0, 0.045, 0.24, 'bandpass', 4200, 2600, 4.2);
+    this.playPunchOsc(ctx, 0.015, 0.032, 0.18, 'triangle', 3100, 1400);
+    this.playNoiseBurst(ctx, 0.06, 0.055, 0.2, 'highpass', 3600, 2200, 1.8);
+  }
+
+  /** Air whoosh when throwing a frag bomb or smoke canister. */
+  public playThrowWhoosh(): void {
+    if (!this.sfxEnabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    this.playNoiseBurst(ctx, 0.01, 0.19, 0.34, 'bandpass', 1900, 420, 1.4, false, 0.08);
+    this.playPunchOsc(ctx, 0.01, 0.12, 0.14, 'sine', 240, 95);
+  }
+
+  /** Hollow metallic canister bounce clink on floor/concrete. */
+  public playGrenadeBounce(): void {
+    if (!this.sfxEnabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    [0, 0.14].forEach((offset, i) => {
+      const vol = i === 0 ? 0.24 : 0.13;
+      this.playNoiseBurst(ctx, offset, 0.032, vol, 'bandpass', 2400 - i * 350, 1200, 5.5);
+      this.playPunchOsc(ctx, offset, 0.04, vol * 0.85, 'triangle', 1120 - i * 160, 420);
+    });
+  }
+
+  /** Short crisp warning beep during grenade fuse countdown. */
+  public playFragFuseBeep(urgent = false): void {
+    if (!this.sfxEnabled) return;
+    this.playTone(urgent ? 1850 : 1280, 0.055, 'square', urgent ? 0.14 : 0.09, 0);
+  }
+
+  /** Massive M67 Frag Grenade detonation: sub-drop, blast roar, shrapnel crackle & reverb tail. */
+  public playFragExplosion(): void {
+    if (!this.sfxEnabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    // Deep shockwave sub punch
+    this.playPunchOsc(ctx, 0, 0.58, 0.96, 'sine', 135, 22, true);
+    this.playPunchOsc(ctx, 0.01, 0.42, 0.62, 'triangle', 98, 28, true);
+    // Initial white-hot pressure crack
+    this.playNoiseBurst(ctx, 0, 0.14, 0.9, 'bandpass', 2600, 380, 0.85, true, 0.55);
+    // Heavy roaring blast body
+    this.playNoiseBurst(ctx, 0.02, 1.05, 0.92, 'lowpass', 980, 110, 0.9, true, 0.65);
+    // Mid-tail rumble
+    this.playNoiseBurst(ctx, 0.14, 1.45, 0.56, 'lowpass', 420, 75, 1.1, false, 0.72);
+    // Debris & shrapnel crackle sparks
+    for (let i = 0; i < 6; i++) {
+      this.playNoiseBurst(
+        ctx,
+        0.16 + i * 0.09 + Math.random() * 0.05,
+        0.045,
+        0.22 * (1 - i * 0.11),
+        'bandpass',
+        3200 + Math.random() * 1600,
+        1400,
+        3.2,
+        false,
+        0.25
+      );
+    }
+  }
+
+  /** PUBG-style M18 smoke canister pop followed by dense pressurized gas hiss. */
+  public playSmokePopAndHiss(): void {
+    if (!this.sfxEnabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    // Initial ignition cap pop
+    this.playPunchOsc(ctx, 0, 0.085, 0.52, 'triangle', 420, 95, true);
+    this.playNoiseBurst(ctx, 0, 0.09, 0.54, 'bandpass', 2800, 900, 1.8, false, 0.25);
+    // Long pressurized billowing gas hiss (layered for smooth stereo-like body)
+    this.playNoiseBurst(ctx, 0.04, 2.2, 0.34, 'bandpass', 4200, 2100, 0.95, false, 0.38);
+    this.playNoiseBurst(ctx, 0.3, 3.6, 0.24, 'highpass', 2400, 1250, 0.7, false, 0.32);
+    this.playNoiseBurst(ctx, 0.12, 2.8, 0.16, 'bandpass', 1400, 680, 1.2, false, 0.28);
+  }
+
   public playCollect(kind: TreasureKind, combo = 1): void {
     const pitchBoost = Math.min(1 + (combo - 1) * 0.06, 1.45);
     switch (kind) {

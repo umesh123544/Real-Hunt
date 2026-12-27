@@ -17,9 +17,11 @@ import {
 import { GameSettings, PlayerProfile } from '../types/game';
 import { PVP_WEAPONS, PvpWeaponId } from '../lib/pvpWeapons';
 import {
+  assignWeaponLoadoutSlot,
   getAttachedScopes,
   getEquippedWeapon,
   getUnlockedWeapons,
+  getWeaponLoadout,
   getWeaponScopeMaxZoom,
   hasScopeAttached,
 } from '../lib/storage';
@@ -37,6 +39,20 @@ import { SideZoomSlider, SniperScopeOverlay } from './PvpScopeOverlay';
 import { FirstPersonGunHand } from './FirstPersonGunHand';
 import { MatchOutcomeBanner, MatchOutcomeOverlay } from './MatchOutcomeBanner';
 import { Zombie3dLayer } from './Zombie3dLayer';
+import {
+  ActiveFragExplosion,
+  ActiveSmokeCloud,
+  ActiveThrowableFlight,
+  DualWeaponBar,
+  FRAG_FLIGHT_MS,
+  FRAG_FUSE_MS,
+  PubgFireCluster,
+  SMOKE_CLOUD_DURATION_MS,
+  SMOKE_FLIGHT_MS,
+  THROW_COOLDOWN_MS,
+  ThrowableButtons,
+  ThrowablesVfxLayer,
+} from './ThrowablesLayer';
 import {
   BossDefinition,
   BossVariant,
@@ -92,9 +108,6 @@ interface FloatingPop {
 }
 
 const PLAYER_MAX_HP = 100;
-const AUTO_HOLD_DELAY_MS = 145;
-const TAP_MOVE_THRESHOLD_PX = 14;
-const TAP_MAX_DURATION_MS = 380;
 const LOSE_COINS_BONUS = 60;
 
 function makeZombie(id: number, kind: ZombieKind, plan: ZombieLevelPlan): ZombieEntity {
@@ -287,35 +300,6 @@ function pyToLocal(py: number): number {
   return py;
 }
 
-function findZombieAtPoint(
-  zombies: ZombieEntity[],
-  pxX: number,
-  pxY: number,
-  nowMs: number,
-  vw: number,
-  vh: number,
-  digitalScale: number,
-  panX: number,
-  panY: number,
-  aimTolerancePx: number
-): { zombie: ZombieEntity; zone: 'head' | 'body'; box: ReturnType<typeof getZombieScreenBox> } | null {
-  const candidates = zombies.filter((z) => !z.dying).sort((a, b) => b.z - a.z);
-  const tol = Math.max(24, aimTolerancePx * 0.85);
-  for (const z of candidates) {
-    const box = getZombieScreenBox(z, nowMs, vw, vh, digitalScale, panX, panY);
-    const inHead = isPointInZombieHead(pxX, pxY, box, 5);
-    const inBody =
-      pxX >= box.left - tol * 0.6 &&
-      pxX <= box.left + box.width + tol * 0.6 &&
-      pxY >= box.top - tol * 0.4 &&
-      pxY <= box.top + box.height + tol * 0.45;
-    if (inHead || inBody) {
-      return { zombie: z, zone: inHead ? 'head' : 'body', box };
-    }
-  }
-  return null;
-}
-
 export function ZombieBattleScreen({
   profile,
   settings,
@@ -353,25 +337,45 @@ export function ZombieBattleScreen({
   const [armoryOpen, setArmoryOpen] = useState(false);
   const currentPlan = useMemo(() => getZombieLevelPlan(level), [level]);
 
-  // Weapon & aiming state
+  // Weapon & dual-gun loadout state (carry 2 guns simultaneously & switch live!)
   const unlockedWeapons = useMemo(() => getUnlockedWeapons(profile), [profile]);
   const attachedScopes = useMemo(() => getAttachedScopes(profile), [profile]);
   const equippedWeaponId = getEquippedWeapon(profile);
-  const [selectedWeapon, setSelectedWeapon] = useState<PvpWeaponId>(equippedWeaponId);
+  const [loadout, setLoadout] = useState<[PvpWeaponId, PvpWeaponId]>(() =>
+    getWeaponLoadout(profile)
+  );
+  const [activeSlot, setActiveSlot] = useState<0 | 1>(() => {
+    const init = getWeaponLoadout(profile);
+    return init[0] === equippedWeaponId ? 0 : init[1] === equippedWeaponId ? 1 : 0;
+  });
+  const selectedWeapon = loadout[activeSlot];
   const activeWeapon = PVP_WEAPONS[selectedWeapon];
   const weaponHasScope = hasScopeAttached(profile, selectedWeapon);
   const weaponScopeMaxZoom = getWeaponScopeMaxZoom(profile, selectedWeapon);
 
-  const [ammo, setAmmo] = useState(activeWeapon.magSize);
+  const [ammoBySlot, setAmmoBySlot] = useState<[number, number]>(() => {
+    const init = getWeaponLoadout(profile);
+    return [PVP_WEAPONS[init[0]].magSize, PVP_WEAPONS[init[1]].magSize];
+  });
+  const ammo = ammoBySlot[activeSlot];
   const [reloading, setReloading] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [firingFlash, setFiringFlash] = useState(false);
+  const [firePressed, setFirePressed] = useState(false);
   const [fireCount, setFireCount] = useState(0);
   const [hitmarker, setHitmarker] = useState<'none' | 'normal' | 'crit'>('none');
   const [headshotBanner, setHeadshotBanner] = useState(false);
   const [selfHitFlash, setSelfHitFlash] = useState(0);
   const [shake, setShake] = useState(false);
   const [hintVisible, setHintVisible] = useState(true);
+
+  // Throwables: Frag Grenades (BOM) & PUBG Smoke Gas Canisters (GAS)
+  const [fragCount, setFragCount] = useState(3);
+  const [smokeCount, setSmokeCount] = useState(3);
+  const [throwCooldown, setThrowCooldown] = useState(false);
+  const [flights, setFlights] = useState<ActiveThrowableFlight[]>([]);
+  const [explosions, setExplosions] = useState<ActiveFragExplosion[]>([]);
+  const [smokes, setSmokes] = useState<ActiveSmokeCloud[]>([]);
 
   const [bloodBursts, setBloodBursts] = useState<BloodBurst[]>([]);
   const [tracers, setTracers] = useState<TracerBurst[]>([]);
@@ -414,7 +418,13 @@ export function ZombieBattleScreen({
   const vfxIdRef = useRef(1);
   const lastBannerCoinsRef = useRef(0);
 
+  const loadoutRef = useRef<[PvpWeaponId, PvpWeaponId]>(loadout);
+  const activeSlotRef = useRef<0 | 1>(activeSlot);
+  const ammoBySlotRef = useRef<[number, number]>(ammoBySlot);
   const ammoRef = useRef(activeWeapon.magSize);
+  const smokesRef = useRef<ActiveSmokeCloud[]>([]);
+  const throwTimersRef = useRef<number[]>([]);
+  const fireBtnPointerRef = useRef<number | null>(null);
   const reloadingRef = useRef(false);
   const reloadTimerRef = useRef<number | null>(null);
   const lastFireMsRef = useRef(0);
@@ -450,12 +460,28 @@ export function ZombieBattleScreen({
   }, [armoryOpen]);
 
   useEffect(() => {
-    selectedWeaponRef.current = selectedWeapon;
-  }, [selectedWeapon]);
+    loadoutRef.current = loadout;
+    activeSlotRef.current = activeSlot;
+    selectedWeaponRef.current = loadout[activeSlot];
+  }, [loadout, activeSlot]);
 
   useEffect(() => {
-    setSelectedWeapon(equippedWeaponId);
-  }, [equippedWeaponId]);
+    ammoBySlotRef.current = ammoBySlot;
+    ammoRef.current = ammoBySlot[activeSlot];
+  }, [ammoBySlot, activeSlot]);
+
+  useEffect(() => {
+    smokesRef.current = smokes;
+  }, [smokes]);
+
+  const setActiveAmmo = useCallback((nextVal: number) => {
+    const slot = activeSlotRef.current;
+    ammoRef.current = nextVal;
+    const nextPair: [number, number] = [ammoBySlotRef.current[0], ammoBySlotRef.current[1]];
+    nextPair[slot] = nextVal;
+    ammoBySlotRef.current = nextPair;
+    setAmmoBySlot(nextPair);
+  }, []);
 
   const stopCamera = useCallback(() => {
     if (streamRef.current) {
@@ -515,6 +541,8 @@ export function ZombieBattleScreen({
       if (autoFireTimerRef.current !== null) window.clearInterval(autoFireTimerRef.current);
       if (holdFireTimerRef.current !== null) window.clearTimeout(holdFireTimerRef.current);
       if (levelClearTimerRef.current !== null) window.clearTimeout(levelClearTimerRef.current);
+      throwTimersRef.current.forEach((t) => window.clearTimeout(t));
+      throwTimersRef.current = [];
       soundEngine.stopGunshot();
       soundEngine.stopBossVoice();
     };
@@ -522,6 +550,8 @@ export function ZombieBattleScreen({
 
   const stopAutoFire = useCallback(() => {
     autoFiringRef.current = false;
+    fireBtnPointerRef.current = null;
+    setFirePressed(false);
     if (holdFireTimerRef.current !== null) {
       window.clearTimeout(holdFireTimerRef.current);
       holdFireTimerRef.current = null;
@@ -744,6 +774,12 @@ export function ZombieBattleScreen({
       setZombies([]);
       setZombiesRemainingInWave(plan.queue.length + 1);
       setPlayerHp(nextHp);
+      setFragCount((c) => (keepHp ? Math.min(4, c + 1) : 3));
+      setSmokeCount((c) => (keepHp ? Math.min(4, c + 1) : 3));
+      setFlights([]);
+      setExplosions([]);
+      setSmokes([]);
+      smokesRef.current = [];
       clearTargetLock();
       runPhaseRef.current = 'playing';
       setRunPhase('playing');
@@ -843,6 +879,9 @@ export function ZombieBattleScreen({
         let attacker: ZombieEntity | null = null;
         const nextList: ZombieEntity[] = [];
 
+        const activeSmokes = smokesRef.current.filter((s) => nowMs < s.endsAtMs);
+        const vwNow = window.innerWidth;
+        const vhNow = window.innerHeight;
         for (const z of zombiesRef.current) {
           if (z.dying) {
             const dyingLife = z.isBoss ? 720 : 380;
@@ -851,8 +890,21 @@ export function ZombieBattleScreen({
             }
             continue;
           }
-          z.z = Math.min(1, z.z + z.speed * dtSec);
-          if (z.z >= 0.96 && nowMs - z.lastAttackMs >= z.attackCooldownMs) {
+          // Smoke gas slows & blinds zombies caught inside the billowing cloud!
+          let inSmoke = false;
+          if (activeSmokes.length > 0) {
+            const box = getZombieScreenBox(z, nowMs, vwNow, vhNow, digitalScaleRef.current, panRef.current.x, panRef.current.y);
+            const zxPct = (box.centerX / Math.max(1, vwNow)) * 100;
+            const zyPct = ((box.top + box.height * 0.5) / Math.max(1, vhNow)) * 100;
+            for (const s of activeSmokes) {
+              if (Math.hypot(zxPct - s.xPct, zyPct - s.yPct) <= s.radiusPct) {
+                inSmoke = true;
+                break;
+              }
+            }
+          }
+          z.z = Math.min(1, z.z + z.speed * (inSmoke ? 0.28 : 1) * dtSec);
+          if (!inSmoke && z.z >= 0.96 && nowMs - z.lastAttackMs >= z.attackCooldownMs) {
             z.lastAttackMs = nowMs;
             dmgTaken += z.attackDmg;
             attacker = z;
@@ -982,8 +1034,9 @@ export function ZombieBattleScreen({
 
   const triggerReload = useCallback(
     (forceWeaponId?: PvpWeaponId) => {
+      const slot = activeSlotRef.current;
       const w = PVP_WEAPONS[forceWeaponId ?? selectedWeaponRef.current];
-      if (reloadingRef.current || ammoRef.current >= w.magSize) return;
+      if (reloadingRef.current || ammoBySlotRef.current[slot] >= w.magSize) return;
       reloadingRef.current = true;
       setReloading(true);
       setReloadKey((k) => k + 1);
@@ -991,29 +1044,24 @@ export function ZombieBattleScreen({
       soundEngine.playReload(w.id, w.reloadMs);
       clearReloadTimer();
       reloadTimerRef.current = window.setTimeout(() => {
-        ammoRef.current = w.magSize;
-        setAmmo(w.magSize);
+        if (activeSlotRef.current === slot) {
+          setActiveAmmo(w.magSize);
+        } else {
+          const nextPair: [number, number] = [ammoBySlotRef.current[0], ammoBySlotRef.current[1]];
+          nextPair[slot] = w.magSize;
+          ammoBySlotRef.current = nextPair;
+          setAmmoBySlot(nextPair);
+        }
         reloadingRef.current = false;
         setReloading(false);
         reloadTimerRef.current = null;
       }, w.reloadMs);
     },
-    [clearReloadTimer]
+    [clearReloadTimer, setActiveAmmo]
   );
 
-  const handleSelectWeapon = useCallback(
+  const syncScopeForWeapon = useCallback(
     (weaponId: PvpWeaponId) => {
-      if (!unlockedWeapons.includes(weaponId)) return;
-      stopAutoFire();
-      clearReloadTimer();
-      reloadingRef.current = false;
-      setReloading(false);
-      setSelectedWeapon(weaponId);
-      selectedWeaponRef.current = weaponId;
-      const spec = PVP_WEAPONS[weaponId];
-      ammoRef.current = spec.magSize;
-      setAmmo(spec.magSize);
-      onEquipWeapon(weaponId);
       if (!hasScopeAttached(profile, weaponId) && scopeActiveRef.current) {
         scopeActiveRef.current = false;
         setScopeActive(false);
@@ -1025,7 +1073,61 @@ export function ZombieBattleScreen({
         applyCameraZoom(Math.min(zoomRef.current, nextMax), nextMax);
       }
     },
-    [applyCameraZoom, clearReloadTimer, onEquipWeapon, profile, stopAutoFire, unlockedWeapons]
+    [applyCameraZoom, profile]
+  );
+
+  const handleSwitchSlot = useCallback(
+    (slot: 0 | 1) => {
+      if (slot === activeSlotRef.current) return;
+      stopAutoFire();
+      clearReloadTimer();
+      reloadingRef.current = false;
+      setReloading(false);
+      const nextWeaponId = loadoutRef.current[slot];
+      activeSlotRef.current = slot;
+      selectedWeaponRef.current = nextWeaponId;
+      ammoRef.current = ammoBySlotRef.current[slot];
+      setActiveSlot(slot);
+      lastFireMsRef.current = 0;
+      soundEngine.unlock();
+      soundEngine.playWeaponSelectClick(nextWeaponId);
+      onEquipWeapon(nextWeaponId);
+      syncScopeForWeapon(nextWeaponId);
+    },
+    [clearReloadTimer, onEquipWeapon, stopAutoFire, syncScopeForWeapon]
+  );
+
+  const handleAssignSlot = useCallback(
+    (slot: 0 | 1, weaponId: PvpWeaponId) => {
+      if (!unlockedWeapons.includes(weaponId)) return;
+      stopAutoFire();
+      clearReloadTimer();
+      reloadingRef.current = false;
+      setReloading(false);
+      const nextLoadout = assignWeaponLoadoutSlot(profile, slot, weaponId);
+      loadoutRef.current = nextLoadout;
+      setLoadout(nextLoadout);
+      const nextAmmo: [number, number] = [
+        PVP_WEAPONS[nextLoadout[0]].magSize,
+        PVP_WEAPONS[nextLoadout[1]].magSize,
+      ];
+      ammoBySlotRef.current = nextAmmo;
+      setAmmoBySlot(nextAmmo);
+      activeSlotRef.current = slot;
+      selectedWeaponRef.current = nextLoadout[slot];
+      ammoRef.current = nextAmmo[slot];
+      setActiveSlot(slot);
+      onEquipWeapon(nextLoadout[slot]);
+      syncScopeForWeapon(nextLoadout[slot]);
+    },
+    [clearReloadTimer, onEquipWeapon, profile, stopAutoFire, syncScopeForWeapon, unlockedWeapons]
+  );
+
+  const handleSelectWeapon = useCallback(
+    (weaponId: PvpWeaponId) => {
+      handleAssignSlot(activeSlotRef.current, weaponId);
+    },
+    [handleAssignSlot]
   );
 
   const handleToggleScope = useCallback(() => {
@@ -1076,8 +1178,7 @@ export function ZombieBattleScreen({
 
     lastFireMsRef.current = now;
     const nextAmmo = ammoRef.current - 1;
-    ammoRef.current = nextAmmo;
-    setAmmo(nextAmmo);
+    setActiveAmmo(nextAmmo);
 
     const shotX = aimPosRef.current.xPct;
     const shotY = aimPosRef.current.yPct;
@@ -1276,11 +1377,205 @@ export function ZombieBattleScreen({
     triggerHeadshotBanner,
     triggerReload,
     triggerShake,
+    setActiveAmmo,
   ]);
 
   useEffect(() => {
     handleFireRef.current = handleFire;
   }, [handleFire]);
+
+  // Frag Bomb splash detonation across all zombies & bosses near target
+  const detonateFrag = useCallback(
+    (blastXPct: number, blastYPct: number) => {
+      if (runPhaseRef.current !== 'playing') return;
+      const expId = vfxIdRef.current++;
+      setExplosions((prev) => [
+        ...prev.slice(-2),
+        { id: expId, xPct: blastXPct, yPct: blastYPct, startedAtMs: Date.now() },
+      ]);
+      const rmTimer = window.setTimeout(() => {
+        setExplosions((prev) => prev.filter((ex) => ex.id !== expId));
+      }, 1250);
+      throwTimersRef.current.push(rmTimer);
+
+      soundEngine.playFragExplosion();
+      triggerShake();
+      if (settings.vibrationEnabled && navigator.vibrate) {
+        navigator.vibrate([120, 40, 80]);
+      }
+
+      const now = Date.now();
+      const vwNow = Math.max(1, window.innerWidth);
+      const vhNow = Math.max(1, window.innerHeight);
+      const BLAST_RADIUS_PCT = 30;
+      let hitCount = 0;
+
+      for (const z of zombiesRef.current) {
+        if (z.dying) continue;
+        const box = getZombieScreenBox(z, now, vwNow, vhNow, digitalScaleRef.current, panRef.current.x, panRef.current.y);
+        const zxPct = (box.centerX / vwNow) * 100;
+        const zyPct = ((box.top + box.height * 0.5) / vhNow) * 100;
+        const dist = Math.hypot(zxPct - blastXPct, zyPct - blastYPct);
+        if (dist > BLAST_RADIUS_PCT) continue;
+
+        hitCount += 1;
+        const falloff = Math.max(0.45, 1 - dist / (BLAST_RADIUS_PCT * 1.15));
+        const dmg = Math.round((z.isBoss ? 220 : 185) * falloff);
+        z.hp = Math.max(0, z.hp - dmg);
+        z.hitFlashUntil = now + 220;
+        // Blast shockwave pushes zombies back!
+        z.z = Math.max(0.1, z.z - (z.isBoss ? 0.14 : 0.28));
+
+        const primaryTone: 'crimson' | 'toxic' =
+          z.kind === 'bloater' || z.bossVariant === 'venom_titan' ? 'toxic' : 'crimson';
+        spawnBloodBurst(zxPct, zyPct, true, 'shotgun', primaryTone, true);
+
+        if (z.hp <= 0) {
+          z.dying = true;
+          z.dyingAt = now;
+          const reward = z.coinReward + 15;
+          killCoinsRef.current += reward;
+          setKillCoins(killCoinsRef.current);
+          setKills((k) => k + 1);
+          pushPop(
+            z.isBoss ? `BOOM! BOSS +${reward}` : `BOOM +${reward}`,
+            '#FFD066',
+            zxPct,
+            Math.max(14, zyPct - 6)
+          );
+          if (z.isBoss && z.bossVariant) {
+            soundEngine.playBossSound(z.bossVariant, 'death');
+          } else {
+            soundEngine.playZombieSound(z.kind, 'death');
+          }
+        } else {
+          pushPop(`-${dmg}`, '#FB923C', zxPct, Math.max(14, zyPct - 5));
+        }
+      }
+
+      if (hitCount > 0) {
+        setHitmarker('crit');
+        window.setTimeout(() => setHitmarker('none'), 260);
+        setZombies(zombiesRef.current.map((z) => ({ ...z })));
+      }
+    },
+    [pushPop, settings.vibrationEnabled, spawnBloodBurst, triggerShake]
+  );
+
+  const handleThrowFrag = useCallback(() => {
+    if (cameraState !== 'live' || runPhaseRef.current !== 'playing' || armoryOpenRef.current) return;
+    if (fragCount <= 0 || throwCooldown) return;
+    soundEngine.unlock();
+    soundEngine.playPinPull();
+    setFragCount((c) => Math.max(0, c - 1));
+    setThrowCooldown(true);
+    setHintVisible(false);
+
+    const toXPct = aimPosRef.current.xPct;
+    const toYPct = aimPosRef.current.yPct;
+    const fid = vfxIdRef.current++;
+    const now = Date.now();
+    setFlights((prev) => [
+      ...prev,
+      {
+        id: fid,
+        kind: 'frag',
+        fromXPct: 22,
+        fromYPct: 82,
+        toXPct,
+        toYPct,
+        startedAtMs: now,
+        durationMs: FRAG_FLIGHT_MS,
+        fuseEndMs: now + FRAG_FLIGHT_MS + FRAG_FUSE_MS,
+      },
+    ]);
+
+    const t1 = window.setTimeout(() => soundEngine.playThrowWhoosh(), 80);
+    const t2 = window.setTimeout(() => soundEngine.playGrenadeBounce(), FRAG_FLIGHT_MS - 30);
+    const t3 = window.setTimeout(() => soundEngine.playFragFuseBeep(false), FRAG_FLIGHT_MS + 40);
+    const t4 = window.setTimeout(() => soundEngine.playFragFuseBeep(true), FRAG_FLIGHT_MS + 250);
+    const t5 = window.setTimeout(() => {
+      setFlights((prev) => prev.filter((f) => f.id !== fid));
+      detonateFrag(toXPct, toYPct);
+    }, FRAG_FLIGHT_MS + FRAG_FUSE_MS);
+    const t6 = window.setTimeout(() => setThrowCooldown(false), THROW_COOLDOWN_MS);
+    throwTimersRef.current.push(t1, t2, t3, t4, t5, t6);
+  }, [cameraState, detonateFrag, fragCount, throwCooldown]);
+
+  const handleThrowSmoke = useCallback(() => {
+    if (cameraState !== 'live' || runPhaseRef.current !== 'playing' || armoryOpenRef.current) return;
+    if (smokeCount <= 0 || throwCooldown) return;
+    soundEngine.unlock();
+    soundEngine.playPinPull();
+    setSmokeCount((c) => Math.max(0, c - 1));
+    setThrowCooldown(true);
+    setHintVisible(false);
+
+    const toXPct = aimPosRef.current.xPct;
+    const toYPct = aimPosRef.current.yPct;
+    const fid = vfxIdRef.current++;
+    const now = Date.now();
+    setFlights((prev) => [
+      ...prev,
+      {
+        id: fid,
+        kind: 'smoke',
+        fromXPct: 26,
+        fromYPct: 82,
+        toXPct,
+        toYPct,
+        startedAtMs: now,
+        durationMs: SMOKE_FLIGHT_MS,
+      },
+    ]);
+
+    const t1 = window.setTimeout(() => soundEngine.playThrowWhoosh(), 70);
+    const t2 = window.setTimeout(() => soundEngine.playGrenadeBounce(), SMOKE_FLIGHT_MS - 30);
+    const t3 = window.setTimeout(() => {
+      setFlights((prev) => prev.filter((f) => f.id !== fid));
+      soundEngine.playSmokePopAndHiss();
+      const sid = vfxIdRef.current++;
+      const deployAt = Date.now();
+      const cloud: ActiveSmokeCloud = {
+        id: sid,
+        xPct: toXPct,
+        yPct: toYPct,
+        radiusPct: 26,
+        startedAtMs: deployAt,
+        endsAtMs: deployAt + SMOKE_CLOUD_DURATION_MS,
+      };
+      setSmokes((prev) => [...prev.slice(-2), cloud]);
+      pushPop('SMOKE OUT', '#E2E8F0', toXPct, Math.max(18, toYPct - 8));
+      const rm = window.setTimeout(() => {
+        setSmokes((prev) => prev.filter((s) => s.id !== sid));
+      }, SMOKE_CLOUD_DURATION_MS + 100);
+      throwTimersRef.current.push(rm);
+    }, SMOKE_FLIGHT_MS);
+    const t4 = window.setTimeout(() => setThrowCooldown(false), THROW_COOLDOWN_MS);
+    throwTimersRef.current.push(t1, t2, t3, t4);
+  }, [cameraState, pushPop, smokeCount, throwCooldown]);
+
+  const handleFireBtnStart = useCallback((pointerId: number) => {
+    if (cameraState !== 'live' || runPhaseRef.current !== 'playing' || armoryOpenRef.current) return;
+    soundEngine.unlock();
+    setHintVisible(false);
+    stopAutoFire();
+    fireBtnPointerRef.current = pointerId;
+    setFirePressed(true);
+    const gun = PVP_WEAPONS[selectedWeaponRef.current];
+    handleFireRef.current();
+    if (gun.auto) {
+      autoFiringRef.current = true;
+      autoFireTimerRef.current = window.setInterval(() => {
+        handleFireRef.current();
+      }, gun.fireIntervalMs);
+    }
+  }, [cameraState, stopAutoFire]);
+
+  const handleFireBtnEnd = useCallback((pointerId: number) => {
+    if (fireBtnPointerRef.current !== null && fireBtnPointerRef.current !== pointerId) return;
+    stopAutoFire();
+  }, [stopAutoFire]);
 
   const handleRestart = useCallback(
     (startAtLevel = 1) => {
@@ -1291,13 +1586,18 @@ export function ZombieBattleScreen({
       coinsAwardedRef.current = false;
       killCoinsRef.current = 0;
       reloadingRef.current = false;
-      ammoRef.current = PVP_WEAPONS[selectedWeaponRef.current].magSize;
+      const resetPair: [number, number] = [
+        PVP_WEAPONS[loadoutRef.current[0]].magSize,
+        PVP_WEAPONS[loadoutRef.current[1]].magSize,
+      ];
+      ammoBySlotRef.current = resetPair;
+      ammoRef.current = resetPair[activeSlotRef.current];
 
       setKills(0);
       setHeadshots(0);
       setKillCoins(0);
       setBossesDefeated(0);
-      setAmmo(ammoRef.current);
+      setAmmoBySlot(resetPair);
       setReloading(false);
       setBloodBursts([]);
       setTracers([]);
@@ -1309,12 +1609,14 @@ export function ZombieBattleScreen({
     [clearReloadTimer, startLevel, stopAutoFire]
   );
 
-  // Full-screen drag-to-aim & tap/hold-to-fire surface
+  // PURE PUBG-style full-screen drag-to-aim (NO tap-to-shoot, NO tap-to-lock zombies!)
+  // Multi-touch safe: ignores fingers pressing Fire/Bomb/Gas/Reload/Scope/Slot buttons
   const handleArenaPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (cameraState !== 'live' || runPhase !== 'playing' || armoryOpen) return;
+    if (e.pointerId === fireBtnPointerRef.current) return;
+    if (gestureRef.current.pointerId !== null) return;
     soundEngine.unlock();
     e.currentTarget.setPointerCapture(e.pointerId);
-    stopAutoFire();
     gestureRef.current = {
       pointerId: e.pointerId,
       startX: e.clientX,
@@ -1324,70 +1626,29 @@ export function ZombieBattleScreen({
       startTime: Date.now(),
       moved: false,
     };
-
-    const gun = PVP_WEAPONS[selectedWeaponRef.current];
-    if (gun.auto) {
-      const startX = e.clientX;
-      const startY = e.clientY;
-      holdFireTimerRef.current = window.setTimeout(() => {
-        holdFireTimerRef.current = null;
-        if (gestureRef.current.pointerId === null || gestureRef.current.moved) return;
-        const tapped = findZombieAtPoint(
-          zombiesRef.current,
-          startX,
-          startY,
-          Date.now(),
-          window.innerWidth,
-          window.innerHeight,
-          digitalScaleRef.current,
-          panRef.current.x,
-          panRef.current.y,
-          gun.aimTolerancePx
-        );
-        if (tapped) {
-          const nextLock = { id: tapped.zombie.id, zone: tapped.zone };
-          lockedTargetRef.current = nextLock;
-          setLockedTarget(nextLock);
-          snapAimToZombieBox(tapped.box, tapped.zone);
-        }
-        autoFiringRef.current = true;
-        setHintVisible(false);
-        handleFireRef.current();
-        autoFireTimerRef.current = window.setInterval(() => {
-          handleFireRef.current();
-        }, gun.fireIntervalMs);
-      }, AUTO_HOLD_DELAY_MS);
-    }
   };
 
   const handleArenaPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const g = gestureRef.current;
     if (g.pointerId !== e.pointerId) return;
-    const totalDist = Math.hypot(e.clientX - g.startX, e.clientY - g.startY);
-    if (!autoFiringRef.current && totalDist > TAP_MOVE_THRESHOLD_PX) {
+    const dx = e.clientX - g.lastX;
+    const dy = e.clientY - g.lastY;
+    if (!g.moved && Math.hypot(e.clientX - g.startX, e.clientY - g.startY) > 3) {
       g.moved = true;
       setHintVisible(false);
       clearTargetLock();
-      if (holdFireTimerRef.current !== null) {
-        window.clearTimeout(holdFireTimerRef.current);
-        holdFireTimerRef.current = null;
-      }
     }
-    if (g.moved || autoFiringRef.current) {
-      const dx = e.clientX - g.lastX;
-      const dy = e.clientY - g.lastY;
-      const w = Math.max(1, window.innerWidth);
-      const h = Math.max(1, window.innerHeight);
-      const zoomDamp = 1 / Math.min(3.2, 0.72 + zoomRef.current * 0.35);
-      if (scopeActiveRef.current && digitalScale > 1.04) {
-        clampAndSetPan(panRef.current.x + dx * 0.95, panRef.current.y + dy * 0.95);
-      } else {
-        const sens = (autoFiringRef.current ? 1.0 : 1.25) * zoomDamp;
-        updateAim({
-          xPct: aimPosRef.current.xPct + (dx / w) * 100 * sens,
-          yPct: aimPosRef.current.yPct + (dy / h) * 100 * sens,
-        });
-      }
+    const w = Math.max(1, window.innerWidth);
+    const h = Math.max(1, window.innerHeight);
+    const zoomDamp = 1 / Math.min(3.2, 0.72 + zoomRef.current * 0.35);
+    if (scopeActiveRef.current && digitalScale > 1.04) {
+      clampAndSetPan(panRef.current.x + dx * 0.95, panRef.current.y + dy * 0.95);
+    } else {
+      const sens = (autoFiringRef.current ? 1.05 : 1.32) * zoomDamp;
+      updateAim({
+        xPct: aimPosRef.current.xPct + (dx / w) * 100 * sens,
+        yPct: aimPosRef.current.yPct + (dy / h) * 100 * sens,
+      });
     }
     g.lastX = e.clientX;
     g.lastY = e.clientY;
@@ -1396,48 +1657,8 @@ export function ZombieBattleScreen({
   const handleArenaPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     const g = gestureRef.current;
     if (g.pointerId !== e.pointerId) return;
-    const elapsed = Date.now() - g.startTime;
-    const wasSpraying = autoFiringRef.current;
-    const wasTap = !wasSpraying && !g.moved && elapsed <= TAP_MAX_DURATION_MS;
-    stopAutoFire();
     g.pointerId = null;
     g.moved = false;
-    if (wasTap) {
-      setHintVisible(false);
-      const gun = PVP_WEAPONS[selectedWeaponRef.current];
-      const hit = findZombieAtPoint(
-        zombiesRef.current,
-        e.clientX,
-        e.clientY,
-        Date.now(),
-        window.innerWidth,
-        window.innerHeight,
-        digitalScaleRef.current,
-        panRef.current.x,
-        panRef.current.y,
-        gun.aimTolerancePx
-      );
-      if (hit) {
-        const prev = lockedTargetRef.current;
-        const isNewLock = !prev || prev.id !== hit.zombie.id || prev.zone !== hit.zone;
-        const nextLock = { id: hit.zombie.id, zone: hit.zone };
-        lockedTargetRef.current = nextLock;
-        setLockedTarget(nextLock);
-        const aimPct = snapAimToZombieBox(hit.box, hit.zone);
-        if (isNewLock) {
-          pushPop(
-            hit.zone === 'head' ? 'HEAD LOCK' : 'LOCKED',
-            hit.zone === 'head' ? '#FFD066' : '#F87171',
-            aimPct.xPct,
-            Math.max(12, aimPct.yPct - 8)
-          );
-          if (settings.vibrationEnabled && navigator.vibrate) {
-            navigator.vibrate(18);
-          }
-        }
-      }
-      handleFire();
-    }
   };
 
   const vw = typeof window !== 'undefined' ? window.innerWidth : 800;
@@ -1635,6 +1856,9 @@ export function ZombieBattleScreen({
 
       {/* Weapon-matched arterial blood splatter bursts */}
       <BloodSplatterLayer bursts={bloodBursts} sparks={[]} />
+
+      {/* Frag grenade flights, explosions & PUBG-style billowing smoke clouds */}
+      <ThrowablesVfxLayer flights={flights} explosions={explosions} smokes={smokes} />
 
       {/* Incoming zombie claw damage vignette */}
       <SelfBloodOverlay hitIntensity={selfHitFlash} hpRatio={playerHp / PLAYER_MAX_HP} />
@@ -1920,63 +2144,55 @@ export function ZombieBattleScreen({
 
       {/* Subtle one-time control hint */}
       {cameraState === 'live' && runPhase === 'playing' && hintVisible && (
-        <div className="pointer-events-none fixed bottom-20 left-1/2 z-[32] -translate-x-1/2 rounded-xl bg-[#0B0D16]/75 px-3 py-1 text-[10px] font-bold text-[#E5E7EB]">
-          Tap a zombie to lock · Drag to aim · {activeWeapon.auto ? 'Hold to spray' : 'Tap to shoot'}
+        <div className="pointer-events-none fixed bottom-20 left-1/2 z-[32] -translate-x-1/2 whitespace-nowrap rounded-xl bg-[#0B0D16]/78 px-3 py-1 text-[10px] font-bold text-[#E5E7EB]">
+          Drag anywhere to aim · Press FIRE to shoot · BOM / GAS
         </div>
       )}
 
-      {/* Bottom Compact Weapon HUD */}
+      {/* PUBG-style Bottom Controls: Bomb & Smoke Left · Dual Weapon Switcher Center · Scope/Reload/FIRE Right */}
       {cameraState === 'live' && runPhase === 'playing' && (
         <footer className="pointer-events-none fixed inset-x-0 bottom-0 z-[34] flex items-end justify-between gap-2 px-3 pb-2.5 pb-safe px-safe sm:px-5">
-          {/* Scope + Reload + Ammo */}
-          <div className="pointer-events-auto flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={handleToggleScope}
-              className={`inline-flex h-10 items-center gap-1 rounded-xl border px-3 text-xs font-extrabold active:scale-95 ${
-                scopeActive
-                  ? 'border-[#38BDF8] bg-[#0284C7]/55 text-white'
-                  : weaponHasScope
-                  ? 'border-[#38BDF8]/45 bg-[#0B0D16]/82 text-[#7DD3FC]'
-                  : 'border-white/15 bg-[#0B0D16]/82 text-[#9CA6C2]'
-              }`}
-            >
-              <Crosshair className="h-4 w-4" />
-              <span>
-                {scopeActive
-                  ? `${zoom.toFixed(1)}×`
-                  : weaponHasScope
-                  ? `${activeWeapon.scopeMaxZoom}× Scope`
-                  : `+${activeWeapon.scopeMaxZoom}× Scope`}
+          {/* Left: Throwables (Frag Bomb & Smoke Gas) + Compact Kill Counter */}
+          <div className="flex flex-col items-start gap-1.5">
+            <div className="pointer-events-none flex items-center gap-2 rounded-lg border border-white/12 bg-[#0B0D16]/78 px-2 py-0.5 text-[10px] font-extrabold md:hidden">
+              <span className="inline-flex items-center gap-1 text-[#FCA5A5] tabular-nums">
+                <Skull className="h-3 w-3" />
+                {kills}
               </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => triggerReload()}
-              disabled={reloading || ammo >= activeWeapon.magSize}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/15 bg-[#0B0D16]/82 px-3 font-mono text-xs font-extrabold text-white active:scale-95 disabled:opacity-60"
-            >
-              <RotateCcw className={`h-3.5 w-3.5 ${reloading ? 'animate-spin text-[#38BDF8]' : 'text-[#FFD066]'}`} />
-              <span className="tabular-nums">
-                {reloading ? 'RELOAD' : `${ammo}/${activeWeapon.magSize}`}
-              </span>
-            </button>
-
-            <div className="hidden rounded-xl border border-white/12 bg-[#0B0D16]/75 px-2.5 py-2 text-[10px] font-bold uppercase tracking-wide text-[#FFD066] sm:block">
-              {activeWeapon.shortName}
+              <span className="text-white/25">·</span>
+              <span className="text-[#CBD2E6] tabular-nums">{zombiesRemainingInWave}</span>
             </div>
+            <ThrowableButtons
+              fragCount={fragCount}
+              smokeCount={smokeCount}
+              cooldownActive={throwCooldown}
+              onThrowFrag={handleThrowFrag}
+              onThrowSmoke={handleThrowSmoke}
+            />
           </div>
 
-          {/* Mobile compact kill counter */}
-          <div className="pointer-events-none flex items-center gap-2 rounded-xl border border-white/12 bg-[#0B0D16]/78 px-2.5 py-1.5 text-[11px] font-extrabold md:hidden">
-            <span className="inline-flex items-center gap-1 text-[#FCA5A5] tabular-nums">
-              <Skull className="h-3.5 w-3.5" />
-              {kills}
-            </span>
-            <span className="text-white/25">·</span>
-            <span className="text-[#CBD2E6] tabular-nums">{zombiesRemainingInWave}</span>
-          </div>
+          {/* Center: Dual Weapon Slot Switcher (Slot 1 & Slot 2 with independent mag ammo) */}
+          <DualWeaponBar
+            loadout={loadout}
+            activeSlot={activeSlot}
+            ammoBySlot={ammoBySlot}
+            reloading={reloading}
+            onSelectSlot={handleSwitchSlot}
+          />
+
+          {/* Right: Dedicated PUBG FIRE Thumb Cluster (Scope + Reload + Big FIRE Button) */}
+          <PubgFireCluster
+            firing={firePressed}
+            reloading={reloading}
+            auto={activeWeapon.auto}
+            scopeActive={scopeActive}
+            scopeLabel={`${activeWeapon.scopeMaxZoom}×`}
+            weaponHasScope={weaponHasScope}
+            onFireStart={handleFireBtnStart}
+            onFireEnd={handleFireBtnEnd}
+            onReload={() => triggerReload()}
+            onToggleScope={handleToggleScope}
+          />
         </footer>
       )}
 
@@ -2023,21 +2239,30 @@ export function ZombieBattleScreen({
         </div>
       )}
 
-      {/* Gun Shop Modal */}
+      {/* Gun Shop Modal (assign Slot 1 & Slot 2 guns, buy guns & scopes) */}
       {armoryOpen && (
         <WeaponArmoryModal
           selectedId={selectedWeapon}
           unlockedIds={unlockedWeapons}
           attachedScopes={attachedScopes}
           coins={profile.totalCoins}
+          loadout={loadout}
+          onSelectSlot={handleAssignSlot}
           onSelect={handleSelectWeapon}
           onBuy={(id) => {
             const ok = onBuyWeapon(id);
             if (ok) {
-              setSelectedWeapon(id);
+              const slot = activeSlotRef.current;
+              const nextLoadout: [PvpWeaponId, PvpWeaponId] = [loadoutRef.current[0], loadoutRef.current[1]];
+              nextLoadout[slot] = id;
+              loadoutRef.current = nextLoadout;
+              setLoadout(nextLoadout);
+              const nextPair: [number, number] = [ammoBySlotRef.current[0], ammoBySlotRef.current[1]];
+              nextPair[slot] = PVP_WEAPONS[id].magSize;
+              ammoBySlotRef.current = nextPair;
+              setAmmoBySlot(nextPair);
               selectedWeaponRef.current = id;
-              ammoRef.current = PVP_WEAPONS[id].magSize;
-              setAmmo(ammoRef.current);
+              ammoRef.current = nextPair[slot];
             }
             return ok;
           }}

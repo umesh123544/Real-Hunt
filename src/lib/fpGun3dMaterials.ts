@@ -172,36 +172,88 @@ function makeWeaponDecal(
         ctx.fillStyle = bgHex;
         ctx.fillRect(0, 0, w, h);
         // Subtle brushed horizontal lines matching receiver finish
-        for (let i = 0; i < 180; i++) {
-          ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.06)';
+        for (let i = 0; i < 190; i++) {
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.065)';
           ctx.fillRect(0, Math.random() * h, w, 1);
         }
-        // Subtle recessed etched border
-        ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+        // Subtle recessed etched border + top bevel glint
+        ctx.strokeStyle = 'rgba(255,255,255,0.16)';
         ctx.lineWidth = 2;
         ctx.strokeRect(10, 10, w - 20, h - 20);
+        ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(12, 12);
+        ctx.lineTo(w - 12, 12);
+        ctx.stroke();
+        // Micro corner edge-wear chipping
+        for (let i = 0; i < 18; i++) {
+          const ex = i % 2 === 0 ? 8 + Math.random() * 24 : w - 32 + Math.random() * 24;
+          const ey = i < 9 ? 8 + Math.random() * 12 : h - 20 + Math.random() * 12;
+          ctx.fillStyle = 'rgba(226,232,240,0.22)';
+          ctx.fillRect(ex, ey, 3 + Math.random() * 6, 1.5);
+        }
+        // 4 machined corner hex/Torx screw indents
+        [[18, 18], [w - 18, 18], [18, h - 18], [w - 18, h - 18]].forEach(([sx, sy]) => {
+          ctx.fillStyle = 'rgba(15,23,42,0.85)';
+          ctx.beginPath();
+          ctx.arc(sx, sy, 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(203,213,225,0.5)';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(226,232,240,0.45)';
+          ctx.fillRect(sx - 2.4, sy - 0.8, 4.8, 1.6);
+        });
         // Crisp laser-etched typography
-        ctx.fillStyle = 'rgba(232,238,248,0.88)';
+        ctx.fillStyle = 'rgba(238,242,250,0.92)';
         ctx.font = 'bold 34px monospace';
-        ctx.fillText(title, 26, 56);
-        ctx.fillStyle = 'rgba(182,192,208,0.78)';
-        ctx.font = 'bold 22px monospace';
-        ctx.fillText(caliber, 26, 86);
-        ctx.fillStyle = 'rgba(148,163,184,0.7)';
-        ctx.font = '18px monospace';
-        ctx.fillText(serial, 26, 110);
-        // Proof mark & selector fire indicator dot
+        ctx.fillText(title, 30, 52);
+        ctx.fillStyle = 'rgba(186,198,214,0.82)';
+        ctx.font = 'bold 21px monospace';
+        ctx.fillText(caliber, 30, 80);
+        ctx.fillStyle = 'rgba(148,163,184,0.75)';
+        ctx.font = '16px monospace';
+        ctx.fillText(serial, 30, 102);
+        // Micro mil-spec UID barcode strip along lower-middle edge
+        let bx = 212;
+        for (let i = 0; i < 24; i++) {
+          const bw = i % 3 === 0 ? 3.5 : i % 2 === 0 ? 2 : 1;
+          if (i % 4 !== 1) {
+            ctx.fillStyle = 'rgba(226,232,240,0.55)';
+            ctx.fillRect(bx, 88, bw, 18);
+          }
+          bx += bw + 1.8;
+        }
+        // Proof mark & crisp SAFE / SEMI / AUTO selector dots
         ctx.fillStyle = '#ef4444';
         ctx.beginPath();
-        ctx.arc(w - 54, 52, 16, 0, Math.PI * 2);
+        ctx.arc(w - 60, 44, 15, 0, Math.PI * 2);
         ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
         ctx.fillStyle = '#f8fafc';
-        ctx.font = 'bold 22px monospace';
+        ctx.font = 'bold 20px monospace';
         ctx.textAlign = 'center';
-        ctx.fillText('F', w - 54, 60);
+        ctx.fillText('F', w - 60, 51);
+        // Selector pip dots
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(w - 86, 76, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.arc(w - 60, 76, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#e2e8f0';
+        ctx.beginPath();
+        ctx.arc(w - 34, 76, 4.5, 0, Math.PI * 2);
+        ctx.fill();
         ctx.fillStyle = '#cbd5e1';
-        ctx.font = 'bold 16px monospace';
-        ctx.fillText('SAFE', w - 54, 98);
+        ctx.font = 'bold 12px monospace';
+        ctx.fillText('A   1   S', w - 60, 96);
+        ctx.textAlign = 'start';
       },
       1,
       1,
@@ -269,14 +321,25 @@ export function createGunMaterials(maxAnisotropy = 4): GunMaterialLib {
           ctx.fillStyle = g;
           ctx.fillRect(gx - gr, gy - gr, gr * 2, gr * 2);
         }
+        // Fine CNC directional milling arcs & gun-oil crevice patina
+        ctx.strokeStyle = 'rgba(205,218,236,0.075)';
+        ctx.lineWidth = 0.8;
+        for (let i = 0; i < 36; i++) {
+          const cx = Math.random() * s;
+          const cy = Math.random() * s;
+          const cr = 26 + Math.random() * 68;
+          ctx.beginPath();
+          ctx.arc(cx, cy, cr, Math.random() * Math.PI, Math.random() * Math.PI + 0.9);
+          ctx.stroke();
+        }
         // Fine bright bare-steel handling micro-scratches & edge burnish
-        ctx.strokeStyle = 'rgba(225,235,248,0.24)';
-        ctx.lineWidth = 0.75;
-        for (let i = 0; i < 85; i++) {
+        ctx.strokeStyle = 'rgba(232,240,252,0.28)';
+        ctx.lineWidth = 0.78;
+        for (let i = 0; i < 95; i++) {
           const sx = Math.random() * s;
           const sy = Math.random() * s;
           const a = (Math.random() - 0.5) * 0.55;
-          const l = 10 + Math.random() * 44;
+          const l = 10 + Math.random() * 48;
           ctx.beginPath();
           ctx.moveTo(sx, sy);
           ctx.lineTo(sx + Math.cos(a) * l, sy + Math.sin(a) * l);
@@ -424,8 +487,14 @@ export function createGunMaterials(maxAnisotropy = 4): GunMaterialLib {
           }
           ctx.stroke();
         }
+        // Deep laminated walnut ply banding & warm amber figure
+        for (let i = 0; i < 16; i++) {
+          const py = (i / 16) * s;
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(24,6,2,0.16)' : 'rgba(240,148,72,0.11)';
+          ctx.fillRect(0, py, s, s / 32);
+        }
         for (let i = 0; i < 2200; i++) {
-          ctx.fillStyle = 'rgba(18,5,2,0.3)';
+          ctx.fillStyle = 'rgba(18,5,2,0.34)';
           ctx.fillRect(Math.random() * s, Math.random() * s, 6 + Math.random() * 16, 1);
         }
       },
@@ -1015,19 +1084,19 @@ export function createGunMaterials(maxAnisotropy = 4): GunMaterialLib {
           );
           ctx.stroke();
         });
-        // Warm blood-flow & subtle knuckle flush mottling
-        for (let i = 0; i < 56; i++) {
+        // Warm blood-flow, fingertip capillary blush & subtle knuckle flush mottling
+        for (let i = 0; i < 72; i++) {
           const rx = Math.random() * s;
           const ry = Math.random() * s;
-          const rr = 14 + Math.random() * 44;
+          const rr = 14 + Math.random() * 46;
           const g = ctx.createRadialGradient(rx, ry, 2, rx, ry, rr);
           g.addColorStop(
             0,
             i % 3 === 0
-              ? 'rgba(186,74,58,0.22)'
+              ? 'rgba(196,76,58,0.26)'
               : i % 3 === 1
-              ? 'rgba(252,216,192,0.18)'
-              : 'rgba(148,86,62,0.14)'
+              ? 'rgba(255,220,196,0.2)'
+              : 'rgba(148,84,60,0.16)'
           );
           g.addColorStop(1, 'rgba(0,0,0,0)');
           ctx.fillStyle = g;
@@ -1150,6 +1219,23 @@ export function createGunMaterials(maxAnisotropy = 4): GunMaterialLib {
           ctx.lineTo(c + Math.cos(a) * r2, c + Math.sin(a) * r2);
           ctx.stroke();
         }
+        // Subtle metallic sunburst reflection cone across dial face
+        const sb = ctx.createLinearGradient(0, 0, s, s);
+        sb.addColorStop(0, 'rgba(226,232,240,0.12)');
+        sb.addColorStop(0.5, 'rgba(255,255,255,0)');
+        sb.addColorStop(1, 'rgba(148,163,184,0.1)');
+        ctx.fillStyle = sb;
+        ctx.beginPath();
+        ctx.arc(c, c, c * 0.9, 0, Math.PI * 2);
+        ctx.fill();
+        // Luminous red triangle 12 o'clock bezel pip
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.moveTo(c, c * 0.24);
+        ctx.lineTo(c - 18, c * 0.12);
+        ctx.lineTo(c + 18, c * 0.12);
+        ctx.closePath();
+        ctx.fill();
         // Crisp 12/3/6/9 stencil numerals
         ctx.fillStyle = '#e2e8f0';
         ctx.font = 'bold 42px monospace';
@@ -1397,10 +1483,10 @@ export function createGunMaterials(maxAnisotropy = 4): GunMaterialLib {
         color: 0xcbd2de,
         metalness: 0.9,
         roughness: 0.3,
-        clearcoat: 0.28,
-        clearcoatRoughness: 0.38,
-        anisotropy: 0.55,
-        envMapIntensity: 1.65,
+        clearcoat: 0.32,
+        clearcoatRoughness: 0.34,
+        anisotropy: 0.72,
+        envMapIntensity: 1.72,
       })
     ),
     steelDark: trackMat(
@@ -1515,10 +1601,10 @@ export function createGunMaterials(maxAnisotropy = 4): GunMaterialLib {
         normalMap: woodNormal,
         normalScale: new THREE.Vector2(0.95, 0.95),
         metalness: 0.04,
-        roughness: 0.34,
-        clearcoat: 0.68,
-        clearcoatRoughness: 0.24,
-        envMapIntensity: 1.15,
+        roughness: 0.3,
+        clearcoat: 0.78,
+        clearcoatRoughness: 0.18,
+        envMapIntensity: 1.24,
       })
     ),
     leather: trackMat(

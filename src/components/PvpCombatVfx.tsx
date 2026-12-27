@@ -731,6 +731,8 @@ export interface WeaponArmoryModalProps {
   unlockedIds: PvpWeaponId[];
   attachedScopes: PvpWeaponId[];
   coins: number;
+  loadout?: [PvpWeaponId, PvpWeaponId];
+  onSelectSlot?: (slot: 0 | 1, id: PvpWeaponId) => void;
   onSelect: (id: PvpWeaponId) => void;
   onBuy: (id: PvpWeaponId) => boolean;
   onBuyScope: (id: PvpWeaponId) => boolean;
@@ -763,12 +765,15 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
   unlockedIds,
   attachedScopes,
   coins,
+  loadout,
+  onSelectSlot,
   onSelect,
   onBuy,
   onBuyScope,
   onClose,
 }) => {
   const [inspectedId, setInspectedId] = React.useState<PvpWeaponId>(selectedId);
+  const [targetSlot, setTargetSlot] = React.useState<0 | 1>(0);
   const [notice, setNotice] = React.useState<{ text: string; tone: 'ok' | 'warn' } | null>(null);
   const noticeTimerRef = React.useRef<number | null>(null);
 
@@ -794,9 +799,22 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
   const w = PVP_WEAPONS[inspectedId];
   const owned = unlockedSet.has(inspectedId);
   const active = inspectedId === selectedId && owned;
+  const inSlot1 = Boolean(loadout && loadout[0] === inspectedId && owned);
+  const inSlot2 = Boolean(loadout && loadout[1] === inspectedId && owned);
   const canAfford = coins >= w.price;
   const hasScope = w.builtInScope || scopeSet.has(inspectedId);
   const canAffordScope = coins >= w.scopePrice;
+
+  const equipToSlot = (slot: 0 | 1, id: PvpWeaponId) => {
+    const gun = PVP_WEAPONS[id];
+    if (onSelectSlot) {
+      onSelectSlot(slot, id);
+      showNotice(`${gun.shortName} → Slot ${slot + 1}!`, 'ok');
+    } else {
+      onSelect(id);
+      showNotice(`${gun.shortName} equipped!`, 'ok');
+    }
+  };
 
   const handleCardTap = (id: PvpWeaponId) => {
     const gun = PVP_WEAPONS[id];
@@ -804,8 +822,7 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
     soundEngine.unlock();
     soundEngine.playWeaponSelectClick(id);
     if (unlockedSet.has(id)) {
-      onSelect(id);
-      showNotice(`${gun.shortName} equipped!`, 'ok');
+      equipToSlot(targetSlot, id);
       return;
     }
     if (coins >= gun.price) {
@@ -946,7 +963,9 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
               {PVP_WEAPON_ORDER.map((id) => {
                 const gun = PVP_WEAPONS[id];
                 const isOwned = unlockedSet.has(id);
-                const isEquipped = id === selectedId && isOwned;
+                const isSlot1 = Boolean(loadout && loadout[0] === id && isOwned);
+                const isSlot2 = Boolean(loadout && loadout[1] === id && isOwned);
+                const isEquipped = (loadout ? isSlot1 || isSlot2 : id === selectedId) && isOwned;
                 const isSelected = id === inspectedId;
                 const gunScope = gun.builtInScope || scopeSet.has(id);
 
@@ -967,7 +986,11 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
                   >
                     <div className="flex w-full items-center justify-between gap-0.5 text-[6.5px] font-extrabold uppercase leading-none sm:text-[7px]">
                       <span className="truncate text-[#7E87A3]">{gun.caliber.split(' ')[0]}</span>
-                      {isEquipped ? (
+                      {loadout && (isSlot1 || isSlot2) ? (
+                        <span className={`shrink-0 rounded px-1 py-[1px] text-[#08090F] ${isSlot1 ? 'bg-[#FFD066]' : 'bg-[#38BDF8]'}`}>
+                          {isSlot1 && isSlot2 ? '1·2' : isSlot1 ? 'S1' : 'S2'}
+                        </span>
+                      ) : isEquipped ? (
                         <span className="shrink-0 rounded bg-[#FFD066] px-1 py-[1px] text-[#08090F]">ON</span>
                       ) : isOwned ? (
                         <span className="shrink-0 text-[#6EE7B7]">OWN</span>
@@ -1048,29 +1071,68 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
             <div className="flex shrink-0 items-center gap-1.5">
               {owned ? (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundEngine.unlock();
-                      soundEngine.playWeaponSelectClick(inspectedId);
-                      onSelect(inspectedId);
-                      showNotice(`${w.shortName} equipped!`, 'ok');
-                    }}
-                    className={`inline-flex h-8 flex-1 touch-manipulation items-center justify-center gap-1 rounded-xl text-[10.5px] font-extrabold transition-colors active:scale-95 sm:h-9 sm:text-[11px] ${
-                      active
-                        ? 'border border-[#34D399]/50 bg-[#34D399]/20 text-[#6EE7B7]'
-                        : 'bg-[#2563EB] text-white hover:bg-[#3B82F6]'
-                    }`}
-                  >
-                    {active ? (
-                      <>
-                        <Check className="h-3.5 w-3.5 stroke-[3]" />
-                        <span>Equipped</span>
-                      </>
-                    ) : (
-                      <span>Equip</span>
-                    )}
-                  </button>
+                  {onSelectSlot && loadout ? (
+                    <div className="flex flex-1 items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTargetSlot(0);
+                          soundEngine.unlock();
+                          soundEngine.playWeaponSelectClick(inspectedId);
+                          equipToSlot(0, inspectedId);
+                        }}
+                        className={`inline-flex h-8 flex-1 touch-manipulation items-center justify-center gap-1 rounded-xl text-[10px] font-extrabold transition-colors active:scale-95 sm:h-9 sm:text-[10.5px] ${
+                          inSlot1
+                            ? 'border border-[#FFD066] bg-[#FFD066]/20 text-[#FFD066]'
+                            : 'bg-[#2563EB] text-white hover:bg-[#3B82F6]'
+                        }`}
+                      >
+                        {inSlot1 && <Check className="h-3 w-3 stroke-[3]" />}
+                        <span>Slot 1</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTargetSlot(1);
+                          soundEngine.unlock();
+                          soundEngine.playWeaponSelectClick(inspectedId);
+                          equipToSlot(1, inspectedId);
+                        }}
+                        className={`inline-flex h-8 flex-1 touch-manipulation items-center justify-center gap-1 rounded-xl text-[10px] font-extrabold transition-colors active:scale-95 sm:h-9 sm:text-[10.5px] ${
+                          inSlot2
+                            ? 'border border-[#38BDF8] bg-[#38BDF8]/20 text-[#7DD3FC]'
+                            : 'bg-[#0F172A] border border-white/18 text-white hover:border-[#38BDF8]/60'
+                        }`}
+                      >
+                        {inSlot2 && <Check className="h-3 w-3 stroke-[3]" />}
+                        <span>Slot 2</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.unlock();
+                        soundEngine.playWeaponSelectClick(inspectedId);
+                        onSelect(inspectedId);
+                        showNotice(`${w.shortName} equipped!`, 'ok');
+                      }}
+                      className={`inline-flex h-8 flex-1 touch-manipulation items-center justify-center gap-1 rounded-xl text-[10.5px] font-extrabold transition-colors active:scale-95 sm:h-9 sm:text-[11px] ${
+                        active
+                          ? 'border border-[#34D399]/50 bg-[#34D399]/20 text-[#6EE7B7]'
+                          : 'bg-[#2563EB] text-white hover:bg-[#3B82F6]'
+                      }`}
+                    >
+                      {active ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 stroke-[3]" />
+                          <span>Equipped</span>
+                        </>
+                      ) : (
+                        <span>Equip</span>
+                      )}
+                    </button>
+                  )}
 
                   {!hasScope ? (
                     <button

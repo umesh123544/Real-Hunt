@@ -38,6 +38,10 @@ export interface PvpPlayerState {
   shotsFired: number;
   shotsHit: number;
   damageDealt: number;
+  lastThrowAtMs?: number;
+  lastThrowType?: 'frag' | 'smoke';
+  lastThrowX?: number;
+  lastThrowY?: number;
 }
 
 export interface PvpLeaveNotice {
@@ -301,6 +305,110 @@ export async function selectPvpWeapon(
   } catch {
     // non-fatal weapon sync drop or ended match
   }
+}
+
+export async function syncPvpThrow(
+  matchId: string,
+  type: 'frag' | 'smoke',
+  xPct: number,
+  yPct: number
+): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return;
+  const ref = doc(db, 'pvpMatches', matchId);
+  const clampedX = Math.max(8, Math.min(92, Number(xPct.toFixed(1))));
+  const clampedY = Math.max(12, Math.min(86, Number(yPct.toFixed(1))));
+  try {
+    await updateDoc(ref, {
+      [`players.${uid}.lastThrowAtMs`]: Date.now(),
+      [`players.${uid}.lastThrowType`]: type,
+      [`players.${uid}.lastThrowX`]: clampedX,
+      [`players.${uid}.lastThrowY`]: clampedY,
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // non-fatal throw sync drop or ended match
+  }
+}
+
+export async function applyPvpFragDamage(
+  matchId: string,
+  damageAmount: number,
+  latestMatch?: PvpMatchDoc
+): Promise<{ hit: boolean; damage: number; blocked: boolean }> {
+  const uid = auth.currentUser?.uid;
+  if (!uid || damageAmount <= 0) return { hit: false, damage: 0, blocked: false };
+
+  const ref = doc(db, 'pvpMatches', matchId);
+  const now = Date.now();
+  const m = latestMatch ?? latestMatchCache.get(matchId);
+  if (!m || m.status !== 'active') return { hit: false, damage: 0, blocked: false };
+
+  const me = m.players[uid];
+  if (!me || me.hp <= 0) return { hit: false, damage: 0, blocked: false };
+
+  const myTeam: BattleTeam = me.team ?? 'A';
+  const enemyIds = m.playerIds.filter((id) => {
+    if (id === uid) return false;
+    const p = m.players[id];
+    if (!p) return false;
+    const pTeam: BattleTeam = p.team ?? (id === m.playerIds[0] ? 'A' : 'B');
+    if (pTeam === myTeam) return false;
+    const pred = predictedOppHp.get(`${matchId}:${id}`);
+    const effHp = pred && now - pred.atMs < 1200 ? Math.min(p.hp, pred.hp) : p.hp;
+    return effHp > 0;
+  });
+  const oppId = enemyIds[0];
+  const opp = oppId ? m.players[oppId] : undefined;
+  if (!opp || !oppId) return { hit: false, damage: 0, blocked: false };
+
+  const oppShielded = opp.shieldUntilMs > now;
+  const dmg = oppShielded
+    ? Math.max(8, Math.round(damageAmount * 0.35))
+    : Math.max(10, Math.round(damageAmount));
+
+  const predKey = `${matchId}:${oppId}`;
+  const prevPred = predictedOppHp.get(predKey);
+  const baseHp = prevPred && now - prevPred.atMs < 1200 ? Math.min(opp.hp, prevPred.hp) : opp.hp;
+  if (baseHp <= 0) return { hit: false, damage: 0, blocked: false };
+
+  const nextOppHp = Math.max(0, baseHp - dmg);
+  predictedOppHp.set(predKey, { hp: nextOppHp, atMs: now });
+
+  const remainingEnemies = m.playerIds.filter((id) => {
+    if (id === uid) return false;
+    const p = m.players[id];
+    if (!p) return false;
+    const pTeam: BattleTeam = p.team ?? (id === m.playerIds[0] ? 'A' : 'B');
+    if (pTeam === myTeam) return false;
+    if (id === oppId) return nextOppHp > 0;
+    const otherPred = predictedOppHp.get(`${matchId}:${id}`);
+    const effHp = otherPred && now - otherPred.atMs < 1200 ? Math.min(p.hp, otherPred.hp) : p.hp;
+    return effHp > 0;
+  });
+
+  const patch: Record<string, unknown> = {
+    [`players.${uid}.damageDealt`]: increment(dmg),
+    [`players.${oppId}.hp`]: nextOppHp,
+    [`players.${oppId}.lastHitAtMs`]: now,
+    [`players.${oppId}.lastHitDamage`]: dmg,
+    [`players.${oppId}.lastHitCrit`]: true,
+    updatedAt: serverTimestamp(),
+  };
+
+  if (remainingEnemies.length === 0) {
+    patch.status = 'ended';
+    patch.winnerId = uid;
+    patch.winnerTeam = myTeam;
+  }
+
+  try {
+    void updateDoc(ref, patch).catch(() => {});
+  } catch {
+    // ignore stale write
+  }
+
+  return { hit: true, damage: dmg, blocked: oppShielded };
 }
 
 export async function firePvpShot(

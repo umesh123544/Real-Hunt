@@ -639,6 +639,148 @@
   animation: fpMuzzleFlash 95ms ease-out forwards;
 }
 
+@keyframes throwSpin {
+  0% {
+    transform: translate(-50%, -50%) rotate(0deg) scale(1);
+  }
+  50% {
+    transform: translate(-50%, -50%) rotate(280deg) scale(1.18);
+  }
+  100% {
+    transform: translate(-50%, -50%) rotate(540deg) scale(0.76);
+  }
+}
+
+.animate-throw-spin {
+  animation: throwSpin 560ms linear forwards;
+}
+
+@keyframes fragFlash {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.25);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.25);
+  }
+  42% {
+    opacity: 0.85;
+    transform: translate(-50%, -50%) scale(1.65);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.1);
+  }
+}
+
+.animate-frag-flash {
+  animation: fragFlash 620ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes fragShockwave {
+  0% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(0.18);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(3.4);
+  }
+}
+
+.animate-frag-shockwave {
+  animation: fragShockwave 720ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes fragFireball {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -44%) scale(0.32);
+  }
+  16% {
+    opacity: 1;
+    transform: translate(-50%, -56%) scale(1.08);
+  }
+  58% {
+    opacity: 0.88;
+    transform: translate(-50%, -68%) scale(1.38);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -82%) scale(1.65);
+  }
+}
+
+.animate-frag-fireball {
+  animation: fragFireball 1150ms cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+}
+
+@keyframes fragEmber {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate3d(var(--ember-x, 80px), var(--ember-y, -90px), 0) scale(0.25);
+  }
+}
+
+.animate-frag-ember {
+  animation: fragEmber 760ms cubic-bezier(0.12, 0.8, 0.25, 1) forwards;
+}
+
+@keyframes smokeBillow {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.25) rotate(0deg);
+  }
+  14% {
+    opacity: 0.92;
+    transform: translate(-50%, -52%) scale(0.95) rotate(12deg);
+  }
+  52% {
+    opacity: 0.96;
+    transform: translate(-50%, -56%) scale(1.22) rotate(26deg);
+  }
+  82% {
+    opacity: 0.78;
+    transform: translate(-50%, -60%) scale(1.32) rotate(36deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -64%) scale(1.45) rotate(44deg);
+  }
+}
+
+.animate-smoke-billow {
+  animation: smokeBillow 8600ms cubic-bezier(0.22, 0.8, 0.35, 1) forwards;
+}
+
+@keyframes smokeDrift {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate3d(0, 8px, 0) scale(0.3);
+  }
+  18% {
+    opacity: 0.88;
+    transform: translate(-50%, -50%) translate3d(var(--drift-x, 18px), var(--drift-y, -14px), 0) scale(1.05);
+  }
+  72% {
+    opacity: 0.82;
+    transform: translate(-50%, -50%) translate3d(calc(var(--drift-x, 18px) * 1.4), calc(var(--drift-y, -14px) * 1.6), 0) scale(1.28);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate3d(calc(var(--drift-x, 18px) * 1.9), calc(var(--drift-y, -14px) * 2.1), 0) scale(1.48);
+  }
+}
+
+.animate-smoke-drift {
+  animation: smokeDrift 8600ms ease-in-out forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-screen-enter,
   .animate-float-score,
@@ -665,7 +807,14 @@
   .animate-fp-gun-reload,
   .animate-fp-mag-reload,
   .animate-fp-left-hand-reload,
-  .animate-fp-muzzle {
+  .animate-fp-muzzle,
+  .animate-throw-spin,
+  .animate-frag-flash,
+  .animate-frag-shockwave,
+  .animate-frag-fireball,
+  .animate-frag-ember,
+  .animate-smoke-billow,
+  .animate-smoke-drift {
     animation-duration: 1ms !important;
     transition-duration: 1ms !important;
   }
