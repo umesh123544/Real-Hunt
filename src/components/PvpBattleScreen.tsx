@@ -39,6 +39,7 @@ import {
   clearPvpLeaveNotice,
   finalizePvpElimination,
   firePvpShot,
+  getOutcomeRevealDelayMs,
   launchPvpRematch,
   notifyPvpPlayerLeft,
   restartPvpMatch,
@@ -173,6 +174,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   const maxAllowedZoom = scopeActive && weaponScopeMaxZoom > 0 ? weaponScopeMaxZoom : 1;
   const [leaveBusy, setLeaveBusy] = useState(false);
   const [outcomeDoneMatchId, setOutcomeDoneMatchId] = useState<string | null>(null);
+  const [outcomeReadyMatchId, setOutcomeReadyMatchId] = useState<string | null>(null);
 
   // Movable target reticle (controlled by finger drag + mobile tilt gesture)
   const [aimPos, setAimPos] = useState<AimPoint>({ xPct: 50, yPct: 50 });
@@ -639,6 +641,34 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clearReloadTimer, matchId, onSwitchMatch, stopAutoFire]);
 
+  // Synchronize YOU WIN / YOU LOSE reveal instant across both mobiles using server timestamp
+  useEffect(() => {
+    if (!match || match.status !== 'ended') return;
+    if (outcomeReadyMatchId === match.matchId) return;
+    stopAutoFire();
+    clearReloadTimer();
+    soundEngine.stopGunshot();
+    const delayMs = getOutcomeRevealDelayMs(match);
+    if (delayMs <= 0) {
+      setOutcomeReadyMatchId(match.matchId);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setOutcomeReadyMatchId(match.matchId);
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [clearReloadTimer, match, outcomeReadyMatchId, stopAutoFire]);
+
+  // Immediately lock weapon audio & auto-fire the moment our HP drops to 0 (losing/eliminated mobile)
+  useEffect(() => {
+    const myHp = match?.players[authUser.uid]?.hp;
+    if (myHp !== undefined && myHp <= 0) {
+      stopAutoFire();
+      clearReloadTimer();
+      soundEngine.stopGunshot();
+    }
+  }, [authUser.uid, clearReloadTimer, match, stopAutoFire]);
+
   // Award PvP coin reward once per completed match (win/lose sound plays synced inside MatchOutcomeOverlay)
   useEffect(() => {
     if (!match || match.status !== 'ended') return;
@@ -1048,8 +1078,19 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     personRect !== null &&
     isPointInHeadZone(aimPxX, aimPxY, personRect, 8);
 
+  const canPlayerFire = Boolean(
+    match &&
+      match.status === 'active' &&
+      me &&
+      me.hp > 0 &&
+      teamAAlive > 0 &&
+      teamBAlive > 0 &&
+      preCountdown === null &&
+      !armoryOpen
+  );
+
   const handleFire = useCallback(async () => {
-    if (!match || match.status !== 'active' || preCountdown !== null || armoryOpen) return;
+    if (!canPlayerFire || !match) return;
     if (reloadingRef.current) return;
 
     const now = Date.now();
@@ -1174,12 +1215,11 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     }
   }, [
     activeWeapon,
-    armoryOpen,
+    canPlayerFire,
     computeMappedPersonRect,
     match,
     opp,
     personRect,
-    preCountdown,
     pushPop,
     settings.vibrationEnabled,
     spawnShotPulse,
@@ -1196,7 +1236,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
 
   // Full-screen gesture surface: drag moves target reticle; tap fires; hold fires full-auto guns!
   const handleArenaPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (preCountdown !== null || armoryOpen || !match || match.status !== 'active') return;
+    if (!canPlayerFire) return;
     soundEngine.unlock();
     e.currentTarget.setPointerCapture(e.pointerId);
     stopAutoFire();
@@ -1296,7 +1336,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     g.pointerId = null;
     g.moved = false;
 
-    if (wasTap) {
+    if (wasTap && canPlayerFire) {
       setHintVisible(false);
       const gun = PVP_WEAPONS[selectedWeaponRef.current];
       const liveRect = computeMappedPersonRect(
@@ -1345,13 +1385,13 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   };
 
   const handleShield = useCallback(() => {
-    if (!match || match.status !== 'active' || preCountdown !== null) return;
+    if (!canPlayerFire || !match) return;
     if (Date.now() < shieldReadyAt) return;
     soundEngine.playTap();
     setShieldReadyAt(Date.now() + SHIELD_COOLDOWN_MS);
     pushPop('SHIELD UP!', '#60A5FA', 50, 26);
     void activatePvpShield(match.matchId);
-  }, [match, preCountdown, pushPop, shieldReadyAt]);
+  }, [canPlayerFire, match, pushPop, shieldReadyAt]);
 
   // Desktop keyboard shortcuts (WASD/Arrows move target, Space fires, Q scope, R reload, E shield, 1-7 guns)
   useEffect(() => {
@@ -1411,11 +1451,13 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     );
   }
 
-  // ---- RESULTS & REMATCH (shown after in-gameplay YOU WIN / YOU LOSE animation completes) ----
+  // ---- RESULTS & REMATCH (shown after synchronized YOU WIN / YOU LOSE reveal finishes) ----
+  const isOutcomeRevealed =
+    match.status === 'ended' && outcomeReadyMatchId === match.matchId;
   const showOutcomeIntro =
-    match.status === 'ended' && outcomeDoneMatchId !== match.matchId;
+    isOutcomeRevealed && outcomeDoneMatchId !== match.matchId;
 
-  if (match.status === 'ended' && !showOutcomeIntro) {
+  if (isOutcomeRevealed && !showOutcomeIntro) {
     const isTie = match.winnerId === 'tie' || match.winnerTeam === 'tie';
     const iWon =
       !isTie &&
@@ -1669,7 +1711,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         <div className="pointer-events-none absolute inset-0 z-[16] border-[6px] border-[#60A5FA]/65 shadow-[inset_0_0_55px_rgba(96,165,250,0.35)]" />
       )}
 
-      {/* Real-Camera Person Detection Frame + Health Bar RIGHT BESIDE the Real Person */}
+      {/* Clean Opponent Name Tag + Vertical Health Bar (no bulky rectangle frame over camera) */}
       {personRect && (() => {
         const boxLeft = Math.max(12, Math.min(vw - 68, personRect.left));
         const boxTop = Math.max(60, Math.min(vh - 104, personRect.top));
@@ -1680,7 +1722,6 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
 
         const isTapLocked = personLockMode !== 'none';
         const isTapHeadLock = personLockMode === 'head';
-        const lockBracketColor = isTapHeadLock ? '#FFD066' : '#EF4444';
 
         return (
           <div
@@ -1690,77 +1731,13 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
               width: boxWidth,
               height: boxHeight,
             }}
-            className={`pointer-events-none absolute z-20 rounded-2xl border-2 transition-colors ${
-              oppDamagedFlash
-                ? 'border-[#DC2626] bg-[#991B1B]/35 shadow-[0_0_32px_rgba(220,38,38,0.9)]'
-                : isTapHeadLock
-                ? 'border-[#FFD066] shadow-[0_0_26px_rgba(255,208,102,0.7)]'
-                : personLocked || isTapLocked
-                ? 'border-[#EF4444] shadow-[0_0_24px_rgba(239,68,68,0.68)]'
-                : oppShieldActive
-                ? 'border-[#60A5FA] shadow-[0_0_22px_rgba(96,165,250,0.55)]'
-                : 'border-[#F5B942]/80'
+            className={`pointer-events-none absolute z-20 rounded-2xl transition-colors ${
+              oppDamagedFlash ? 'bg-[#991B1B]/22' : ''
             }`}
           >
-            {/* Corner target-lock brackets when tap-locked onto person */}
-            {isTapLocked && (
-              <div aria-hidden="true" className="pointer-events-none absolute -inset-2">
-                <span
-                  style={{ borderColor: lockBracketColor }}
-                  className="absolute left-0 top-0 h-4 w-4 rounded-tl-md border-l-[3px] border-t-[3px] drop-shadow-[0_0_6px_rgba(0,0,0,0.9)]"
-                />
-                <span
-                  style={{ borderColor: lockBracketColor }}
-                  className="absolute right-0 top-0 h-4 w-4 rounded-tr-md border-r-[3px] border-t-[3px] drop-shadow-[0_0_6px_rgba(0,0,0,0.9)]"
-                />
-                <span
-                  style={{ borderColor: lockBracketColor }}
-                  className="absolute bottom-0 left-0 h-4 w-4 rounded-bl-md border-b-[3px] border-l-[3px] drop-shadow-[0_0_6px_rgba(0,0,0,0.9)]"
-                />
-                <span
-                  style={{ borderColor: lockBracketColor }}
-                  className="absolute bottom-0 right-0 h-4 w-4 rounded-br-md border-b-[3px] border-r-[3px] drop-shadow-[0_0_6px_rgba(0,0,0,0.9)]"
-                />
-                {(isTapHeadLock || headLocked) && (() => {
-                  const head = getPersonHeadEllipse({
-                    left: boxLeft,
-                    top: boxTop,
-                    width: boxWidth,
-                    height: boxHeight,
-                    centerX: boxLeft + boxWidth / 2,
-                    centerY: boxTop + boxHeight / 2,
-                  });
-                  const ringW = Math.max(28, Math.round(head.rx * 2));
-                  const ringH = Math.max(30, Math.round(head.ry * 2));
-                  const ringTop = Math.max(2, Math.round(head.centerY - boxTop - ringH / 2));
-                  return (
-                    <div
-                      style={{
-                        top: `${ringTop}px`,
-                        height: `${ringH}px`,
-                        width: `${ringW}px`,
-                      }}
-                      className="pointer-events-none absolute left-1/2 -translate-x-1/2"
-                    >
-                      <span
-                        style={{ borderColor: '#FFD066' }}
-                        className="absolute inset-0 rounded-full border-[1.5px] border-dashed shadow-[0_0_16px_rgba(255,208,102,0.72),inset_0_0_10px_rgba(255,208,102,0.2)]"
-                      />
-                      {/* Biometric forehead / chin / cheek crosshair ticks */}
-                      <span className="absolute left-1/2 top-0 h-2 w-[2px] -translate-x-1/2 bg-[#FFD066]" />
-                      <span className="absolute bottom-0 left-1/2 h-2 w-[2px] -translate-x-1/2 bg-[#FFD066]" />
-                      <span className="absolute left-0 top-1/2 h-[2px] w-2 -translate-y-1/2 bg-[#FFD066]" />
-                      <span className="absolute right-0 top-1/2 h-[2px] w-2 -translate-y-1/2 bg-[#FFD066]" />
-                      <span className="absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#FFD066] shadow-[0_0_6px_#FFD066]" />
-                    </div>
-                  );
-                })()}
-              </div>
-            )}
-
             {/* Compact Name / Lock Label above detected real person */}
             <span
-              className={`absolute -top-6 left-0 inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${
+              className={`absolute -top-6 left-0 inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold whitespace-nowrap shadow-[0_2px_8px_rgba(0,0,0,0.65)] ${
                 headLocked || isTapHeadLock
                   ? 'bg-[#FFD066] text-[#08090F]'
                   : personLocked || isTapLocked
@@ -1914,7 +1891,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         !scopeActive &&
         !armoryOpen &&
         preCountdown === null &&
-        match.status === 'active' && (
+        canPlayerFire && (
           <FirstPersonGunHand
             weapon={activeWeapon}
             ammo={ammo}

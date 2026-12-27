@@ -162,34 +162,6 @@ export const MatchOutcomeOverlay: React.FC<MatchOutcomeOverlayProps> = ({
       ? 'inset 0 0 120px rgba(220,38,38,0.52)'
       : 'inset 0 0 110px rgba(59,130,246,0.28)';
 
-  const slashBg =
-    outcome === 'win'
-      ? 'linear-gradient(90deg, rgba(15,10,4,0.0) 0%, rgba(46,28,6,0.72) 16%, rgba(120,53,15,0.82) 50%, rgba(46,28,6,0.72) 84%, rgba(15,10,4,0.0) 100%)'
-      : outcome === 'lose'
-      ? 'linear-gradient(90deg, rgba(15,3,3,0.0) 0%, rgba(69,10,10,0.78) 16%, rgba(127,29,29,0.86) 50%, rgba(69,10,10,0.78) 84%, rgba(15,3,3,0.0) 100%)'
-      : 'linear-gradient(90deg, rgba(6,12,24,0.0) 0%, rgba(15,30,64,0.76) 16%, rgba(30,58,138,0.82) 50%, rgba(15,30,64,0.76) 84%, rgba(6,12,24,0.0) 100%)';
-
-  const stripeBg =
-    outcome === 'win'
-      ? 'repeating-linear-gradient(-45deg, rgba(255,208,102,0.16) 0 8px, transparent 8px 18px)'
-      : outcome === 'lose'
-      ? 'repeating-linear-gradient(-45deg, rgba(239,68,68,0.22) 0 8px, transparent 8px 18px)'
-      : 'repeating-linear-gradient(-45deg, rgba(96,165,250,0.16) 0 8px, transparent 8px 18px)';
-
-  const ringColor =
-    outcome === 'win'
-      ? 'border-[#FFD066]'
-      : outcome === 'lose'
-      ? 'border-[#EF4444]'
-      : 'border-[#60A5FA]';
-
-  const railColor =
-    outcome === 'win'
-      ? 'border-[#FFD066]/70'
-      : outcome === 'lose'
-      ? 'border-[#EF4444]/75'
-      : 'border-[#60A5FA]/70';
-
   const barColor =
     outcome === 'win'
       ? 'bg-[#FFD066]'
@@ -236,18 +208,6 @@ export const MatchOutcomeOverlay: React.FC<MatchOutcomeOverlayProps> = ({
         />
       )}
 
-      {/* Subtle fine diagonal combat texture across the dark scrim */}
-      <div
-        aria-hidden="true"
-        style={{ backgroundImage: stripeBg, opacity: outcome === 'lose' ? 0.24 : 0.14 }}
-        className="pointer-events-none absolute inset-x-0 top-0 h-14 [mask-image:linear-gradient(to_bottom,black,transparent)]"
-      />
-      <div
-        aria-hidden="true"
-        style={{ backgroundImage: stripeBg, opacity: outcome === 'lose' ? 0.24 : 0.14 }}
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-14 [mask-image:linear-gradient(to_top,black,transparent)]"
-      />
-
       {/* Floating golden embers for YOU WIN */}
       {outcome === 'win' &&
         WIN_SPARKS.map((s, idx) => (
@@ -259,34 +219,7 @@ export const MatchOutcomeOverlay: React.FC<MatchOutcomeOverlayProps> = ({
           />
         ))}
 
-      {/* Expanding shockwave rings */}
-      <span
-        aria-hidden="true"
-        className={`animate-outcome-ring pointer-events-none absolute left-1/2 top-1/2 h-40 w-40 rounded-full border-4 ${ringColor}`}
-      />
-      <span
-        aria-hidden="true"
-        style={{ animationDelay: '140ms' }}
-        className={`animate-outcome-ring pointer-events-none absolute left-1/2 top-1/2 h-40 w-40 rounded-full border-2 ${ringColor}`}
-      />
-
-      {/* High-contrast horizontal skewed battle plate sized generously to contain all text cleanly inside borders */}
-      <div
-        aria-hidden="true"
-        style={{ background: slashBg }}
-        className={`animate-outcome-slash pointer-events-none absolute inset-x-0 top-1/2 h-[172px] border-y-2 shadow-[0_12px_48px_rgba(0,0,0,0.65)] sm:h-[206px] ${railColor}`}
-      >
-        <div
-          style={{ backgroundImage: stripeBg }}
-          className="h-1.5 w-full opacity-55"
-        />
-        <div
-          style={{ backgroundImage: stripeBg }}
-          className="absolute inset-x-0 bottom-0 h-1.5 w-full opacity-55"
-        />
-      </div>
-
-      {/* Upright centered headline + subtitle + progress + tap hint strictly inside the banner band */}
+      {/* Clean upright centered headline + subtitle + progress + tap hint (no boxy frame plate) */}
       <div className="relative flex flex-col items-center justify-center px-6 py-4">
         <div
           className={`font-outcome text-3xl leading-none uppercase tracking-[0.12em] whitespace-nowrap sm:text-5xl md:text-6xl ${textClass}`}

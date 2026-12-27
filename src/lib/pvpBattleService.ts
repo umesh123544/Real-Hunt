@@ -2,6 +2,7 @@ import {
   Timestamp,
   doc,
   getDoc,
+  getDocFromServer,
   increment,
   onSnapshot,
   runTransaction,
@@ -190,6 +191,43 @@ const latestMatchCache = new Map<string, PvpMatchDoc>();
 const predictedOppHp = new Map<string, { hp: number; atMs: number }>();
 const lastMissSyncMs = new Map<string, number>();
 
+// Estimated (Firestore server time - local device Date.now()) calibrated from fresh server snapshots
+let serverClockOffsetMs = 0;
+let serverClockCalibrated = false;
+const OUTCOME_SYNC_WINDOW_MS = 650;
+
+function recordServerClockSample(updatedAt?: Timestamp | null): void {
+  if (!updatedAt || typeof updatedAt.toMillis !== 'function') return;
+  const serverMs = updatedAt.toMillis();
+  const sampleOffset = serverMs - Date.now();
+  if (!serverClockCalibrated) {
+    serverClockOffsetMs = sampleOffset;
+    serverClockCalibrated = true;
+  } else {
+    // Smoothly track upward/minimal-latency server time so both phones align accurately
+    serverClockOffsetMs = serverClockOffsetMs * 0.6 + sampleOffset * 0.4;
+  }
+}
+
+/**
+ * Returns how many ms this device should wait before revealing YOU WIN / YOU LOSE
+ * so that the shooter (who receives the ACK first) and the opponent (who receives the
+ * push slightly later) display the outcome at virtually the exact same real-world instant.
+ */
+export function getOutcomeRevealDelayMs(match: PvpMatchDoc): number {
+  if (match.status !== 'ended') return 0;
+  const endedAtServerMs =
+    match.updatedAt && typeof match.updatedAt.toMillis === 'function'
+      ? match.updatedAt.toMillis()
+      : 0;
+  if (endedAtServerMs <= 0 || !serverClockCalibrated) {
+    return 0;
+  }
+  const targetRevealServerMs = endedAtServerMs + OUTCOME_SYNC_WINDOW_MS;
+  const estimatedServerNowMs = Date.now() + serverClockOffsetMs;
+  return Math.max(0, Math.min(750, Math.round(targetRevealServerMs - estimatedServerNowMs)));
+}
+
 function clearMatchPredictionCache(matchId: string): void {
   const prefix = `${matchId}:`;
   for (const key of predictedOppHp.keys()) {
@@ -298,7 +336,7 @@ export async function firePvpShot(
   }
 
   const me = m.players[uid];
-  if (!me) {
+  if (!me || me.hp <= 0) {
     return { hit: false, damage: 0, blocked: false, dodged: false, crit: false };
   }
 
@@ -648,27 +686,70 @@ export function subscribePvpMatch(
   onMatch: (match: PvpMatchDoc | null) => void,
   onError: (msg: string) => void
 ): () => void {
-  return onSnapshot(
-    doc(db, 'pvpMatches', matchId),
+  const ref = doc(db, 'pvpMatches', matchId);
+  let disposed = false;
+  let matchEnded = false;
+  let lastUpdatedMs = -1;
+  let pollInFlight = false;
+  let pollTimer: number | null = null;
+
+  const stopPolling = () => {
+    if (pollTimer !== null) {
+      window.clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  };
+
+  const deliverSnapshotData = (
+    data: PvpMatchDoc | null,
+    fromServer: boolean
+  ) => {
+    if (disposed) return;
+    if (!data) {
+      latestMatchCache.delete(matchId);
+      onMatch(null);
+      return;
+    }
+    const updMs =
+      data.updatedAt && typeof data.updatedAt.toMillis === 'function'
+        ? data.updatedAt.toMillis()
+        : 0;
+
+    if (fromServer && updMs > 0) {
+      recordServerClockSample(data.updatedAt);
+    }
+
+    // Drop stale snapshots older than what we already processed
+    if (matchEnded && data.status !== 'ended') return;
+    if (updMs > 0 && updMs < lastUpdatedMs && data.status !== 'ended') return;
+    if (updMs > lastUpdatedMs) lastUpdatedMs = updMs;
+
+    if (data.status === 'ended') {
+      matchEnded = true;
+      stopPolling();
+      clearMatchPredictionCache(matchId);
+    }
+    latestMatchCache.set(matchId, data);
+    onMatch(data);
+  };
+
+  const unsub = onSnapshot(
+    ref,
     { includeMetadataChanges: true },
     (snap) => {
       if (!snap.exists()) {
-        latestMatchCache.delete(matchId);
-        onMatch(null);
+        deliverSnapshotData(null, !snap.metadata.fromCache);
         return;
       }
       const data = snap.data() as PvpMatchDoc;
-      // Wait for server acknowledgement before firing match end so shooter and
-      // opponent mobiles flip to YOU WIN / YOU LOSE simultaneously instead of
-      // the shooter seeing an optimistic win seconds ahead of the other device.
+      // Never reveal a premature local-only WIN before the server confirms the KO
       if (data.status === 'ended' && snap.metadata.hasPendingWrites) {
         return;
       }
-      if (data.status === 'ended') {
-        clearMatchPredictionCache(matchId);
-      }
-      latestMatchCache.set(matchId, data);
-      onMatch(data);
+      deliverSnapshotData(
+        data,
+        !snap.metadata.hasPendingWrites && !snap.metadata.fromCache
+      );
     },
     (err) => {
       const msg = err instanceof Error ? err.message : 'Lost PvP match sync.';
@@ -676,4 +757,35 @@ export function subscribePvpMatch(
       onError(msg);
     }
   );
+
+  // Fast backup HTTP poll: guarantees mobile carriers / ColorOS / NAT never leave
+  // the opponent waiting seconds on a stalled Firestore WebChannel stream.
+  pollTimer = window.setInterval(() => {
+    if (disposed || matchEnded || pollInFlight || document.hidden) return;
+    pollInFlight = true;
+    void getDocFromServer(ref)
+      .then((snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data() as PvpMatchDoc;
+        const updMs =
+          data.updatedAt && typeof data.updatedAt.toMillis === 'function'
+            ? data.updatedAt.toMillis()
+            : 0;
+        if (data.status === 'ended' || updMs > lastUpdatedMs) {
+          deliverSnapshotData(data, true);
+        }
+      })
+      .catch(() => {
+        // Ignore transient poll errors; primary onSnapshot stays active
+      })
+      .finally(() => {
+        pollInFlight = false;
+      });
+  }, 400);
+
+  return () => {
+    disposed = true;
+    stopPolling();
+    unsub();
+  };
 }
