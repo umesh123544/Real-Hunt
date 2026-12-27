@@ -75,6 +75,7 @@ class SoundEngine {
   private lastZombieGroanAt = 0;
   private lastZombieHitAt = 0;
   private lastBossHitAt = 0;
+  private bossRoarTimer: number | null = null;
   private activeBurstNodes: Partial<
     Record<PvpWeaponId, { src: AudioBufferSourceNode; gain: GainNode } | null>
   > = {};
@@ -1502,6 +1503,20 @@ class SoundEngine {
    * Massive terrifying multi-layered boss audio: horror horn entrance,
    * earthquake sub-bass roars, unique boss material accents, and colossal death boom.
    */
+  public stopBossVoice(): void {
+    if (this.bossRoarTimer !== null) {
+      window.clearTimeout(this.bossRoarTimer);
+      this.bossRoarTimer = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore
+      }
+    }
+  }
+
   public playBossSound(variant: BossVariant, event: BossVoiceEvent): void {
     if (!this.sfxEnabled) return;
     const ctx = this.ensureContext();
@@ -1524,37 +1539,125 @@ class SoundEngine {
     const f0 = pitchBase[variant];
 
     if (event === 'spawn') {
-      // Dramatic brass war-horn warning + sub-bass slam + terrifying monster roar
-      const hornA = ctx.createOscillator();
-      const hornB = ctx.createOscillator();
-      const hornGain = ctx.createGain();
+      // Cancel any prior boss entrance voice/timer cleanly
+      this.stopBossVoice();
+
+      // 1. DEEP MENACING SPOKEN VOICE: "WARNING! BOSS COMING!"
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        try {
+          const synth = window.speechSynthesis;
+          synth.cancel();
+          const utter = new SpeechSynthesisUtterance('Warning! Boss coming!');
+          utter.lang = 'en-US';
+          utter.rate = 0.8;
+          utter.pitch = variant === 'dread_reaper' ? 0.62 : 0.45;
+          utter.volume = 1.0;
+          const voices = synth.getVoices();
+          const preferred =
+            voices.find(
+              (v) =>
+                /en/i.test(v.lang) &&
+                /male|daniel|david|george|mark|google uk english male|james|alex/i.test(v.name)
+            ) || voices.find((v) => /en/i.test(v.lang));
+          if (preferred) utter.voice = preferred;
+          synth.speak(utter);
+        } catch {
+          // Graceful fallback: Web Audio layers below still hit hard!
+        }
+      }
+
+      // 2. TRIPLE-STACKED INCEPTION BRASS "BWAAAM" WAR-HORN CHORD
+      const hf =
+        variant === 'iron_juggernaut'
+          ? 73.4
+          : variant === 'dread_reaper'
+          ? 87.3
+          : variant === 'apex_overlord'
+          ? 65.4
+          : variant === 'venom_titan'
+          ? 69.3
+          : 77.8;
+      const chordRatios = [0.5, 1.0, 1.008, 1.498, 2.0];
       const hornFilter = ctx.createBiquadFilter();
-      hornA.type = 'sawtooth';
-      hornB.type = 'sawtooth';
-      const hf = variant === 'iron_juggernaut' ? 98 : variant === 'dread_reaper' ? 124 : variant === 'apex_overlord' ? 82 : 110;
-      hornA.frequency.setValueAtTime(hf, now);
-      hornA.frequency.exponentialRampToValueAtTime(hf * 0.78, now + 1.15);
-      hornB.frequency.setValueAtTime(hf * 1.498, now);
-      hornB.frequency.exponentialRampToValueAtTime(hf * 1.12, now + 1.15);
       hornFilter.type = 'lowpass';
-      hornFilter.frequency.setValueAtTime(980, now);
-      hornFilter.frequency.exponentialRampToValueAtTime(340, now + 1.15);
+      hornFilter.Q.setValueAtTime(3.2, now);
+      hornFilter.frequency.setValueAtTime(1650, now);
+      hornFilter.frequency.exponentialRampToValueAtTime(260, now + 1.95);
+
+      const hornGain = ctx.createGain();
       hornGain.gain.setValueAtTime(0.0001, now);
-      hornGain.gain.linearRampToValueAtTime(0.45, now + 0.08);
-      hornGain.gain.setValueAtTime(0.42, now + 0.65);
-      hornGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.25);
-      hornA.connect(hornFilter);
-      hornB.connect(hornFilter);
+      hornGain.gain.linearRampToValueAtTime(0.32, now + 0.06);
+      hornGain.gain.setValueAtTime(0.3, now + 1.05);
+      hornGain.gain.exponentialRampToValueAtTime(0.0001, now + 2.05);
+
       hornFilter.connect(hornGain);
       hornGain.connect(this.getOutput(ctx));
       if (this.reverbSend) hornGain.connect(this.reverbSend);
-      hornA.start(now);
-      hornB.start(now);
-      hornA.stop(now + 1.3);
-      hornB.stop(now + 1.3);
 
-      this.playPunchOsc(ctx, 0, 0.55, 0.98, 'sine', 96, 26, true);
-      window.setTimeout(() => this.playBossSound(variant, 'roar'), 320);
+      chordRatios.forEach((ratio, idx) => {
+        const osc = ctx.createOscillator();
+        osc.type = idx === 0 ? 'square' : 'sawtooth';
+        osc.frequency.setValueAtTime(hf * ratio, now);
+        osc.frequency.exponentialRampToValueAtTime(hf * ratio * 0.84, now + 1.95);
+        osc.connect(hornFilter);
+        osc.start(now);
+        osc.stop(now + 2.1);
+      });
+
+      // 3. TWIN DISTANT EMERGENCY RAID SIREN WAILS
+      const sirenOsc = ctx.createOscillator();
+      const sirenGain = ctx.createGain();
+      const sirenFilt = ctx.createBiquadFilter();
+      sirenOsc.type = 'sawtooth';
+      sirenOsc.frequency.setValueAtTime(360, now);
+      sirenOsc.frequency.exponentialRampToValueAtTime(790, now + 0.55);
+      sirenOsc.frequency.exponentialRampToValueAtTime(390, now + 1.08);
+      sirenOsc.frequency.exponentialRampToValueAtTime(840, now + 1.62);
+      sirenOsc.frequency.exponentialRampToValueAtTime(320, now + 2.1);
+      sirenFilt.type = 'bandpass';
+      sirenFilt.frequency.setValueAtTime(920, now);
+      sirenFilt.Q.setValueAtTime(2.4, now);
+      sirenGain.gain.setValueAtTime(0.0001, now);
+      sirenGain.gain.linearRampToValueAtTime(0.22, now + 0.12);
+      sirenGain.gain.setValueAtTime(0.2, now + 1.5);
+      sirenGain.gain.exponentialRampToValueAtTime(0.0001, now + 2.12);
+      sirenOsc.connect(sirenFilt);
+      sirenFilt.connect(sirenGain);
+      sirenGain.connect(this.getOutput(ctx));
+      if (this.reverbSend) sirenGain.connect(this.reverbSend);
+      sirenOsc.start(now);
+      sirenOsc.stop(now + 2.15);
+
+      // 4. COLOSSAL EARTHQUAKE SUB-BASS DROP + TWIN TITAN FOOTSTEP STOMPS
+      this.playPunchOsc(ctx, 0, 0.72, 1.0, 'sine', 112, 20, true);
+      this.playNoiseBurst(ctx, 0, 0.58, 0.85, 'lowpass', 950, 95, 1.0, true, 0.42);
+      // Heavy stomping footsteps as the boss approaches!
+      this.playPunchOsc(ctx, 0.68, 0.42, 0.96, 'sine', 92, 24, true);
+      this.playNoiseBurst(ctx, 0.68, 0.34, 0.65, 'lowpass', 620, 80, 0.9, true, 0.3);
+      this.playPunchOsc(ctx, 1.32, 0.46, 1.0, 'sine', 84, 22, true);
+      this.playNoiseBurst(ctx, 1.32, 0.38, 0.72, 'lowpass', 580, 75, 0.9, true, 0.32);
+
+      // 5. METALLIC DOOM WAR-GONG / ANVIL CRASH
+      [520, 778, 1218, 1790].forEach((freq, i) => {
+        const gOsc = ctx.createOscillator();
+        const gGain = ctx.createGain();
+        gOsc.type = i % 2 === 0 ? 'triangle' : 'sine';
+        gOsc.frequency.setValueAtTime(freq, now);
+        gGain.gain.setValueAtTime(0.0001, now);
+        gGain.gain.linearRampToValueAtTime(0.18 / (i + 1), now + 0.012);
+        gGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.65 - i * 0.22);
+        gOsc.connect(gGain);
+        gGain.connect(this.getOutput(ctx));
+        if (this.reverbSend) gGain.connect(this.reverbSend);
+        gOsc.start(now);
+        gOsc.stop(now + 1.7);
+      });
+
+      // 6. TITAN MONSTER ROAR entering right after "BOSS COMING!" finishes
+      this.bossRoarTimer = window.setTimeout(() => {
+        this.bossRoarTimer = null;
+        this.playBossSound(variant, 'roar');
+      }, 1250);
       return;
     }
 

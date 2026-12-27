@@ -516,6 +516,7 @@ export function ZombieBattleScreen({
       if (holdFireTimerRef.current !== null) window.clearTimeout(holdFireTimerRef.current);
       if (levelClearTimerRef.current !== null) window.clearTimeout(levelClearTimerRef.current);
       soundEngine.stopGunshot();
+      soundEngine.stopBossVoice();
     };
   }, [facing, startCamera, stopCamera]);
 
@@ -899,13 +900,13 @@ export function ZombieBattleScreen({
 
         if (bossStageRef.current === 'horde' && hordeLeft === 0) {
           bossStageRef.current = 'incoming';
-          bossSpawnAtRef.current = nowMs + 1450;
+          bossSpawnAtRef.current = nowMs + 2150;
           setBossStage('incoming');
-          setLevelBanner(`BOSS INCOMING · ${plan.boss.name}`);
+          setLevelBanner(`BOSS COMING! · ${plan.boss.name}`);
           soundEngine.playBossSound(plan.boss.variant, 'spawn');
           triggerShake();
           if (settings.vibrationEnabled && navigator.vibrate) {
-            navigator.vibrate([90, 50, 120]);
+            navigator.vibrate([110, 60, 140, 60, 200]);
           }
         } else if (bossStageRef.current === 'incoming' && bossSpawnAtRef.current && nowMs >= bossSpawnAtRef.current) {
           bossStageRef.current = 'active';
@@ -1622,15 +1623,6 @@ export function ZombieBattleScreen({
                         </div>
                       </div>
                     )}
-                    {/* Boss compact floating badge above giant skull */}
-                    {!z.dying && z.isBoss && (
-                      <div className="absolute -top-7 left-1/2 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-lg border border-white/35 bg-black/75 px-2 py-0.5 shadow-lg">
-                        <Crown className="h-3 w-3 text-[#FFD066]" />
-                        <span className="font-display text-[9px] font-black uppercase tracking-wider text-[#FFD066]">
-                          {isHeadLock ? 'HEAD LOCK' : z.bossName}
-                        </span>
-                      </div>
-                    )}
                   </div>
                 );
               })}
@@ -1670,18 +1662,20 @@ export function ZombieBattleScreen({
         </div>
       )}
 
-      {/* Level / BOSS INCOMING warning banner */}
+      {/* Level / BOSS COMING warning banner (centered only before boss spawns; slim bottom pill when fighting) */}
       {cameraState === 'live' && runPhase === 'playing' && levelBanner && (
         <div
-          className={`pointer-events-none fixed left-1/2 top-[19%] z-[40] -translate-x-1/2 rounded-2xl border px-5 py-2 text-center shadow-2xl backdrop-blur-sm ${
+          className={`pointer-events-none fixed left-1/2 z-[40] -translate-x-1/2 rounded-2xl border px-5 py-2 text-center shadow-2xl ${
             bossStage === 'incoming'
-              ? 'animate-pulse border-[#EF4444] bg-[#450A0A]/92 shadow-[0_0_40px_rgba(239,68,68,0.85)]'
-              : 'border-[#F5B942]/45 bg-[#0B0D16]/85'
+              ? 'top-[22%] animate-pulse border-[#EF4444] bg-[#450A0A]/94 shadow-[0_0_40px_rgba(239,68,68,0.85)]'
+              : 'bottom-14 border-[#F5B942]/45 bg-[#0B0D16]/88 py-1 px-4 sm:bottom-16'
           }`}
         >
           <p
-            className={`font-outcome text-xl uppercase tracking-[0.1em] sm:text-3xl ${
-              bossStage === 'incoming' ? 'text-[#FFD066]' : 'text-[#FCA5A5]'
+            className={`font-outcome uppercase tracking-[0.1em] ${
+              bossStage === 'incoming'
+                ? 'text-xl text-[#FFD066] sm:text-3xl'
+                : 'text-sm text-[#FCA5A5] sm:text-base'
             }`}
           >
             {levelBanner}
@@ -1691,27 +1685,6 @@ export function ZombieBattleScreen({
               {currentPlan.boss.title}
             </p>
           )}
-        </div>
-      )}
-
-      {/* Giant Top-Center BOSS HP BAR while a Level Boss is alive */}
-      {cameraState === 'live' && runPhase === 'playing' && activeBoss && !activeBoss.dying && (
-        <div className="pointer-events-none fixed left-1/2 top-12 z-[35] w-[72vw] max-w-[360px] -translate-x-1/2 rounded-xl border border-white/25 bg-[#090B12]/88 px-3 py-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.75)] backdrop-blur-sm sm:top-14">
-          <div className="flex items-center justify-between gap-2">
-            <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-[1px] text-[8.5px] font-black uppercase tracking-wider ${currentPlan.boss.badgeClass}`}>
-              <Crown className="h-2.5 w-2.5" />
-              {currentPlan.boss.name}
-            </span>
-            <span className="font-mono text-[10px] font-extrabold text-white tabular-nums">
-              {activeBoss.hp} / {activeBoss.maxHp}
-            </span>
-          </div>
-          <div className="mt-1 h-2.5 w-full overflow-hidden rounded-full border border-white/20 bg-black/75">
-            <div
-              style={{ width: `${Math.max(0, Math.min(100, (activeBoss.hp / activeBoss.maxHp) * 100))}%` }}
-              className={`h-full rounded-full bg-gradient-to-r transition-all duration-100 ${currentPlan.boss.barClass}`}
-            />
-          </div>
         </div>
       )}
 
@@ -1848,20 +1821,42 @@ export function ZombieBattleScreen({
           </div>
         </div>
 
-        {/* Live kills & zombies left */}
-        <div className="hidden items-center gap-3 rounded-xl border border-white/12 bg-[#0B0D16]/78 px-3 py-1.5 text-xs font-extrabold backdrop-blur-sm md:flex">
-          <span className="inline-flex items-center gap-1 text-[#FCA5A5] tabular-nums">
-            <Skull className="h-3.5 w-3.5" />
-            {kills} Kills
-          </span>
-          <span className="text-white/25">·</span>
-          <span className="text-[#CBD2E6] tabular-nums">{zombiesRemainingInWave} Left</span>
-          <span className="text-white/25">·</span>
-          <span className="inline-flex items-center gap-1 text-[#FFD066] tabular-nums">
-            <Coins className="h-3.5 w-3.5" />
-            {killCoins}
-          </span>
-        </div>
+        {/* Center Top-Edge Slot: BOSS HP Bar when fighting a boss (never covers boss!), else Kills/Left/Coins */}
+        {cameraState === 'live' && runPhase === 'playing' && activeBoss && !activeBoss.dying ? (
+          <div className="pointer-events-none mx-1 flex min-w-0 flex-1 max-w-[290px] flex-col rounded-xl border border-white/25 bg-[#090B12]/90 px-2.5 py-1 shadow-[0_6px_22px_rgba(0,0,0,0.72)] sm:max-w-[340px]">
+            <div className="flex items-center justify-between gap-1.5">
+              <span
+                className={`inline-flex min-w-0 items-center gap-1 truncate rounded border px-1.5 py-[0.5px] text-[8px] font-black uppercase tracking-wider ${currentPlan.boss.badgeClass}`}
+              >
+                <Crown className="h-2.5 w-2.5 shrink-0" />
+                <span className="truncate">{currentPlan.boss.name}</span>
+              </span>
+              <span className="shrink-0 font-mono text-[9.5px] font-extrabold text-white tabular-nums">
+                {activeBoss.hp}/{activeBoss.maxHp}
+              </span>
+            </div>
+            <div className="mt-1 h-2 w-full overflow-hidden rounded-full border border-white/20 bg-black/75">
+              <div
+                style={{ width: `${Math.max(0, Math.min(100, (activeBoss.hp / activeBoss.maxHp) * 100))}%` }}
+                className={`h-full rounded-full bg-gradient-to-r transition-all duration-100 ${currentPlan.boss.barClass}`}
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="hidden items-center gap-3 rounded-xl border border-white/12 bg-[#0B0D16]/78 px-3 py-1.5 text-xs font-extrabold backdrop-blur-sm md:flex">
+            <span className="inline-flex items-center gap-1 text-[#FCA5A5] tabular-nums">
+              <Skull className="h-3.5 w-3.5" />
+              {kills} Kills
+            </span>
+            <span className="text-white/25">·</span>
+            <span className="text-[#CBD2E6] tabular-nums">{zombiesRemainingInWave} Left</span>
+            <span className="text-white/25">·</span>
+            <span className="inline-flex items-center gap-1 text-[#FFD066] tabular-nums">
+              <Coins className="h-3.5 w-3.5" />
+              {killCoins}
+            </span>
+          </div>
+        )}
 
         {/* Utility icon buttons */}
         <div className="pointer-events-auto flex items-center gap-1.5">

@@ -8,6 +8,35 @@ import { VitePWA } from 'vite-plugin-pwa';
 export default defineConfig(() => {
   return {
     plugins: [
+      {
+        name: 'safe-pwa-dev-hmr-guard',
+        apply: 'serve',
+        enforce: 'pre',
+        configureServer(server) {
+          if (process.env.DISABLE_HMR === 'true') {
+            server.middlewares.use((req, res, next) => {
+              if (req.url?.startsWith('/@vite-plugin-pwa/pwa-entry-point-loaded')) {
+                res.setHeader('Content-Type', 'application/javascript');
+                res.end('export default function registerDevSW() {}\n');
+                return;
+              }
+              next();
+            });
+          }
+        },
+        transformIndexHtml: {
+          order: 'post',
+          handler(html) {
+            if (process.env.DISABLE_HMR === 'true') {
+              return html.replace(
+                /<script[^>]*id=["']vite-plugin-pwa:register-dev-sw["'][^>]*>[\s\S]*?<\/script>/gi,
+                ''
+              );
+            }
+            return html;
+          },
+        },
+      },
       react(),
       tailwindcss(),
       VitePWA({

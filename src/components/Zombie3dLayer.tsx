@@ -75,6 +75,305 @@ function hash2d(seed: number, i: number): number {
 }
 
 /**
+ * Generates paired 256x256 procedural PBR armor textures per boss variant:
+ * albedo (scratched battle-worn plate, rivets, gore/corrosion/hazard trim),
+ * bump/roughness (linear), and emissive glowing fissures (magma/acid/plasma/soul/ember).
+ */
+function makeBossArmorPbrMaps(variant: BossVariant): {
+  albedo: THREE.CanvasTexture;
+  roughness: THREE.CanvasTexture;
+  emissive: THREE.CanvasTexture;
+  bump: THREE.CanvasTexture;
+} {
+  const size = 256;
+  const cCol = document.createElement('canvas');
+  cCol.width = size;
+  cCol.height = size;
+  const col = cCol.getContext('2d')!;
+
+  const cRgh = document.createElement('canvas');
+  cRgh.width = size;
+  cRgh.height = size;
+  const rgh = cRgh.getContext('2d')!;
+
+  const cEmi = document.createElement('canvas');
+  cEmi.width = size;
+  cEmi.height = size;
+  const emi = cEmi.getContext('2d')!;
+
+  const cBmp = document.createElement('canvas');
+  cBmp.width = size;
+  cBmp.height = size;
+  const bmp = cBmp.getContext('2d')!;
+
+  const cfg: Record<
+    BossVariant,
+    {
+      base: string;
+      plate: string;
+      crack: string;
+      splatter: string;
+      rivet: string;
+      seed: number;
+      hazard?: boolean;
+    }
+  > = {
+    butcher: {
+      base: '#2b1915',
+      plate: '#3c241d',
+      crack: '#ff5a1f',
+      splatter: 'rgba(138,10,16,0.78)',
+      rivet: '#7a5235',
+      seed: 11,
+    },
+    venom_titan: {
+      base: '#192615',
+      plate: '#283d1f',
+      crack: '#a3e635',
+      splatter: 'rgba(132,204,22,0.58)',
+      rivet: '#5b6c40',
+      seed: 23,
+    },
+    iron_juggernaut: {
+      base: '#1d2b38',
+      plate: '#2c4154',
+      crack: '#38bdf8',
+      splatter: 'rgba(245,158,11,0.5)',
+      rivet: '#7aa4bd',
+      seed: 37,
+      hazard: true,
+    },
+    dread_reaper: {
+      base: '#140b1c',
+      plate: '#231331',
+      crack: '#e879f9',
+      splatter: 'rgba(162,28,175,0.48)',
+      rivet: '#7c3aed',
+      seed: 53,
+    },
+    apex_overlord: {
+      base: '#170f0d',
+      plate: '#291a16',
+      crack: '#ff9900',
+      splatter: 'rgba(212,160,44,0.48)',
+      rivet: '#d4a02c',
+      seed: 71,
+    },
+  };
+  const k = cfg[variant];
+
+  col.fillStyle = k.base;
+  col.fillRect(0, 0, size, size);
+  rgh.fillStyle = '#525252';
+  rgh.fillRect(0, 0, size, size);
+  emi.fillStyle = '#000000';
+  emi.fillRect(0, 0, size, size);
+  bmp.fillStyle = '#808080';
+  bmp.fillRect(0, 0, size, size);
+
+  // Forged plate seams & rivets
+  const cells = 4;
+  const step = size / cells;
+  for (let gx = 0; gx < cells; gx++) {
+    for (let gy = 0; gy < cells; gy++) {
+      const px = gx * step;
+      const py = gy * step;
+      col.fillStyle = k.plate;
+      col.fillRect(px + 3, py + 3, step - 6, step - 6);
+      bmp.fillStyle = '#9c9c9c';
+      bmp.fillRect(px + 3, py + 3, step - 6, step - 6);
+      // Edge bevel highlight
+      col.strokeStyle = 'rgba(255,255,255,0.14)';
+      col.lineWidth = 1.5;
+      col.strokeRect(px + 4, py + 4, step - 8, step - 8);
+      // Corner rivets
+      const offs = [
+        [9, 9],
+        [step - 9, 9],
+        [9, step - 9],
+        [step - 9, step - 9],
+      ];
+      for (const [ox, oy] of offs) {
+        col.fillStyle = k.rivet;
+        col.beginPath();
+        col.arc(px + ox, py + oy, 2.6, 0, Math.PI * 2);
+        col.fill();
+        bmp.fillStyle = '#e5e5e5';
+        bmp.beginPath();
+        bmp.arc(px + ox, py + oy, 2.6, 0, Math.PI * 2);
+        bmp.fill();
+      }
+    }
+  }
+
+  // Optional yellow/black siege hazard stripe band on Iron Juggernaut
+  if (k.hazard) {
+    col.save();
+    col.beginPath();
+    col.rect(0, size - 34, size, 24);
+    col.clip();
+    col.fillStyle = '#111827';
+    col.fillRect(0, size - 34, size, 24);
+    col.fillStyle = '#f59e0b';
+    for (let s = -40; s < size + 40; s += 26) {
+      col.beginPath();
+      col.moveTo(s, size - 34);
+      col.lineTo(s + 13, size - 34);
+      col.lineTo(s - 3, size - 10);
+      col.lineTo(s - 16, size - 10);
+      col.closePath();
+      col.fill();
+    }
+    col.restore();
+  }
+
+  // Battle slash scratches & metallic wear
+  for (let i = 0; i < 48; i++) {
+    const x = hash2d(k.seed, i * 5) * size;
+    const y = hash2d(k.seed, i * 5 + 1) * size;
+    const ang = hash2d(k.seed, i * 5 + 2) * Math.PI * 2;
+    const len = 10 + hash2d(k.seed, i * 5 + 3) * 34;
+    col.strokeStyle = 'rgba(255,255,255,0.22)';
+    col.lineWidth = 0.9 + hash2d(k.seed, i * 5 + 4) * 1.4;
+    col.beginPath();
+    col.moveTo(x, y);
+    col.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    col.stroke();
+
+    rgh.strokeStyle = '#222222';
+    rgh.lineWidth = 1.6;
+    rgh.beginPath();
+    rgh.moveTo(x, y);
+    rgh.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    rgh.stroke();
+  }
+
+  // Boss-themed gore / corrosion / gold filigree splatters
+  for (let i = 0; i < 24; i++) {
+    const x = hash2d(k.seed + 7, i * 3) * size;
+    const y = hash2d(k.seed + 7, i * 3 + 1) * size;
+    const rad = 5 + hash2d(k.seed + 7, i * 3 + 2) * 18;
+    const g = col.createRadialGradient(x, y, 1, x, y, rad);
+    g.addColorStop(0, k.splatter);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    col.fillStyle = g;
+    col.beginPath();
+    col.arc(x, y, rad, 0, Math.PI * 2);
+    col.fill();
+
+    // Wet sheen for gore/acid patches
+    rgh.fillStyle = '#181818';
+    rgh.beginPath();
+    rgh.arc(x, y, rad * 0.65, 0, Math.PI * 2);
+    rgh.fill();
+  }
+
+  // Glowing fractured energy veins / magma cracks / plasma seams
+  for (let c = 0; c < 11; c++) {
+    let x = hash2d(k.seed + 19, c * 4) * size;
+    let y = hash2d(k.seed + 19, c * 4 + 1) * size;
+    emi.strokeStyle = k.crack;
+    emi.shadowColor = k.crack;
+    emi.shadowBlur = 6;
+    emi.lineWidth = variant === 'apex_overlord' ? 2.4 : 1.7;
+    bmp.strokeStyle = '#1c1c1c';
+    bmp.lineWidth = 3;
+    emi.beginPath();
+    bmp.beginPath();
+    emi.moveTo(x, y);
+    bmp.moveTo(x, y);
+    for (let s = 0; s < 5; s++) {
+      x += (hash2d(k.seed + 31, c * 11 + s * 2) - 0.5) * 44;
+      y += (hash2d(k.seed + 31, c * 11 + s * 2 + 1) - 0.5) * 44;
+      emi.lineTo(x, y);
+      bmp.lineTo(x, y);
+    }
+    emi.stroke();
+    bmp.stroke();
+  }
+
+  const albedo = new THREE.CanvasTexture(cCol);
+  albedo.colorSpace = THREE.SRGBColorSpace;
+  albedo.wrapS = albedo.wrapT = THREE.RepeatWrapping;
+
+  const roughness = new THREE.CanvasTexture(cRgh);
+  roughness.wrapS = roughness.wrapT = THREE.RepeatWrapping;
+
+  const emissive = new THREE.CanvasTexture(cEmi);
+  emissive.colorSpace = THREE.SRGBColorSpace;
+  emissive.wrapS = emissive.wrapT = THREE.RepeatWrapping;
+
+  const bump = new THREE.CanvasTexture(cBmp);
+  bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
+
+  return { albedo, roughness, emissive, bump };
+}
+
+/**
+ * Generates an etched glowing occult/tactical summon seal decal beneath each boss's feet.
+ */
+function makeBossSealTexture(themeHex: number): THREE.CanvasTexture {
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  const cx = size / 2;
+  const cy = size / 2;
+  const hex = `#${themeHex.toString(16).padStart(6, '0')}`;
+
+  ctx.clearRect(0, 0, size, size);
+  const bg = ctx.createRadialGradient(cx, cy, 12, cx, cy, cx - 8);
+  bg.addColorStop(0, `${hex}55`);
+  bg.addColorStop(0.55, `${hex}18`);
+  bg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, size, size);
+
+  ctx.strokeStyle = hex;
+  ctx.shadowColor = hex;
+  ctx.shadowBlur = 8;
+
+  // Outer & inner concentric rings
+  [114, 96, 68].forEach((r, idx) => {
+    ctx.lineWidth = idx === 0 ? 3.5 : 1.8;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+  });
+
+  // 8-point war-star geometric seal
+  ctx.lineWidth = 2.2;
+  for (let i = 0; i < 2; i++) {
+    ctx.beginPath();
+    for (let v = 0; v < 4; v++) {
+      const a = (v / 4) * Math.PI * 2 + i * (Math.PI / 4);
+      const px = cx + Math.cos(a) * 94;
+      const py = cy + Math.sin(a) * 94;
+      if (v === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.stroke();
+  }
+
+  // Perimeter hazard/rune tick marks
+  ctx.lineWidth = 3;
+  for (let t = 0; t < 24; t++) {
+    const a = (t / 24) * Math.PI * 2;
+    const r0 = t % 3 === 0 ? 96 : 103;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+    ctx.lineTo(cx + Math.cos(a) * 112, cy + Math.sin(a) * 112);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
  * Generates paired 512x512 albedo + 256x256 roughness maps so necrotic skin
  * stays matte-rough while wet blood smears, wounds & pus boils glisten sharply.
  */
@@ -827,9 +1126,23 @@ interface ZombieRig {
   pustules?: THREE.Mesh[];
   spores?: THREE.Mesh[];
   bossCore?: THREE.Mesh;
+  bossCoreGimbal?: THREE.Mesh;
   bossHalo?: THREE.Mesh;
+  bossHaloInner?: THREE.Mesh;
+  bossHaloOuter?: THREE.Group;
   bossAuraRing?: THREE.Mesh;
-  bossOrbs?: THREE.Mesh[];
+  bossAuraOuter?: THREE.Group;
+  bossLeftWing?: THREE.Group;
+  bossRightWing?: THREE.Group;
+  bossCrownSigil?: THREE.Mesh;
+  bossSealPillar?: THREE.Mesh;
+  bossParticles?: THREE.Mesh[];
+  bossCapeStrips?: THREE.Mesh[];
+  bossRelicBlades?: THREE.Group[];
+  bossGauntRing?: THREE.Mesh;
+  bossSealDecal?: THREE.Mesh;
+  bossArmorMat?: THREE.MeshStandardMaterial;
+  bossOrbs?: THREE.Object3D[];
   flashSkinMat: THREE.MeshStandardMaterial;
   dispose: () => void;
 }
@@ -1823,11 +2136,26 @@ function buildUprightZombieRig(
   chestPivot.add(leftArm.armPivot);
   chestPivot.add(rightArm.armPivot);
 
-  // --- UNIQUE DANGEROUS 3D BOSS ATTACHMENTS & AURA ---
+  // --- UNIQUE ULTRA-DETAILED 3D BOSS ATTACHMENTS, ARMOR, WEAPONS & AURA ---
   let bossCore: THREE.Mesh | undefined;
+  let bossCoreGimbal: THREE.Mesh | undefined;
   let bossHalo: THREE.Mesh | undefined;
+  let bossHaloInner: THREE.Mesh | undefined;
+  let bossHaloOuter: THREE.Group | undefined;
   let bossAuraRing: THREE.Mesh | undefined;
-  const bossOrbs: THREE.Mesh[] = [];
+  let bossAuraOuter: THREE.Group | undefined;
+  let bossLeftWing: THREE.Group | undefined;
+  let bossRightWing: THREE.Group | undefined;
+  let bossCrownSigil: THREE.Mesh | undefined;
+  let bossSealPillar: THREE.Mesh | undefined;
+  const bossParticles: THREE.Mesh[] = [];
+  const bossCapeStrips: THREE.Mesh[] = [];
+  const bossRelicBlades: THREE.Group[] = [];
+  let bossGauntRing: THREE.Mesh | undefined;
+  let bossSealDecal: THREE.Mesh | undefined;
+  let bossArmorMat: THREE.MeshStandardMaterial | undefined;
+  const bossTextures: THREE.Texture[] = [];
+  const bossOrbs: THREE.Object3D[] = [];
 
   if (isBoss && bossVariant) {
     const bossThemeHex =
@@ -1840,188 +2168,1171 @@ function buildUprightZombieRig(
         : bossVariant === 'dread_reaper'
         ? 0xe879f9
         : 0xffd066;
+    const bossSecondaryHex =
+      bossVariant === 'butcher'
+        ? 0xb91c1c
+        : bossVariant === 'venom_titan'
+        ? 0x22c55e
+        : bossVariant === 'iron_juggernaut'
+        ? 0xbae6fd
+        : bossVariant === 'dread_reaper'
+        ? 0x7e22ce
+        : 0xf97316;
 
     const bossGlowMat = trackMat(
       new THREE.MeshBasicMaterial({
         color: bossThemeHex,
         transparent: true,
-        opacity: 0.92,
+        opacity: 0.94,
+      })
+    );
+    const bossSecondaryGlowMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: bossSecondaryHex,
+        transparent: true,
+        opacity: 0.86,
       })
     );
     const bossEnergyMat = trackMat(
       new THREE.MeshBasicMaterial({
         color: bossThemeHex,
         transparent: true,
-        opacity: 0.55,
+        opacity: 0.56,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    );
+    const bossMembraneMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: bossVariant === 'apex_overlord' ? 0x6b1408 : 0x380d3d,
+        emissive: new THREE.Color(bossSecondaryHex),
+        emissiveIntensity: 0.42,
+        roughness: 0.45,
+        metalness: 0.12,
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.DoubleSide,
+      })
+    );
+    const bossGlassMat = trackMat(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xd9f99d,
+        roughness: 0.08,
+        metalness: 0.1,
+        transparent: true,
+        opacity: 0.34,
+        depthWrite: false,
+      })
+    );
+    const armorMaps = makeBossArmorPbrMaps(bossVariant);
+    bossTextures.push(armorMaps.albedo, armorMaps.roughness, armorMaps.emissive, armorMaps.bump);
+    const bossDarkArmorMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: armorMaps.albedo,
+        roughnessMap: armorMaps.roughness,
+        emissive: new THREE.Color(0xffffff),
+        emissiveMap: armorMaps.emissive,
+        emissiveIntensity: 0.72,
+        bumpMap: armorMaps.bump,
+        bumpScale: 0.04,
+        metalness: bossVariant === 'iron_juggernaut' ? 0.92 : 0.82,
+        roughness: 0.72,
+      })
+    );
+    bossArmorMat = bossDarkArmorMat;
+    const bossTrimMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color:
+          bossVariant === 'apex_overlord'
+            ? 0xd4a02c
+            : bossVariant === 'iron_juggernaut'
+            ? 0x7aa4bd
+            : bossVariant === 'dread_reaper'
+            ? 0x8b5cf6
+            : bossVariant === 'venom_titan'
+            ? 0x65a30d
+            : 0x9b6b43,
+        metalness: 0.9,
+        roughness: 0.2,
+        emissive: new THREE.Color(bossVariant === 'apex_overlord' ? 0x553000 : 0x000000),
+        emissiveIntensity: bossVariant === 'apex_overlord' ? 0.3 : 0,
+      })
+    );
+    const bossLeatherMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: bossVariant === 'butcher' ? 0x3c1412 : 0x241914,
+        roughness: 0.78,
+        metalness: 0.08,
+      })
+    );
+
+    // Helper: create articulated winged bat/demon bone wing with glowing tattered membrane
+    const makeDemonWing = (side: -1 | 1, scaleX: number, scaleY: number) => {
+      const wingGroup = new THREE.Group();
+      wingGroup.position.set(side * 0.14, 0.24, -0.2);
+
+      // Thick muscular wing arm spar
+      const mainSparCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(side * 0.38 * scaleX, 0.42 * scaleY, -0.14),
+        new THREE.Vector3(side * 0.82 * scaleX, 0.52 * scaleY, -0.06),
+        new THREE.Vector3(side * 1.12 * scaleX, 0.22 * scaleY, 0.1),
+      ]);
+      const mainSpar = new THREE.Mesh(
+        track(new THREE.TubeGeometry(mainSparCurve, 16, 0.044, 7, false)),
+        bossDarkArmorMat
+      );
+      wingGroup.add(mainSpar);
+
+      // Thumb claw spike at elbow peak
+      const claw = new THREE.Mesh(
+        track(new THREE.ConeGeometry(0.036, 0.22, 6)),
+        bossVariant === 'apex_overlord' ? bossTrimMat : assets.bone
+      );
+      claw.position.set(side * 0.38 * scaleX, 0.52 * scaleY, -0.1);
+      claw.rotation.z = side * -0.45;
+      claw.rotation.x = 0.28;
+      wingGroup.add(claw);
+
+      // 4 skeletal finger ribs fanning downward + glowing translucent membranes between ribs
+      const wrist = new THREE.Vector3(side * 0.72 * scaleX, 0.46 * scaleY, -0.08);
+      const tips = [
+        new THREE.Vector3(side * 1.18 * scaleX, 0.16 * scaleY, 0.08),
+        new THREE.Vector3(side * 1.04 * scaleX, -0.22 * scaleY, 0.02),
+        new THREE.Vector3(side * 0.76 * scaleX, -0.42 * scaleY, -0.05),
+        new THREE.Vector3(side * 0.4 * scaleX, -0.46 * scaleY, -0.1),
+      ];
+      tips.forEach((tip, idx) => {
+        const mid = new THREE.Vector3(
+          (wrist.x + tip.x) * 0.52,
+          (wrist.y + tip.y) * 0.54 + 0.05,
+          (wrist.z + tip.z) * 0.5 - 0.03
+        );
+        const ribCurve = new THREE.CatmullRomCurve3([wrist, mid, tip]);
+        const rib = new THREE.Mesh(
+          track(new THREE.TubeGeometry(ribCurve, 10, 0.026 - idx * 0.003, 6, false)),
+          idx === 0 ? bossDarkArmorMat : assets.bone
+        );
+        wingGroup.add(rib);
+      });
+
+      // Tattered translucent wing membrane spanning from shoulder through each rib tip
+      const memShape = new THREE.Shape();
+      memShape.moveTo(0, 0);
+      memShape.lineTo(side * 0.38 * scaleX, 0.4 * scaleY);
+      memShape.lineTo(side * 0.72 * scaleX, 0.45 * scaleY);
+      memShape.lineTo(side * 1.12 * scaleX, 0.16 * scaleY);
+      memShape.quadraticCurveTo(side * 1.02 * scaleX, -0.02 * scaleY, side * 1.0 * scaleX, -0.2 * scaleY);
+      memShape.quadraticCurveTo(side * 0.84 * scaleX, -0.22 * scaleY, side * 0.74 * scaleX, -0.4 * scaleY);
+      memShape.quadraticCurveTo(side * 0.56 * scaleX, -0.28 * scaleY, side * 0.38 * scaleX, -0.44 * scaleY);
+      memShape.quadraticCurveTo(side * 0.18 * scaleX, -0.2 * scaleY, 0, -0.18 * scaleY);
+      memShape.closePath();
+      const memGeo = track(new THREE.ShapeGeometry(memShape));
+      const memMesh = new THREE.Mesh(memGeo, bossMembraneMat);
+      memMesh.position.z = -0.06;
+      wingGroup.add(memMesh);
+
+      // Glowing vein highlight tracing along top wing edge
+      const veinGeo = track(new THREE.TubeGeometry(mainSparCurve, 14, 0.015, 5, false));
+      const vein = new THREE.Mesh(veinGeo, bossGlowMat);
+      vein.position.z = 0.032;
+      wingGroup.add(vein);
+
+      return wingGroup;
+    };
+
+    // 1. Triple-Layer Ground Summon Seal & Threat Ring under feet
+    const ringGeo = track(new THREE.RingGeometry(0.56, 0.74, 36));
+    ringGeo.rotateX(-Math.PI / 2);
+    bossAuraRing = new THREE.Mesh(ringGeo, bossEnergyMat);
+    bossAuraRing.position.set(0, -0.945, 0);
+    bossAuraRing.scale.set(1.12, 1, 0.64);
+    root.add(bossAuraRing);
+
+    bossAuraOuter = new THREE.Group();
+    bossAuraOuter.position.set(0, -0.935, 0);
+    bossAuraOuter.scale.set(1.12, 1, 0.64);
+    const tickGeo = track(new THREE.BoxGeometry(0.055, 0.012, 0.16));
+    const outerBandGeo = track(new THREE.RingGeometry(0.84, 0.9, 40));
+    outerBandGeo.rotateX(-Math.PI / 2);
+    bossAuraOuter.add(new THREE.Mesh(outerBandGeo, bossEnergyMat));
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      const tick = new THREE.Mesh(tickGeo, k % 3 === 0 ? bossGlowMat : bossSecondaryGlowMat);
+      tick.position.set(Math.cos(a) * 0.87, 0.004, Math.sin(a) * 0.87);
+      tick.rotation.y = -a + Math.PI / 2;
+      bossAuraOuter.add(tick);
+    }
+    root.add(bossAuraOuter);
+
+    // 2. Armored Rib-Cage Reactor Chest Core (weak-point with counter-rotating gimbal!)
+    const coreZ = isBloater ? 0.5 : torsoD * 0.56;
+    const coreGeo = track(new THREE.OctahedronGeometry(0.118, 1));
+    bossCore = new THREE.Mesh(coreGeo, bossGlowMat);
+    bossCore.position.set(0, 0.08, coreZ);
+    chestPivot.add(bossCore);
+
+    const gimbalGeo = track(new THREE.TorusGeometry(0.145, 0.016, 8, 24));
+    bossCoreGimbal = new THREE.Mesh(gimbalGeo, bossSecondaryGlowMat);
+    bossCoreGimbal.position.set(0, 0.08, coreZ);
+    chestPivot.add(bossCoreGimbal);
+
+    const coreRimGeo = track(new THREE.TorusGeometry(0.168, 0.028, 8, 22));
+    const coreRim = new THREE.Mesh(coreRimGeo, bossDarkArmorMat);
+    coreRim.position.set(0, 0.08, coreZ - 0.012);
+    chestPivot.add(coreRim);
+
+    // 4 diagonal steel rib-clamps framing the reactor
+    const clampGeo = track(new THREE.BoxGeometry(0.036, 0.09, 0.048));
+    for (let c = 0; c < 4; c++) {
+      const ang = (c / 4) * Math.PI * 2 + Math.PI / 4;
+      const clamp = new THREE.Mesh(clampGeo, bossTrimMat);
+      clamp.position.set(
+        Math.cos(ang) * 0.168,
+        0.08 + Math.sin(ang) * 0.168,
+        coreZ + 0.008
+      );
+      clamp.rotation.z = ang;
+      chestPivot.add(clamp);
+    }
+
+    // Glowing dorsal energy conduits connecting back reactor/shoulders into chest
+    for (const side of [-1, 1] as const) {
+      const pipeCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.24, 0.34, -0.18),
+        new THREE.Vector3(side * (torsoW * 0.56), 0.26, 0.04),
+        new THREE.Vector3(side * 0.19, 0.1, coreZ - 0.02),
+      ]);
+      const pipe = new THREE.Mesh(
+        track(new THREE.TubeGeometry(pipeCurve, 12, 0.022, 6, false)),
+        bossVariant === 'venom_titan' ? bossGlowMat : bossDarkArmorMat
+      );
+      chestPivot.add(pipe);
+    }
+
+    // 3. Armored War Belt & 5 Dangling Battle Skirt Tassets / Faulds
+    const tassetY = isBloater ? -0.32 : -0.24;
+    const tassetZ = isBloater ? 0.36 : torsoD * 0.44;
+    const tassetSpecs = [
+      { x: 0, z: tassetZ + 0.03, ry: 0, w: 0.19, h: 0.28 },
+      { x: -0.2, z: tassetZ - 0.02, ry: -0.36, w: 0.15, h: 0.25 },
+      { x: 0.2, z: tassetZ - 0.02, ry: 0.36, w: 0.15, h: 0.25 },
+      { x: -0.34, z: 0.02, ry: -1.15, w: 0.16, h: 0.26 },
+      { x: 0.34, z: 0.02, ry: 1.15, w: 0.16, h: 0.26 },
+    ];
+    for (const t of tassetSpecs) {
+      const plateMat = bossVariant === 'butcher' ? bossLeatherMat : bossDarkArmorMat;
+      const plate = new THREE.Mesh(track(new THREE.BoxGeometry(t.w, t.h, 0.038)), plateMat);
+      plate.position.set(t.x, tassetY, t.z);
+      plate.rotation.y = t.ry;
+      plate.rotation.x = -0.14;
+      bodyPivot.add(plate);
+
+      const trim = new THREE.Mesh(
+        track(new THREE.BoxGeometry(t.w + 0.012, 0.026, 0.044)),
+        bossVariant === 'butcher' ? assets.bloodWet : bossTrimMat
+      );
+      trim.position.set(t.x, tassetY - t.h * 0.45, t.z + 0.01);
+      trim.rotation.y = t.ry;
+      trim.rotation.x = -0.14;
+      bodyPivot.add(trim);
+    }
+
+    // 4. Heavy Spiked Shin Greaves & Knee Guards on BOTH Legs
+    for (const legPivot of [leftLegPivot, rightLegPivot]) {
+      const greave = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(0.112, 0.095, 0.34, 10, 1, false, -Math.PI * 0.65, Math.PI * 1.3)),
+        bossDarkArmorMat
+      );
+      greave.position.set(0, -0.5, 0.024);
+      legPivot.add(greave);
+
+      const kneePlate = new THREE.Mesh(track(new THREE.OctahedronGeometry(0.088, 0)), bossTrimMat);
+      kneePlate.scale.set(1.05, 0.9, 0.68);
+      kneePlate.position.set(0, -0.34, 0.095);
+      legPivot.add(kneePlate);
+
+      const kneeSpike = new THREE.Mesh(
+        track(new THREE.ConeGeometry(0.028, 0.14, 5)),
+        bossVariant === 'venom_titan' ? bossGlowMat : bossTrimMat
+      );
+      kneeSpike.rotation.x = Math.PI * 0.44;
+      kneeSpike.position.set(0, -0.33, 0.165);
+      legPivot.add(kneeSpike);
+    }
+
+    // 5. Dorsal Spine Ridge Spikes rising behind shoulders
+    for (let s = 0; s < 4; s++) {
+      const spine = new THREE.Mesh(
+        track(new THREE.ConeGeometry(0.04 - s * 0.004, 0.22 - s * 0.022, 5)),
+        s % 2 === 0 ? bossDarkArmorMat : bossVariant === 'apex_overlord' ? bossGlowMat : bossTrimMat
+      );
+      spine.position.set(0, 0.34 - s * 0.14, -torsoD * 0.56 - 0.05);
+      spine.rotation.x = -0.82 - s * 0.06;
+      chestPivot.add(spine);
+    }
+
+    // 6. Faceted Orbiting Boss Threat Shards with Mini Halo Rings
+    const orbCount = bossVariant === 'apex_overlord' ? 6 : 4;
+    for (let o = 0; o < orbCount; o++) {
+      const shardGroup = new THREE.Group();
+      const shard = new THREE.Mesh(
+        track(new THREE.OctahedronGeometry(0.052, 0)),
+        o % 2 === 0 ? bossGlowMat : bossSecondaryGlowMat
+      );
+      shard.scale.set(0.75, 1.35, 0.75);
+      shardGroup.add(shard);
+      const miniRing = new THREE.Mesh(
+        track(new THREE.TorusGeometry(0.072, 0.01, 5, 12)),
+        bossTrimMat
+      );
+      miniRing.rotation.x = Math.PI / 2.2;
+      shardGroup.add(miniRing);
+      const ang = (o * Math.PI * 2) / orbCount;
+      shardGroup.position.set(Math.cos(ang) * 0.72, 0.16, Math.sin(ang) * 0.44);
+      chestPivot.add(shardGroup);
+      bossOrbs.push(shardGroup);
+    }
+
+    // 7. Twin Giant Curved Boss Horns with Steel/Gold Root Collars
+    const hornLen =
+      bossVariant === 'apex_overlord'
+        ? 0.46
+        : bossVariant === 'dread_reaper'
+        ? 0.4
+        : 0.31;
+    for (const side of [-1, 1] as const) {
+      const hornCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.13, 0.16, 0.02),
+        new THREE.Vector3(side * 0.28, 0.28, -0.04),
+        new THREE.Vector3(side * (0.25 + hornLen * 0.24), 0.29 + hornLen, 0.08),
+      ]);
+      const hornGeo = track(
+        new THREE.TubeGeometry(
+          hornCurve,
+          14,
+          bossVariant === 'apex_overlord' ? 0.044 : 0.034,
+          8,
+          false
+        )
+      );
+      const horn = new THREE.Mesh(
+        hornGeo,
+        bossVariant === 'iron_juggernaut' || bossVariant === 'apex_overlord'
+          ? bossDarkArmorMat
+          : assets.bone
+      );
+      headGroup.add(horn);
+
+      const collar = new THREE.Mesh(
+        track(new THREE.TorusGeometry(0.046, 0.012, 6, 12)),
+        bossTrimMat
+      );
+      collar.position.set(side * 0.18, 0.2, 0);
+      collar.rotation.y = Math.PI / 2;
+      collar.rotation.x = side * 0.55;
+      headGroup.add(collar);
+    }
+
+    // 7b. SHARED AAA BOSS DETAIL PACK: Summon Beam Pillar, Rising Energy Particles,
+    //     Armored Sabaton Boots, Draped Chest Chain & Piercing Eye-Flame Flares!
+    const pillarGeo = track(new THREE.CylinderGeometry(0.68, 0.86, 2.35, 24, 1, true));
+    const pillarMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: bossThemeHex,
+        transparent: true,
+        opacity: 0.12,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    );
+    bossSealPillar = new THREE.Mesh(pillarGeo, pillarMat);
+    bossSealPillar.position.set(0, 0.2, 0);
+    bossSealPillar.scale.set(1.06, 1, 0.62);
+    root.add(bossSealPillar);
+
+    for (let p = 0; p < 10; p++) {
+      const part = new THREE.Mesh(
+        track(new THREE.OctahedronGeometry(0.03 + (p % 3) * 0.012, 0)),
+        p % 2 === 0 ? bossGlowMat : bossSecondaryGlowMat
+      );
+      const ang = (p / 10) * Math.PI * 2;
+      part.position.set(Math.cos(ang) * 0.68, -0.8 + (p / 10) * 1.9, Math.sin(ang) * 0.42);
+      root.add(part);
+      bossParticles.push(part);
+    }
+
+    // Heavy armored boss sabaton toe-caps, glowing ankle vents & heel spurs
+    for (const legPivot of [leftLegPivot, rightLegPivot]) {
+      const toeCap = new THREE.Mesh(track(new THREE.BoxGeometry(0.2, 0.078, 0.16)), bossDarkArmorMat);
+      toeCap.position.set(0, -0.685, 0.13);
+      legPivot.add(toeCap);
+      const ankleGlow = new THREE.Mesh(track(new THREE.TorusGeometry(0.088, 0.014, 6, 14)), bossGlowMat);
+      ankleGlow.rotation.x = Math.PI / 2;
+      ankleGlow.position.set(0, -0.625, 0.02);
+      legPivot.add(ankleGlow);
+      const heelSpur = new THREE.Mesh(track(new THREE.ConeGeometry(0.026, 0.12, 5)), bossTrimMat);
+      heelSpur.rotation.x = -Math.PI * 0.55;
+      heelSpur.position.set(0, -0.67, -0.1);
+      legPivot.add(heelSpur);
+    }
+
+    // Draped iron chain slung diagonally across the boss's upper chest
+    for (let cl = 0; cl < 7; cl++) {
+      const frac = cl / 6;
+      const link = new THREE.Mesh(
+        track(new THREE.TorusGeometry(0.042, 0.012, 5, 10)),
+        bossVariant === 'apex_overlord' ? bossTrimMat : assets.armorSteel
+      );
+      link.position.set(
+        -shoulderW * 0.85 + frac * shoulderW * 1.7,
+        0.34 - Math.sin(frac * Math.PI) * 0.24,
+        torsoD * 0.55 + 0.03
+      );
+      link.rotation.y = cl % 2 === 0 ? 0.35 : Math.PI * 0.5 + 0.35;
+      chestPivot.add(link);
+    }
+
+    // Piercing demonic glowing eye-flame flares radiating beside skull eye sockets
+    for (const side of [-1, 1] as const) {
+      const flare = new THREE.Mesh(
+        track(new THREE.ConeGeometry(0.026, 0.22, 5)),
+        bossGlowMat
+      );
+      flare.position.set(side * 0.115, 0.068, 0.235);
+      flare.rotation.z = side * -1.32;
+      flare.rotation.x = -0.25;
+      headGroup.add(flare);
+    }
+
+    // 7c. Etched Glowing Occult Summon Seal Ground Decal rotating beneath feet
+    const sealTex = makeBossSealTexture(bossThemeHex);
+    bossTextures.push(sealTex);
+    const sealDecalGeo = track(new THREE.PlaneGeometry(1.92, 1.92));
+    sealDecalGeo.rotateX(-Math.PI / 2);
+    const sealDecalMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        map: sealTex,
+        transparent: true,
+        opacity: 0.82,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       })
     );
-    const bossDarkArmorMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color:
-          bossVariant === 'iron_juggernaut'
-            ? 0x2f3f4f
-            : bossVariant === 'dread_reaper'
-            ? 0x1b0f22
-            : bossVariant === 'apex_overlord'
-            ? 0x221614
-            : 0x382018,
-        metalness: 0.78,
-        roughness: 0.28,
-      })
-    );
+    bossSealDecal = new THREE.Mesh(sealDecalGeo, sealDecalMat);
+    bossSealDecal.position.set(0, -0.94, 0);
+    bossSealDecal.scale.set(1.12, 1, 0.64);
+    root.add(bossSealDecal);
 
-    // 1. Ground Boss Threat Ring under feet
-    const ringGeo = track(new THREE.RingGeometry(0.56, 0.74, 32));
-    ringGeo.rotateX(-Math.PI / 2);
-    bossAuraRing = new THREE.Mesh(ringGeo, bossEnergyMat);
-    bossAuraRing.position.set(0, -0.945, 0);
-    bossAuraRing.scale.set(1.08, 1, 0.62);
-    root.add(bossAuraRing);
-
-    // 2. Glowing Pulsing Chest Core (clear weak-point & boss identity!)
-    const coreGeo = track(new THREE.OctahedronGeometry(0.115, 1));
-    bossCore = new THREE.Mesh(coreGeo, bossGlowMat);
-    bossCore.position.set(0, 0.08, isBloater ? 0.5 : torsoD * 0.56);
-    chestPivot.add(bossCore);
-
-    const coreRimGeo = track(new THREE.TorusGeometry(0.14, 0.022, 8, 18));
-    const coreRim = new THREE.Mesh(coreRimGeo, bossDarkArmorMat);
-    coreRim.position.copy(bossCore.position);
-    chestPivot.add(coreRim);
-
-    // 3. Orbiting Boss Threat Orbs (acid/ember/plasma/soul/solar!)
-    for (let o = 0; o < 4; o++) {
-      const orb = new THREE.Mesh(track(new THREE.SphereGeometry(0.044, 10, 8)), bossGlowMat);
-      orb.position.set(Math.cos(o * Math.PI * 0.5) * 0.66, 0.16, Math.sin(o * Math.PI * 0.5) * 0.4);
-      chestPivot.add(orb);
-      bossOrbs.push(orb);
-    }
-
-    // 4. Twin Giant Boss Horns (curved aggressive silhouette!)
-    const hornLen = bossVariant === 'apex_overlord' ? 0.42 : bossVariant === 'dread_reaper' ? 0.36 : 0.28;
+    // 7d. Protruding Curved Lower-Jaw Boss Tusks / Fangs
     for (const side of [-1, 1] as const) {
-      const hornCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(side * 0.14, 0.16, 0.02),
-        new THREE.Vector3(side * 0.28, 0.28, -0.02),
-        new THREE.Vector3(side * (0.24 + hornLen * 0.22), 0.28 + hornLen, 0.06),
-      ]);
-      const hornGeo = track(new THREE.TubeGeometry(hornCurve, 12, bossVariant === 'apex_overlord' ? 0.042 : 0.032, 7, false));
-      const horn = new THREE.Mesh(hornGeo, bossVariant === 'iron_juggernaut' || bossVariant === 'apex_overlord' ? bossDarkArmorMat : assets.bone);
-      headGroup.add(horn);
+      const tusk = new THREE.Mesh(
+        track(new THREE.ConeGeometry(0.024, 0.145, 6)),
+        bossVariant === 'iron_juggernaut' ? bossTrimMat : assets.bone
+      );
+      tusk.position.set(side * 0.095, -0.045, 0.225);
+      tusk.rotation.z = side * -0.22;
+      tusk.rotation.x = 0.24;
+      jawGroup.add(tusk);
     }
 
-    // 5. Boss-Specific Unique Weapon / Armor / Wings / Halo!
+    // 7e. Exposed Curved Rib-Cage Bone Arches framing the Chest Reactor Core!
+    const coreZRef = isBloater ? 0.5 : torsoD * 0.56;
+    for (const side of [-1, 1] as const) {
+      for (let r = 0; r < 3; r++) {
+        const ry = 0.16 - r * 0.095;
+        const ribCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(side * 0.29, ry + 0.02, coreZRef - 0.12),
+          new THREE.Vector3(side * 0.24, ry, coreZRef + 0.01),
+          new THREE.Vector3(side * 0.13, ry - 0.015, coreZRef + 0.015),
+        ]);
+        chestPivot.add(
+          new THREE.Mesh(
+            track(new THREE.TubeGeometry(ribCurve, 8, 0.02, 6, false)),
+            bossVariant === 'iron_juggernaut' ? bossTrimMat : assets.bone
+          )
+        );
+      }
+    }
+
+    // 7f. Heavy Spiked Armored Forearm Bracers & Knuckle Spikes on BOTH Arms
+    for (const armObj of [leftArm, rightArm]) {
+      const bracer = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(0.118, 0.105, 0.28, 10)),
+        bossDarkArmorMat
+      );
+      bracer.position.set(0, -0.22, 0.02);
+      armObj.forearmPivot.add(bracer);
+      const bBand = new THREE.Mesh(
+        track(new THREE.TorusGeometry(0.116, 0.016, 6, 14)),
+        bossTrimMat
+      );
+      bBand.rotation.x = Math.PI / 2;
+      bBand.position.set(0, -0.34, 0.02);
+      armObj.forearmPivot.add(bBand);
+      for (const kx of [-0.055, 0, 0.055]) {
+        const knSpike = new THREE.Mesh(
+          track(new THREE.ConeGeometry(0.018, 0.088, 5)),
+          bossVariant === 'venom_titan' ? bossGlowMat : bossTrimMat
+        );
+        knSpike.rotation.x = Math.PI / 2;
+        knSpike.position.set(kx, -0.38, 0.115);
+        armObj.forearmPivot.add(knSpike);
+      }
+    }
+
+    // 8. BOSS-SPECIFIC AAA WEAPONS, ARMOR, WINGS, HELMS & HALOS
     if (bossVariant === 'butcher') {
-      // Giant bloody butcher meat cleaver mounted on right forearm!
-      const bladeGeo = track(new THREE.BoxGeometry(0.045, 0.56, 0.24));
-      const blade = new THREE.Mesh(bladeGeo, assets.armorSteel);
-      blade.position.set(0, -0.45, 0.18);
-      blade.rotation.x = 0.5;
-      rightArm.forearmPivot.add(blade);
+      // Sculpted beveled ExtrudeGeometry Giant Bloody Butcher Cleaver on right forearm!
+      const cleaverShape = new THREE.Shape();
+      cleaverShape.moveTo(-0.04, 0);
+      cleaverShape.lineTo(0.06, 0);
+      cleaverShape.lineTo(0.06, -0.58);
+      cleaverShape.quadraticCurveTo(0.29, -0.52, 0.28, -0.08);
+      cleaverShape.lineTo(0.22, -0.03);
+      cleaverShape.lineTo(-0.02, -0.03);
+      cleaverShape.closePath();
+      const hole = new THREE.Path();
+      hole.absarc(0.2, -0.49, 0.032, 0, Math.PI * 2, true);
+      cleaverShape.holes.push(hole);
 
-      const bloodEdgeGeo = track(new THREE.BoxGeometry(0.052, 0.56, 0.055));
-      const bloodEdge = new THREE.Mesh(bloodEdgeGeo, assets.bloodWet);
-      bloodEdge.position.set(0, -0.45, 0.285);
-      bloodEdge.rotation.x = 0.5;
-      rightArm.forearmPivot.add(bloodEdge);
+      const cleaverGroup = new THREE.Group();
+      cleaverGroup.position.set(0.02, -0.26, 0.14);
+      cleaverGroup.rotation.set(0.55, Math.PI / 2, 0);
 
-      // Slaughterhouse apron hooks on shoulders
+      const bladeGeo = track(
+        new THREE.ExtrudeGeometry(cleaverShape, {
+          depth: 0.026,
+          bevelEnabled: true,
+          bevelThickness: 0.008,
+          bevelSize: 0.006,
+          bevelSegments: 2,
+        })
+      );
+      cleaverGroup.add(new THREE.Mesh(bladeGeo, assets.armorSteel));
+
+      // Wet crimson gore blade edge + dangling blood drips
+      const edgeGeo = track(new THREE.BoxGeometry(0.055, 0.44, 0.046));
+      const edge = new THREE.Mesh(edgeGeo, assets.bloodWet);
+      edge.position.set(0.265, -0.29, 0.013);
+      cleaverGroup.add(edge);
+      for (let d = 0; d < 4; d++) {
+        const drip = new THREE.Mesh(
+          track(new THREE.ConeGeometry(0.014, 0.07 + d * 0.02, 5)),
+          assets.bloodWet
+        );
+        drip.position.set(0.275, -0.14 - d * 0.11, 0.013);
+        drip.rotation.z = Math.PI;
+        cleaverGroup.add(drip);
+      }
+
+      // Leather-wrapped grip, brass rivets & iron crossguard
+      const hilt = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(0.034, 0.038, 0.24, 10)),
+        bossLeatherMat
+      );
+      hilt.position.set(0.01, 0.1, 0.013);
+      cleaverGroup.add(hilt);
+      const guard = new THREE.Mesh(
+        track(new THREE.BoxGeometry(0.16, 0.036, 0.068)),
+        bossTrimMat
+      );
+      guard.position.set(0.02, -0.01, 0.013);
+      cleaverGroup.add(guard);
+      rightArm.forearmPivot.add(cleaverGroup);
+
+      // Barbed Slaughter Hook-Claw on left forearm!
+      const hookCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, -0.22, 0.08),
+        new THREE.Vector3(0, -0.44, 0.2),
+        new THREE.Vector3(0, -0.58, 0.08),
+        new THREE.Vector3(0, -0.48, -0.02),
+      ]);
+      const leftHook = new THREE.Mesh(
+        track(new THREE.TubeGeometry(hookCurve, 14, 0.028, 7, false)),
+        assets.rustPatch
+      );
+      leftArm.forearmPivot.add(leftHook);
+
+      // Stitched heavy bloody butcher apron + diagonal chain links
+      const apron = new THREE.Mesh(
+        track(new THREE.BoxGeometry(torsoW * 0.72, 0.62, 0.04)),
+        bossLeatherMat
+      );
+      apron.position.set(0, -0.12, torsoD * 0.5);
+      chestPivot.add(apron);
+      const apronStain = new THREE.Mesh(
+        track(new THREE.BoxGeometry(torsoW * 0.54, 0.36, 0.046)),
+        assets.bloodWet
+      );
+      apronStain.position.set(0.03, -0.18, torsoD * 0.502);
+      chestPivot.add(apronStain);
+
       for (const side of [-1, 1] as const) {
-        const hookGeo = track(new THREE.TorusGeometry(0.11, 0.02, 6, 12, Math.PI * 1.4));
+        const hookGeo = track(new THREE.TorusGeometry(0.12, 0.022, 6, 12, Math.PI * 1.4));
         const hook = new THREE.Mesh(hookGeo, assets.rustPatch);
-        hook.position.set(side * (shoulderW + 0.04), 0.42, 0.06);
+        hook.position.set(side * (shoulderW + 0.05), 0.42, 0.06);
         hook.rotation.z = side * 0.5;
         chestPivot.add(hook);
       }
-    } else if (bossVariant === 'venom_titan') {
-      // Dual glowing pressurized lime-green toxic tanks strapped on shoulders!
-      for (const side of [-1, 1] as const) {
-        const tankGeo = track(new THREE.CylinderGeometry(0.115, 0.115, 0.52, 12));
-        const tank = new THREE.Mesh(tankGeo, bossGlowMat);
-        tank.position.set(side * 0.44, 0.26, -0.18);
-        tank.rotation.z = side * -0.16;
-        chestPivot.add(tank);
 
-        const capGeo = track(new THREE.CylinderGeometry(0.125, 0.125, 0.06, 12));
-        const topCap = new THREE.Mesh(capGeo, bossDarkArmorMat);
-        topCap.position.set(side * 0.48, 0.51, -0.18);
-        topCap.rotation.z = side * -0.16;
-        chestPivot.add(topCap);
+      // Bolted iron jaw-muzzle staples across mouth
+      const muzzle = new THREE.Mesh(track(new THREE.BoxGeometry(0.24, 0.042, 0.05)), bossDarkArmorMat);
+      muzzle.position.set(0, -0.085, 0.245);
+      jawGroup.add(muzzle);
+      for (const bx of [-0.08, 0, 0.08]) {
+        const bolt = new THREE.Mesh(track(new THREE.CylinderGeometry(0.015, 0.015, 0.03, 6)), assets.rustPatch);
+        bolt.rotation.x = Math.PI / 2;
+        bolt.position.set(bx, -0.085, 0.27);
+        jawGroup.add(bolt);
       }
-      // Crown of toxic boils across head
+
+      // Glowing ember furnace-slit chest scars + dangling waist meat-hook
+      for (const side of [-1, 1] as const) {
+        const scar = new THREE.Mesh(track(new THREE.BoxGeometry(0.18, 0.028, 0.032)), bossGlowMat);
+        scar.position.set(side * 0.18, 0.22, torsoD * 0.52 + 0.02);
+        scar.rotation.z = side * -0.4;
+        chestPivot.add(scar);
+      }
+      const beltHook = new THREE.Mesh(
+        track(new THREE.TorusGeometry(0.082, 0.018, 6, 12, Math.PI * 1.45)),
+        assets.rustPatch
+      );
+      beltHook.position.set(0.28, -0.28, torsoD * 0.48);
+      beltHook.rotation.z = 2.4;
+      bodyPivot.add(beltHook);
+    } else if (bossVariant === 'venom_titan') {
+      // Twin clear glass-encased pressurized biohazard tanks with bubbling cores & cages!
+      for (const side of [-1, 1] as const) {
+        const tankGroup = new THREE.Group();
+        tankGroup.position.set(side * 0.46, 0.26, -0.18);
+        tankGroup.rotation.z = side * -0.18;
+
+        // Inner glowing acid column
+        const coreCol = new THREE.Mesh(
+          track(new THREE.CylinderGeometry(0.09, 0.09, 0.5, 14)),
+          bossGlowMat
+        );
+        tankGroup.add(coreCol);
+        // Clear outer glass cylinder
+        const glassShell = new THREE.Mesh(
+          track(new THREE.CylinderGeometry(0.125, 0.125, 0.54, 16)),
+          bossGlassMat
+        );
+        tankGroup.add(glassShell);
+        // Steel caps & 3 protective cage bands
+        for (const cy of [-0.27, 0.27]) {
+          const cap = new THREE.Mesh(
+            track(new THREE.CylinderGeometry(0.142, 0.142, 0.068, 12)),
+            bossDarkArmorMat
+          );
+          cap.position.y = cy;
+          tankGroup.add(cap);
+        }
+        for (const by of [-0.14, 0, 0.14]) {
+          const band = new THREE.Mesh(
+            track(new THREE.TorusGeometry(0.132, 0.016, 6, 16)),
+            bossTrimMat
+          );
+          band.rotation.x = Math.PI / 2;
+          band.position.y = by;
+          tankGroup.add(band);
+        }
+        // Pressure dial gauge on top-front
+        const gauge = new THREE.Mesh(
+          track(new THREE.CylinderGeometry(0.048, 0.048, 0.032, 12)),
+          assets.hazardMat
+        );
+        gauge.rotation.x = Math.PI / 2;
+        gauge.position.set(0, 0.16, 0.14);
+        tankGroup.add(gauge);
+
+        // Glowing toxic tube curving from tank directly into shoulders/forearms
+        const hoseCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(side * 0.44, 0.06, -0.14),
+          new THREE.Vector3(side * 0.6, 0.14, 0.12),
+          new THREE.Vector3(side * (shoulderW + 0.08), -0.02, 0.18),
+        ]);
+        chestPivot.add(
+          new THREE.Mesh(track(new THREE.TubeGeometry(hoseCurve, 12, 0.024, 7, false)), assets.bileGlow)
+        );
+        chestPivot.add(tankGroup);
+      }
+
+      // Mutated gas-mask respirator with twin filter canisters & glowing lime eye-goggles
+      const mask = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(0.095, 0.08, 0.12, 10)),
+        bossDarkArmorMat
+      );
+      mask.rotation.x = Math.PI / 2;
+      mask.position.set(0, -0.055, 0.25);
+      headGroup.add(mask);
+      for (const side of [-1, 1] as const) {
+        const filter = new THREE.Mesh(
+          track(new THREE.CylinderGeometry(0.052, 0.052, 0.09, 10)),
+          bossTrimMat
+        );
+        filter.rotation.z = side * 0.55;
+        filter.rotation.x = Math.PI / 2;
+        filter.position.set(side * 0.11, -0.075, 0.24);
+        headGroup.add(filter);
+
+        const goggleRim = new THREE.Mesh(
+          track(new THREE.TorusGeometry(0.062, 0.015, 6, 14)),
+          bossDarkArmorMat
+        );
+        goggleRim.position.set(side * 0.09, 0.065, 0.242);
+        headGroup.add(goggleRim);
+        const goggleLens = new THREE.Mesh(
+          track(new THREE.CircleGeometry(0.056, 12)),
+          bossGlowMat
+        );
+        goggleLens.position.set(side * 0.09, 0.065, 0.248);
+        headGroup.add(goggleLens);
+      }
+
+      // Crown of erupting pulsing toxic boils across head & shoulders
       for (let b = -2; b <= 2; b++) {
-        const crownBoil = new THREE.Mesh(track(new THREE.SphereGeometry(0.06, 10, 8)), assets.bileGlow);
-        crownBoil.position.set(b * 0.085, 0.24 - Math.abs(b) * 0.025, 0.02);
+        const crownBoil = new THREE.Mesh(
+          track(new THREE.SphereGeometry(0.064, 10, 8)),
+          assets.bileGlow
+        );
+        crownBoil.position.set(b * 0.088, 0.24 - Math.abs(b) * 0.025, 0.02);
         headGroup.add(crownBoil);
         pustules.push(crownBoil);
       }
-    } else if (bossVariant === 'iron_juggernaut') {
-      // Massive fortress shoulder cannons / exhaust stacks + glowing cyan visor bar!
       for (const side of [-1, 1] as const) {
-        const shieldGeo = track(new THREE.BoxGeometry(0.28, 0.42, 0.12));
-        const shield = new THREE.Mesh(shieldGeo, bossDarkArmorMat);
-        shield.position.set(side * (shoulderW + 0.08), 0.24, 0.18);
-        shield.rotation.y = side * -0.35;
-        chestPivot.add(shield);
+        const drop = new THREE.Mesh(
+          track(new THREE.ConeGeometry(0.032, 0.16, 6)),
+          assets.bileGlow
+        );
+        drop.position.set(side * 0.06, -0.18, 0.22);
+        drop.rotation.z = Math.PI;
+        jawGroup.add(drop);
+      }
 
-        const stackGeo = track(new THREE.CylinderGeometry(0.055, 0.068, 0.48, 10));
-        const stack = new THREE.Mesh(stackGeo, assets.armorSteel);
-        stack.position.set(side * 0.28, 0.46, -0.22);
+      // Central dorsal pressurized bio-reactor drum + twin shoulder acid nozzles
+      const centralDrum = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(0.16, 0.16, 0.42, 16)),
+        bossDarkArmorMat
+      );
+      centralDrum.position.set(0, 0.22, -0.32);
+      chestPivot.add(centralDrum);
+      const drumCore = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(0.166, 0.166, 0.16, 16)),
+        bossGlowMat
+      );
+      drumCore.position.set(0, 0.22, -0.32);
+      chestPivot.add(drumCore);
+      for (const side of [-1, 1] as const) {
+        const nozzle = new THREE.Mesh(track(new THREE.CylinderGeometry(0.04, 0.056, 0.18, 10)), bossTrimMat);
+        nozzle.rotation.x = Math.PI * 0.35;
+        nozzle.position.set(side * 0.32, 0.46, 0.08);
+        chestPivot.add(nozzle);
+        const dropAcid = new THREE.Mesh(track(new THREE.ConeGeometry(0.038, 0.2, 6)), assets.bileGlow);
+        dropAcid.rotation.z = Math.PI;
+        dropAcid.position.set(side * 0.24, -0.34, 0.34);
+        chestPivot.add(dropAcid);
+      }
+    } else if (bossVariant === 'iron_juggernaut') {
+      // Heavy bolted fortress siege cuirass plate + reactive armor blocks
+      const cuirass = new THREE.Mesh(
+        track(new THREE.BoxGeometry(torsoW * 0.94, 0.44, 0.09)),
+        bossDarkArmorMat
+      );
+      cuirass.position.set(0, 0.14, torsoD * 0.5);
+      chestPivot.add(cuirass);
+      for (const side of [-1, 1] as const) {
+        // Massive curved shoulder pauldrons with twin brass-bolted spikes
+        const pauldron = new THREE.Mesh(
+          track(new THREE.SphereGeometry(0.24, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.65)),
+          bossDarkArmorMat
+        );
+        pauldron.position.set(side * (shoulderW + 0.07), 0.28, 0.02);
+        pauldron.rotation.z = side * -0.45;
+        chestPivot.add(pauldron);
+
+        const pauldronRim = new THREE.Mesh(
+          track(new THREE.TorusGeometry(0.22, 0.024, 6, 16)),
+          bossTrimMat
+        );
+        pauldronRim.position.set(side * (shoulderW + 0.07), 0.26, 0.05);
+        pauldronRim.rotation.y = side * 0.7;
+        chestPivot.add(pauldronRim);
+
+        for (let sp = 0; sp < 2; sp++) {
+          const spike = new THREE.Mesh(track(new THREE.ConeGeometry(0.036, 0.22, 6)), bossTrimMat);
+          spike.position.set(side * (shoulderW + 0.15), 0.44 - sp * 0.08, 0.04 + sp * 0.1);
+          spike.rotation.z = side * -0.58;
+          chestPivot.add(spike);
+        }
+
+        // Twin back turbine exhaust smokestacks with glowing cyan plasma vents
+        const stack = new THREE.Mesh(
+          track(new THREE.CylinderGeometry(0.068, 0.08, 0.54, 12)),
+          bossDarkArmorMat
+        );
+        stack.position.set(side * 0.28, 0.48, -0.24);
         chestPivot.add(stack);
-
-        const ventGlow = new THREE.Mesh(track(new THREE.SphereGeometry(0.05, 8, 8)), bossGlowMat);
-        ventGlow.position.set(side * 0.28, 0.72, -0.22);
+        const ventRing = new THREE.Mesh(
+          track(new THREE.TorusGeometry(0.072, 0.016, 6, 14)),
+          bossGlowMat
+        );
+        ventRing.rotation.x = Math.PI / 2;
+        ventRing.position.set(side * 0.28, 0.72, -0.24);
+        chestPivot.add(ventRing);
+        const ventGlow = new THREE.Mesh(
+          track(new THREE.CylinderGeometry(0.056, 0.04, 0.08, 10)),
+          bossSecondaryGlowMat
+        );
+        ventGlow.position.set(side * 0.28, 0.76, -0.24);
         chestPivot.add(ventGlow);
       }
-      const visorBar = new THREE.Mesh(track(new THREE.BoxGeometry(0.32, 0.048, 0.04)), bossGlowMat);
-      visorBar.position.set(0, 0.065, 0.235);
-      headGroup.add(visorBar);
-    } else if (bossVariant === 'dread_reaper') {
-      // Huge jagged skeletal bone wings fanning out from the Reaper's back!
-      for (const side of [-1, 1] as const) {
-        for (let w = 0; w < 3; w++) {
-          const wingCurve = new THREE.CatmullRomCurve3([
-            new THREE.Vector3(side * 0.12, 0.22 - w * 0.06, -0.18),
-            new THREE.Vector3(side * (0.58 + w * 0.08), 0.56 - w * 0.16, -0.28),
-            new THREE.Vector3(side * (0.92 - w * 0.1), 0.3 - w * 0.22, -0.12),
-          ]);
-          const wingBone = new THREE.Mesh(
-            track(new THREE.TubeGeometry(wingCurve, 12, 0.036 - w * 0.006, 6, false)),
-            w === 0 ? bossDarkArmorMat : assets.bone
-          );
-          chestPivot.add(wingBone);
-        }
+
+      // Colossal Spiked Hydraulic Riot-Shield / Battering Ram on LEFT forearm!
+      const shieldGroup = new THREE.Group();
+      shieldGroup.position.set(-0.08, -0.26, 0.18);
+      const shieldPlate = new THREE.Mesh(
+        track(new THREE.BoxGeometry(0.46, 0.72, 0.08)),
+        bossDarkArmorMat
+      );
+      shieldGroup.add(shieldPlate);
+      const shieldTrim = new THREE.Mesh(
+        track(new THREE.BoxGeometry(0.5, 0.76, 0.045)),
+        bossTrimMat
+      );
+      shieldTrim.position.z = -0.025;
+      shieldGroup.add(shieldTrim);
+      const shieldSlit = new THREE.Mesh(
+        track(new THREE.BoxGeometry(0.28, 0.065, 0.095)),
+        bossGlowMat
+      );
+      shieldSlit.position.y = 0.16;
+      shieldGroup.add(shieldSlit);
+      for (const sx of [-0.14, 0, 0.14]) {
+        const ramSpike = new THREE.Mesh(track(new THREE.ConeGeometry(0.036, 0.16, 5)), bossTrimMat);
+        ramSpike.rotation.x = Math.PI / 2;
+        ramSpike.position.set(sx, -0.14, 0.1);
+        shieldGroup.add(ramSpike);
       }
-      // Glowing magenta third crown horn
-      const centerHorn = new THREE.Mesh(track(new THREE.ConeGeometry(0.052, 0.32, 6)), bossGlowMat);
-      centerHorn.position.set(0, 0.34, 0.04);
-      headGroup.add(centerHorn);
+      leftArm.forearmPivot.add(shieldGroup);
+
+      // Heavy Plasma-Piston Power Gauntlet on RIGHT forearm!
+      const gaunt = new THREE.Mesh(
+        track(new THREE.BoxGeometry(0.24, 0.34, 0.24)),
+        bossDarkArmorMat
+      );
+      gaunt.position.set(0, -0.32, 0.02);
+      rightArm.forearmPivot.add(gaunt);
+      for (const px of [-0.09, 0.09]) {
+        const piston = new THREE.Mesh(
+          track(new THREE.CylinderGeometry(0.022, 0.022, 0.3, 8)),
+          assets.armorSteel
+        );
+        piston.position.set(px, -0.22, 0.13);
+        rightArm.forearmPivot.add(piston);
+      }
+      const emitterBar = new THREE.Mesh(
+        track(new THREE.BoxGeometry(0.22, 0.075, 0.06)),
+        bossGlowMat
+      );
+      emitterBar.position.set(0, -0.45, 0.12);
+      rightArm.forearmPivot.add(emitterBar);
+
+      // Armored steel war-helm with twin glowing cyan visor slits & heavy jaw-plate
+      const helm = new THREE.Mesh(
+        track(new THREE.SphereGeometry(0.245, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62)),
+        bossDarkArmorMat
+      );
+      helm.position.set(0, 0.04, 0.01);
+      headGroup.add(helm);
+      const visorBar = new THREE.Mesh(
+        track(new THREE.BoxGeometry(0.32, 0.05, 0.05)),
+        bossGlowMat
+      );
+      visorBar.position.set(0, 0.068, 0.238);
+      headGroup.add(visorBar);
+      const jawGuard = new THREE.Mesh(
+        track(new THREE.BoxGeometry(0.28, 0.11, 0.16)),
+        bossTrimMat
+      );
+      jawGuard.position.set(0, -0.09, 0.17);
+      jawGroup.add(jawGuard);
+
+      // Back-left 3-barrel Rotary Cannon / Missile Pod with glowing cyan muzzles!
+      const podGroup = new THREE.Group();
+      podGroup.position.set(-0.46, 0.56, -0.1);
+      const podBox = new THREE.Mesh(track(new THREE.BoxGeometry(0.24, 0.22, 0.32)), bossDarkArmorMat);
+      podGroup.add(podBox);
+      for (const [bx, by] of [[-0.06, 0.04], [0.06, 0.04], [0, -0.05]]) {
+        const barrel = new THREE.Mesh(track(new THREE.CylinderGeometry(0.034, 0.034, 0.2, 10)), bossTrimMat);
+        barrel.rotation.x = Math.PI / 2;
+        barrel.position.set(bx, by, 0.22);
+        podGroup.add(barrel);
+        const muzzle = new THREE.Mesh(track(new THREE.CircleGeometry(0.026, 8)), bossGlowMat);
+        muzzle.position.set(bx, by, 0.325);
+        podGroup.add(muzzle);
+      }
+      chestPivot.add(podGroup);
+
+      // Spinning plasma arc ring orbiting the right power gauntlet!
+      bossGauntRing = new THREE.Mesh(track(new THREE.TorusGeometry(0.18, 0.018, 6, 20)), bossGlowMat);
+      bossGauntRing.rotation.x = Math.PI / 2;
+      bossGauntRing.position.set(0, -0.45, 0.06);
+      rightArm.forearmPivot.add(bossGauntRing);
+    } else if (bossVariant === 'dread_reaper') {
+      // HUGE articulated flapping bat/demon bone wings with glowing violet membranes!
+      bossLeftWing = makeDemonWing(-1, 1.05, 1.06);
+      bossRightWing = makeDemonWing(1, 1.05, 1.06);
+      chestPivot.add(bossLeftWing);
+      chestPivot.add(bossRightWing);
+
+      // Colossal Curved Glowing Spectral War-Scythe on RIGHT forearm!
+      const scytheGroup = new THREE.Group();
+      scytheGroup.position.set(0.06, -0.22, 0.1);
+      scytheGroup.rotation.set(0.38, 0, -0.18);
+
+      const shaftCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0.56, 0),
+        new THREE.Vector3(0.04, 0, 0.04),
+        new THREE.Vector3(-0.04, -0.82, 0.08),
+      ]);
+      scytheGroup.add(
+        new THREE.Mesh(track(new THREE.TubeGeometry(shaftCurve, 14, 0.028, 7, false)), bossDarkArmorMat)
+      );
+
+      // Crescent ExtrudeGeometry spectral scythe blade
+      const bladeShape = new THREE.Shape();
+      bladeShape.moveTo(0, 0);
+      bladeShape.quadraticCurveTo(0.28, 0.16, 0.62, -0.06);
+      bladeShape.quadraticCurveTo(0.76, -0.18, 0.72, -0.34);
+      bladeShape.quadraticCurveTo(0.54, -0.12, 0.24, -0.04);
+      bladeShape.quadraticCurveTo(0.08, -0.06, 0, -0.12);
+      bladeShape.closePath();
+      const sBladeGeo = track(
+        new THREE.ExtrudeGeometry(bladeShape, {
+          depth: 0.022,
+          bevelEnabled: true,
+          bevelThickness: 0.008,
+          bevelSize: 0.006,
+          bevelSegments: 2,
+        })
+      );
+      const sBlade = new THREE.Mesh(sBladeGeo, bossGlowMat);
+      sBlade.position.set(0, -0.78, 0.07);
+      sBlade.rotation.y = Math.PI * 0.42;
+      scytheGroup.add(sBlade);
+
+      const soulGem = new THREE.Mesh(track(new THREE.OctahedronGeometry(0.068, 0)), bossSecondaryGlowMat);
+      soulGem.position.set(-0.04, -0.8, 0.08);
+      scytheGroup.add(soulGem);
+      rightArm.forearmPivot.add(scytheGroup);
+
+      // Crown of 5 tall spectral bone/magenta thorns
+      for (let c = -2; c <= 2; c++) {
+        const thorn = new THREE.Mesh(
+          track(new THREE.ConeGeometry(0.038, 0.34 - Math.abs(c) * 0.04, 5)),
+          c === 0 ? bossGlowMat : assets.bone
+        );
+        thorn.position.set(c * 0.08, 0.32 - Math.abs(c) * 0.03, 0.04);
+        thorn.rotation.z = c * -0.16;
+        headGroup.add(thorn);
+      }
+      // Hanging glowing soul-lantern at waist
+      const lantern = new THREE.Mesh(track(new THREE.OctahedronGeometry(0.078, 0)), bossGlowMat);
+      lantern.position.set(-0.28, -0.26, 0.16);
+      bodyPivot.add(lantern);
+
+      // 4 billowing tattered spectral shadow-cape strips trailing behind waist!
+      for (let cs = 0; cs < 4; cs++) {
+        const strip = new THREE.Mesh(
+          track(new THREE.BoxGeometry(0.14, 0.62 + (cs % 2) * 0.16, 0.022)),
+          bossMembraneMat
+        );
+        strip.position.set(-0.22 + cs * 0.145, -0.44, -torsoD * 0.56 - 0.06);
+        strip.rotation.x = 0.22;
+        bodyPivot.add(strip);
+        bossCapeStrips.push(strip);
+      }
+      // Floating mini glowing skull-familiar hovering beside left shoulder!
+      const skullOrb = new THREE.Mesh(track(new THREE.SphereGeometry(0.088, 12, 10)), assets.bone);
+      skullOrb.position.set(-0.56, 0.54, 0.18);
+      chestPivot.add(skullOrb);
+      const skullEye = new THREE.Mesh(track(new THREE.SphereGeometry(0.026, 8, 6)), bossGlowMat);
+      skullEye.position.set(-0.56, 0.55, 0.265);
+      chestPivot.add(skullEye);
     } else if (bossVariant === 'apex_overlord') {
-      // Rotating blazing solar-gold war halo ring behind the Overlord's head + dorsal spires!
-      const haloGeo = track(new THREE.TorusGeometry(0.56, 0.036, 8, 28));
+      // TRIPLE counter-rotating blazing solar-gold war halos behind the Doomsday King!
+      const haloGeo = track(new THREE.TorusGeometry(0.62, 0.04, 8, 36));
       bossHalo = new THREE.Mesh(haloGeo, bossGlowMat);
-      bossHalo.position.set(0, 0.58, -0.22);
+      bossHalo.position.set(0, 0.56, -0.24);
       chestPivot.add(bossHalo);
 
+      const innerHaloGeo = track(new THREE.TorusGeometry(0.42, 0.026, 8, 28));
+      bossHaloInner = new THREE.Mesh(innerHaloGeo, bossSecondaryGlowMat);
+      bossHaloInner.position.set(0, 0.56, -0.2);
+      chestPivot.add(bossHaloInner);
+
+      bossHaloOuter = new THREE.Group();
+      bossHaloOuter.position.set(0, 0.56, -0.28);
+      const sunRing = new THREE.Mesh(track(new THREE.TorusGeometry(0.78, 0.018, 6, 36)), bossTrimMat);
+      bossHaloOuter.add(sunRing);
+      for (let r = 0; r < 12; r++) {
+        const a = (r / 12) * Math.PI * 2;
+        const ray = new THREE.Mesh(
+          track(new THREE.ConeGeometry(0.038, r % 2 === 0 ? 0.24 : 0.14, 4)),
+          r % 2 === 0 ? bossGlowMat : bossTrimMat
+        );
+        ray.position.set(Math.cos(a) * 0.88, Math.sin(a) * 0.88, 0);
+        ray.rotation.z = a - Math.PI / 2;
+        bossHaloOuter.add(ray);
+      }
+      chestPivot.add(bossHaloOuter);
+
+      // Twin colossal flaming demon wings!
+      bossLeftWing = makeDemonWing(-1, 1.12, 1.14);
+      bossRightWing = makeDemonWing(1, 1.12, 1.14);
+      chestPivot.add(bossLeftWing);
+      chestPivot.add(bossRightWing);
+
+      // Obsidian & molten-gold 5-spike Royal War Crown + floating diamond sigil
+      const crownBand = new THREE.Mesh(
+        track(new THREE.TorusGeometry(0.215, 0.034, 8, 20)),
+        bossTrimMat
+      );
+      crownBand.rotation.x = Math.PI / 2;
+      crownBand.position.set(0, 0.2, 0.02);
+      headGroup.add(crownBand);
+      for (let c = -2; c <= 2; c++) {
+        const spike = new THREE.Mesh(
+          track(new THREE.ConeGeometry(0.044, 0.3 - Math.abs(c) * 0.045, 5)),
+          c === 0 ? bossGlowMat : bossDarkArmorMat
+        );
+        spike.position.set(c * 0.1, 0.34 - Math.abs(c) * 0.035, 0.12 - Math.abs(c) * 0.03);
+        spike.rotation.z = c * -0.22;
+        headGroup.add(spike);
+      }
+      bossCrownSigil = new THREE.Mesh(track(new THREE.OctahedronGeometry(0.072, 0)), bossGlowMat);
+      bossCrownSigil.position.set(0, 0.54, 0.12);
+      headGroup.add(bossCrownSigil);
+
+      // Dorsal molten obsidian spires
       for (let s = -2; s <= 2; s++) {
-        const spireGeo = track(new THREE.ConeGeometry(0.055, 0.38 - Math.abs(s) * 0.05, 5));
+        const spireGeo = track(new THREE.ConeGeometry(0.06, 0.44 - Math.abs(s) * 0.055, 5));
         const spire = new THREE.Mesh(spireGeo, s === 0 ? bossGlowMat : bossDarkArmorMat);
-        spire.position.set(s * 0.18, 0.44, -0.24);
-        spire.rotation.z = s * -0.18;
+        spire.position.set(s * 0.19, 0.48, -0.25);
+        spire.rotation.z = s * -0.2;
         chestPivot.add(spire);
       }
 
-      // Giant molten demon shoulder pauldrons
+      // Giant layered molten-cracked obsidian shoulder pauldrons with gold rim glow
       for (const side of [-1, 1] as const) {
-        const pauldron = new THREE.Mesh(track(new THREE.SphereGeometry(0.24, 14, 10)), bossDarkArmorMat);
-        pauldron.position.set(side * (shoulderW + 0.08), 0.28, 0);
+        const pauldron = new THREE.Mesh(
+          track(new THREE.SphereGeometry(0.27, 16, 12)),
+          bossDarkArmorMat
+        );
+        pauldron.position.set(side * (shoulderW + 0.1), 0.3, 0);
         chestPivot.add(pauldron);
-        const rimGlow = new THREE.Mesh(track(new THREE.TorusGeometry(0.22, 0.025, 6, 16)), bossGlowMat);
-        rimGlow.position.set(side * (shoulderW + 0.08), 0.28, 0.04);
-        rimGlow.rotation.y = side * 0.6;
+        const rimGlow = new THREE.Mesh(
+          track(new THREE.TorusGeometry(0.245, 0.028, 8, 20)),
+          bossGlowMat
+        );
+        rimGlow.position.set(side * (shoulderW + 0.1), 0.3, 0.048);
+        rimGlow.rotation.y = side * 0.62;
         chestPivot.add(rimGlow);
+        const goldCap = new THREE.Mesh(
+          track(new THREE.ConeGeometry(0.065, 0.28, 5)),
+          bossTrimMat
+        );
+        goldCap.position.set(side * (shoulderW + 0.18), 0.52, 0.02);
+        goldCap.rotation.z = side * -0.5;
+        chestPivot.add(goldCap);
+      }
+
+      // Colossal Golden-Edged Greatsword of Doom on RIGHT forearm!
+      const swordGroup = new THREE.Group();
+      swordGroup.position.set(0.02, -0.22, 0.12);
+      swordGroup.rotation.set(0.46, Math.PI * 0.5, 0);
+
+      const bladeShape = new THREE.Shape();
+      bladeShape.moveTo(-0.07, 0);
+      bladeShape.lineTo(0.07, 0);
+      bladeShape.lineTo(0.095, -0.78);
+      bladeShape.lineTo(0, -1.04);
+      bladeShape.lineTo(-0.095, -0.78);
+      bladeShape.closePath();
+      const gsGeo = track(
+        new THREE.ExtrudeGeometry(bladeShape, {
+          depth: 0.032,
+          bevelEnabled: true,
+          bevelThickness: 0.014,
+          bevelSize: 0.012,
+          bevelSegments: 2,
+        })
+      );
+      swordGroup.add(new THREE.Mesh(gsGeo, bossDarkArmorMat));
+
+      const magmaCore = new THREE.Mesh(
+        track(new THREE.BoxGeometry(0.036, 0.8, 0.068)),
+        bossGlowMat
+      );
+      magmaCore.position.set(0, -0.44, 0.016);
+      swordGroup.add(magmaCore);
+
+      const crossGuard = new THREE.Mesh(
+        track(new THREE.BoxGeometry(0.42, 0.072, 0.09)),
+        bossTrimMat
+      );
+      crossGuard.position.set(0, 0.02, 0.016);
+      swordGroup.add(crossGuard);
+      const pommel = new THREE.Mesh(track(new THREE.OctahedronGeometry(0.068, 0)), bossGlowMat);
+      pommel.position.set(0, 0.24, 0.016);
+      swordGroup.add(pommel);
+      const hilt = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(0.036, 0.036, 0.22, 8)),
+        bossDarkArmorMat
+      );
+      hilt.position.set(0, 0.13, 0.016);
+      swordGroup.add(hilt);
+      rightArm.forearmPivot.add(swordGroup);
+
+      // Molten fissure rib-gauntlet on LEFT forearm
+      const lGaunt = new THREE.Mesh(
+        track(new THREE.BoxGeometry(0.22, 0.34, 0.22)),
+        bossDarkArmorMat
+      );
+      lGaunt.position.set(0, -0.32, 0.02);
+      leftArm.forearmPivot.add(lGaunt);
+      const lSeam = new THREE.Mesh(
+        track(new THREE.BoxGeometry(0.24, 0.06, 0.24)),
+        bossGlowMat
+      );
+      lSeam.position.set(0, -0.38, 0.02);
+      leftArm.forearmPivot.add(lSeam);
+
+      // 4 Orbiting Golden War-Relic Floating Blades hovering behind the Doomsday King!
+      for (let rb = 0; rb < 4; rb++) {
+        const relic = new THREE.Group();
+        const rBlade = new THREE.Mesh(track(new THREE.ConeGeometry(0.042, 0.42, 4)), bossTrimMat);
+        rBlade.rotation.x = Math.PI;
+        relic.add(rBlade);
+        const rCore = new THREE.Mesh(track(new THREE.OctahedronGeometry(0.046, 0)), bossGlowMat);
+        rCore.position.y = 0.22;
+        relic.add(rCore);
+        const rGuard = new THREE.Mesh(track(new THREE.BoxGeometry(0.14, 0.028, 0.032)), bossDarkArmorMat);
+        rGuard.position.y = 0.18;
+        relic.add(rGuard);
+        chestPivot.add(relic);
+        bossRelicBlades.push(relic);
+      }
+      // Blazing magma fissure cracks glowing across upper chest & arms
+      for (const side of [-1, 1] as const) {
+        const crack = new THREE.Mesh(track(new THREE.BoxGeometry(0.22, 0.032, 0.036)), bossGlowMat);
+        crack.position.set(side * 0.24, 0.22, torsoD * 0.56);
+        crack.rotation.z = side * -0.45;
+        chestPivot.add(crack);
       }
     }
   }
@@ -2029,6 +3340,7 @@ function buildUprightZombieRig(
   const dispose = () => {
     geometries.forEach((g) => g.dispose());
     extraMats.forEach((m) => m.dispose());
+    bossTextures.forEach((t) => t.dispose());
     flashSkinMat.dispose();
   };
 
@@ -2050,8 +3362,22 @@ function buildUprightZombieRig(
     pustules: pustules.length ? pustules : undefined,
     spores: spores.length ? spores : undefined,
     bossCore,
+    bossCoreGimbal,
     bossHalo,
+    bossHaloInner,
+    bossHaloOuter,
     bossAuraRing,
+    bossAuraOuter,
+    bossLeftWing,
+    bossRightWing,
+    bossCrownSigil,
+    bossSealPillar,
+    bossParticles: bossParticles.length ? bossParticles : undefined,
+    bossCapeStrips: bossCapeStrips.length ? bossCapeStrips : undefined,
+    bossRelicBlades: bossRelicBlades.length ? bossRelicBlades : undefined,
+    bossGauntRing,
+    bossSealDecal,
+    bossArmorMat,
     bossOrbs: bossOrbs.length ? bossOrbs : undefined,
     flashSkinMat,
     dispose,
@@ -2298,30 +3624,107 @@ export const Zombie3dLayer: React.FC<Zombie3dLayerProps> = ({
               );
             }
           }
-          // Animate Boss pulsing core, halo ring, ground aura & orbiting threat orbs!
+          // Animate Boss pulsing reactor core, gimbal, triple halos, flapping wings, summon seal & enrage overdrive!
+          const enraged = z.isBoss && z.hp / Math.max(1, z.maxHp) <= 0.5;
+          const eMult = enraged ? 1.85 : 1;
           if (rig.bossCore) {
-            const cPulse = 1 + Math.sin(nowMs * 0.0085) * 0.24;
+            const cPulse = 1 + Math.sin(nowMs * 0.0085 * eMult) * (enraged ? 0.34 : 0.24);
             rig.bossCore.scale.setScalar(cPulse);
-            rig.bossCore.rotation.y = nowMs * 0.003;
-            rig.bossCore.rotation.x = nowMs * 0.0018;
+            rig.bossCore.rotation.y = nowMs * 0.003 * eMult;
+            rig.bossCore.rotation.x = nowMs * 0.0018 * eMult;
+          }
+          if (rig.bossCoreGimbal) {
+            rig.bossCoreGimbal.rotation.y = -nowMs * 0.0042 * eMult;
+            rig.bossCoreGimbal.rotation.x = nowMs * 0.0028 * eMult;
           }
           if (rig.bossHalo) {
-            rig.bossHalo.rotation.z = nowMs * 0.0022;
-            const hPulse = 1 + Math.sin(nowMs * 0.005) * 0.08;
+            rig.bossHalo.rotation.z = nowMs * 0.0024 * eMult;
+            const hPulse = 1 + Math.sin(nowMs * 0.005 * eMult) * 0.09;
             rig.bossHalo.scale.setScalar(hPulse);
           }
+          if (rig.bossHaloInner) {
+            rig.bossHaloInner.rotation.z = -nowMs * 0.004 * eMult;
+            rig.bossHaloInner.rotation.x = Math.sin(nowMs * 0.0018) * 0.28;
+          }
+          if (rig.bossHaloOuter) {
+            rig.bossHaloOuter.rotation.z = nowMs * 0.0012 * eMult;
+          }
           if (rig.bossAuraRing) {
-            const rPulse = 1 + Math.sin(nowMs * 0.0065) * 0.12;
-            rig.bossAuraRing.scale.set(1.08 * rPulse, 1, 0.62 * rPulse);
+            const rPulse = 1 + Math.sin(nowMs * 0.0065 * eMult) * (enraged ? 0.18 : 0.12);
+            rig.bossAuraRing.scale.set(1.12 * rPulse, 1, 0.64 * rPulse);
+          }
+          if (rig.bossAuraOuter) {
+            rig.bossAuraOuter.rotation.y = nowMs * 0.0011 * eMult;
+          }
+          if (rig.bossLeftWing && rig.bossRightWing) {
+            const flap = Math.sin(nowMs * 0.0042 * eMult) * (enraged ? 0.26 : 0.16);
+            rig.bossLeftWing.rotation.y = 0.22 + flap;
+            rig.bossRightWing.rotation.y = -0.22 - flap;
+            rig.bossLeftWing.rotation.z = -flap * 0.22;
+            rig.bossRightWing.rotation.z = flap * 0.22;
+          }
+          if (rig.bossCrownSigil) {
+            rig.bossCrownSigil.position.y = 0.54 + Math.sin(nowMs * 0.0055 * eMult) * 0.045;
+            rig.bossCrownSigil.rotation.y = nowMs * 0.0036 * eMult;
+          }
+          if (rig.bossSealPillar) {
+            const pMat = rig.bossSealPillar.material as THREE.MeshBasicMaterial;
+            pMat.opacity = (enraged ? 0.2 : 0.11) + Math.sin(nowMs * 0.005 * eMult) * 0.045;
+            rig.bossSealPillar.rotation.y = -nowMs * 0.0008 * eMult;
+          }
+          if (rig.bossParticles) {
+            for (let p = 0; p < rig.bossParticles.length; p++) {
+              const phase = ((nowMs * 0.00055 * eMult + p / rig.bossParticles.length) % 1);
+              const ang = p * 1.15 + nowMs * 0.0012 * eMult;
+              const rad = 0.62 + Math.sin(phase * Math.PI) * 0.18;
+              rig.bossParticles[p].position.set(
+                Math.cos(ang) * rad,
+                -0.88 + phase * 2.15,
+                Math.sin(ang) * rad * 0.58
+              );
+              rig.bossParticles[p].rotation.y = nowMs * 0.004 + p;
+              rig.bossParticles[p].scale.setScalar(Math.sin(phase * Math.PI) * 1.15 + 0.15);
+            }
+          }
+          if (rig.bossCapeStrips) {
+            for (let cs = 0; cs < rig.bossCapeStrips.length; cs++) {
+              rig.bossCapeStrips[cs].rotation.x = 0.2 + Math.sin(nowMs * 0.005 * eMult + cs * 0.8) * 0.18;
+              rig.bossCapeStrips[cs].rotation.z = Math.cos(nowMs * 0.0036 + cs) * 0.08;
+            }
+          }
+          if (rig.bossRelicBlades) {
+            for (let rb = 0; rb < rig.bossRelicBlades.length; rb++) {
+              const ang = nowMs * 0.0018 * eMult + (rb * Math.PI * 2) / rig.bossRelicBlades.length;
+              rig.bossRelicBlades[rb].position.set(
+                Math.cos(ang) * 0.92,
+                0.56 + Math.sin(ang) * 0.42,
+                -0.34 + Math.sin(nowMs * 0.004 + rb) * 0.1
+              );
+              rig.bossRelicBlades[rb].rotation.z = ang + Math.PI / 2;
+              rig.bossRelicBlades[rb].rotation.y = nowMs * 0.004;
+            }
+          }
+          if (rig.bossGauntRing) {
+            rig.bossGauntRing.rotation.z = nowMs * 0.009 * eMult;
+          }
+          if (rig.bossSealDecal) {
+            rig.bossSealDecal.rotation.y = -nowMs * 0.00075 * eMult;
+            const sMat = rig.bossSealDecal.material as THREE.MeshBasicMaterial;
+            sMat.opacity = (enraged ? 0.96 : 0.72) + Math.sin(nowMs * 0.006 * eMult) * 0.14;
+          }
+          if (rig.bossArmorMat) {
+            rig.bossArmorMat.emissiveIntensity =
+              (enraged ? 1.55 : 0.72) + Math.sin(nowMs * 0.007 * eMult) * (enraged ? 0.45 : 0.18);
           }
           if (rig.bossOrbs) {
             for (let o = 0; o < rig.bossOrbs.length; o++) {
-              const ang = nowMs * 0.0028 + (o * Math.PI * 2) / rig.bossOrbs.length;
+              const ang = nowMs * 0.0028 * eMult + (o * Math.PI * 2) / rig.bossOrbs.length;
               rig.bossOrbs[o].position.set(
-                Math.cos(ang) * 0.66,
-                0.16 + Math.sin(nowMs * 0.006 + o) * 0.18,
-                Math.sin(ang) * 0.4
+                Math.cos(ang) * 0.72,
+                0.16 + Math.sin(nowMs * 0.006 * eMult + o) * 0.2,
+                Math.sin(ang) * 0.44
               );
+              rig.bossOrbs[o].rotation.y = nowMs * 0.005 + o;
             }
           }
         }
