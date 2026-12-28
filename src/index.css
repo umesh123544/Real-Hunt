@@ -781,6 +781,73 @@
   animation: smokeDrift 8600ms ease-in-out forwards;
 }
 
+@keyframes fireballFlicker {
+  0%, 100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 0.96;
+  }
+  33% {
+    transform: scale(1.09) rotate(8deg);
+    opacity: 1;
+  }
+  66% {
+    transform: scale(0.94) rotate(-6deg);
+    opacity: 0.92;
+  }
+}
+
+.animate-fireball-flicker {
+  animation: fireballFlicker 180ms ease-in-out infinite;
+}
+
+@keyframes fireballSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-fireball-spin {
+  animation: fireballSpin 460ms linear infinite;
+}
+
+@keyframes burnFlash {
+  0% {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+  18% {
+    opacity: 0.95;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+
+.animate-burn-flash {
+  animation: burnFlash 580ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes dodgeWhoosh {
+  0% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-dodge-whoosh {
+  animation: dodgeWhoosh 360ms ease-out forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-screen-enter,
   .animate-float-score,
@@ -814,7 +881,11 @@
   .animate-frag-fireball,
   .animate-frag-ember,
   .animate-smoke-billow,
-  .animate-smoke-drift {
+  .animate-smoke-drift,
+  .animate-fireball-flicker,
+  .animate-fireball-spin,
+  .animate-burn-flash,
+  .animate-dodge-whoosh {
     animation-duration: 1ms !important;
     transition-duration: 1ms !important;
   }

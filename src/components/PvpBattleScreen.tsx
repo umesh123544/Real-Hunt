@@ -192,7 +192,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   const zoomRef = useRef(1);
   const scopeActiveRef = useRef(false);
   const panRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
-  const digitalScale = Math.max(1, zoom);
+  const digitalScale = scopeActive && weaponHasScope ? 1 : Math.max(1, zoom);
   const maxAllowedZoom = scopeActive && weaponScopeMaxZoom > 0 ? weaponScopeMaxZoom : 1;
   const [leaveBusy, setLeaveBusy] = useState(false);
   const [outcomeDoneMatchId, setOutcomeDoneMatchId] = useState<string | null>(null);
@@ -1901,7 +1901,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       {/* Live Camera Feed ONLY — permanently mounted inside GPU zoom/pan transform wrapper */}
       <div
         style={{
-          transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${digitalScale})`,
+          transform: `translate3d(${scopeActive && weaponHasScope ? 0 : pan.x}px, ${scopeActive && weaponHasScope ? 0 : pan.y}px, 0) scale(${digitalScale})`,
           transformOrigin: 'center center',
           transition: zoomDragging || isAimDragging ? 'none' : 'transform 110ms cubic-bezier(0.22, 1, 0.36, 1)',
         }}
@@ -2066,10 +2066,13 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
           personLocked={personLocked}
           headLocked={headLocked}
           weaponLabel={activeWeapon.shortName}
+          weaponId={activeWeapon.id}
           scopeStyle={activeWeapon.scopeStyle}
           scopeLabel={activeWeapon.scopeLabel}
           recoil={recoil}
           hitmarker={hitmarker}
+          lensStream={streamRef.current}
+          lensMirrored={facingMode === 'user'}
         />
       ) : (
         <div

@@ -5,6 +5,7 @@ import {
   Coins,
   Crosshair,
   Crown,
+  Flame,
   Hand,
   Heart,
   RefreshCw,
@@ -62,6 +63,13 @@ import {
   getZombieLevelPlan,
   saveBestZombieLevel,
 } from '../lib/zombieLevels';
+import {
+  BurnAndDodgeOverlays,
+  DodgeControls,
+  ZombieFireball,
+  ZombieFireballLayer,
+  getFireballScreenState,
+} from './FireballOverlay';
 
 interface ZombieBattleScreenProps {
   profile: PlayerProfile;
@@ -97,6 +105,11 @@ interface ZombieEntity {
   dying: boolean;
   dyingAt: number;
   coinReward: number;
+  canThrowFire?: boolean;
+  holdZ?: number;
+  fireCooldownMs?: number;
+  lastFireThrowMs?: number;
+  fireChargeUntil?: number;
 }
 
 interface FloatingPop {
@@ -132,32 +145,41 @@ function makeZombie(id: number, kind: ZombieKind, plan: ZombieLevelPlan): Zombie
       : kind === 'brute'
       ? 0.055 + Math.random() * 0.012
       : 0.072 + Math.random() * 0.018;
+  const canThrowFire =
+    kind === 'bloater'
+      ? true
+      : kind === 'brute'
+      ? Math.random() < 0.65
+      : kind === 'walker'
+      ? Math.random() < (plan.level >= 2 ? 0.45 : 0.38)
+      : false;
   const baseDmg =
     kind === 'bloater' ? 20 : kind === 'brute' ? 18 : kind === 'crawler' ? 12 : kind === 'runner' ? 8 : 10;
 
   return {
     id,
     kind,
-    xPct: 18 + Math.random() * 64,
+    xPct: 12 + Math.random() * 76,
     yBasePct:
       kind === 'crawler'
-        ? 71 + Math.random() * 5
+        ? 66 + Math.random() * 4
         : kind === 'bloater'
-        ? 56 + Math.random() * 3
+        ? 49 + Math.random() * 4
         : kind === 'brute'
-        ? 56
+        ? 49 + Math.random() * 2
         : kind === 'runner'
-        ? 58 + Math.random() * 6
-        : 55 + Math.random() * 8,
-    z: 0.05 + Math.random() * 0.08,
-    speed: baseSpeed * plan.speedScale,
+        ? 51 + Math.random() * 5
+        : 48 + Math.random() * 6,
+    // Spawn farther away in the distance so zombies approach from afar!
+    z: 0.01 + Math.random() * 0.03,
+    speed: baseSpeed * plan.speedScale * (canThrowFire ? 0.85 : 1),
     hp: maxHp,
     maxHp,
     attackDmg: Math.round(baseDmg * plan.dmgScale),
     attackCooldownMs: kind === 'runner' ? 1150 : kind === 'bloater' ? 1850 : kind === 'brute' ? 1650 : 1400,
     lastAttackMs: 0,
     swayPhase: Math.random() * Math.PI * 2,
-    swayAmp: kind === 'runner' ? 5.5 : kind === 'crawler' ? 2.4 : kind === 'bloater' ? 1.8 : kind === 'brute' ? 2.2 : 3.2,
+    swayAmp: kind === 'runner' ? 5.5 : kind === 'crawler' ? 2.4 : kind === 'bloater' ? 2.8 : kind === 'brute' ? 2.8 : 3.6,
     hitFlashUntil: 0,
     dying: false,
     dyingAt: 0,
@@ -165,6 +187,11 @@ function makeZombie(id: number, kind: ZombieKind, plan: ZombieLevelPlan): Zombie
       (kind === 'bloater' ? 40 : kind === 'brute' ? 35 : kind === 'crawler' ? 20 : kind === 'runner' ? 15 : 10) *
         (1 + (plan.level - 1) * 0.18)
     ),
+    canThrowFire,
+    holdZ: canThrowFire ? 0.22 + Math.random() * 0.2 : undefined,
+    fireCooldownMs: canThrowFire ? 3600 + Math.random() * 1400 : undefined,
+    lastFireThrowMs: canThrowFire ? Date.now() - 1200 : undefined,
+    fireChargeUntil: 0,
   };
 }
 
@@ -177,8 +204,8 @@ function makeBossZombie(id: number, boss: BossDefinition): ZombieEntity {
     bossName: boss.name,
     bossScale: boss.scaleMult,
     xPct: 50,
-    yBasePct: 51,
-    z: 0.12,
+    yBasePct: 48,
+    z: 0.04,
     speed: boss.speed,
     hp: boss.baseHp,
     maxHp: boss.baseHp,
@@ -186,11 +213,16 @@ function makeBossZombie(id: number, boss: BossDefinition): ZombieEntity {
     attackCooldownMs: boss.attackCooldownMs,
     lastAttackMs: 0,
     swayPhase: 0,
-    swayAmp: boss.variant === 'dread_reaper' ? 10 : 5.5,
+    swayAmp: boss.variant === 'dread_reaper' ? 10 : 6.5,
     hitFlashUntil: 0,
     dying: false,
     dyingAt: 0,
     coinReward: boss.coinReward,
+    canThrowFire: true,
+    holdZ: 0.26,
+    fireCooldownMs: 3100,
+    lastFireThrowMs: Date.now() - 900,
+    fireChargeUntil: 0,
   };
 }
 
@@ -206,7 +238,7 @@ function getZombieScreenBox(
   const sway =
     Math.sin(nowMs * 0.0028 * (zombie.kind === 'runner' ? 1.8 : zombie.kind === 'crawler' ? 1.25 : zombie.isBoss ? 0.85 : 1) + zombie.swayPhase) *
     zombie.swayAmp;
-  const depthScale = 0.28 + zombie.z * 1.18;
+  const depthScale = 0.14 + zombie.z * 1.38;
   const bossMult = zombie.isBoss ? zombie.bossScale ?? 1.42 : 1;
   const baseWidth =
     (zombie.kind === 'bloater'
@@ -382,6 +414,18 @@ export function ZombieBattleScreen({
   const [shells, setShells] = useState<ShellEject[]>([]);
   const [pops, setPops] = useState<FloatingPop[]>([]);
 
+  // Distant zombie fireballs & player dodge movement state
+  const [fireballs, setFireballs] = useState<ZombieFireball[]>([]);
+  const [playerLane, setPlayerLane] = useState(0); // -1 (left) .. 0 (center) .. +1 (right)
+  const [movingDir, setMovingDir] = useState<-1 | 0 | 1>(0);
+  const [burnFlashKey, setBurnFlashKey] = useState(0);
+  const [dodgeFlash, setDodgeFlash] = useState<{ key: number; side: 'left' | 'right' } | null>(null);
+  const fireballsRef = useRef<ZombieFireball[]>([]);
+  const playerLaneRef = useRef(0);
+  const movingDirRef = useRef<-1 | 0 | 1>(0);
+  const movePointerRef = useRef<number | null>(null);
+  const worldPanRef = useRef({ x: 0, y: 0 });
+
   // Aim + zoom state
   const [aimPos, setAimPos] = useState({ xPct: 50, yPct: 48 });
   const aimPosRef = useRef(aimPos);
@@ -482,6 +526,53 @@ export function ZombieBattleScreen({
     nextPair[slot] = nextVal;
     ammoBySlotRef.current = nextPair;
     setAmmoBySlot(nextPair);
+  }, []);
+
+  const handleMoveStart = useCallback((dir: -1 | 1, pointerId: number) => {
+    soundEngine.unlock();
+    movePointerRef.current = pointerId;
+    movingDirRef.current = dir;
+    setMovingDir(dir);
+    setHintVisible(false);
+  }, []);
+
+  const handleMoveEnd = useCallback((pointerId: number) => {
+    if (movePointerRef.current !== null && movePointerRef.current !== pointerId) return;
+    movePointerRef.current = null;
+    movingDirRef.current = 0;
+    setMovingDir(0);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      const key = e.key.toLowerCase();
+      if (key === 'a' || key === 'arrowleft') {
+        movingDirRef.current = -1;
+        setMovingDir(-1);
+        setHintVisible(false);
+      } else if (key === 'd' || key === 'arrowright') {
+        movingDirRef.current = 1;
+        setMovingDir(1);
+        setHintVisible(false);
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      if ((key === 'a' || key === 'arrowleft') && movingDirRef.current === -1) {
+        movingDirRef.current = 0;
+        setMovingDir(0);
+      } else if ((key === 'd' || key === 'arrowright') && movingDirRef.current === 1) {
+        movingDirRef.current = 0;
+        setMovingDir(0);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
   }, []);
 
   const stopCamera = useCallback(() => {
@@ -781,6 +872,18 @@ export function ZombieBattleScreen({
       setExplosions([]);
       setSmokes([]);
       smokesRef.current = [];
+      fireballsRef.current = [];
+      setFireballs([]);
+      if (!keepHp) {
+        playerLaneRef.current = 0;
+        movingDirRef.current = 0;
+        movePointerRef.current = null;
+        worldPanRef.current = { x: 0, y: 0 };
+        setPlayerLane(0);
+        setMovingDir(0);
+        setBurnFlashKey(0);
+        setDodgeFlash(null);
+      }
       clearTargetLock();
       runPhaseRef.current = 'playing';
       setRunPhase('playing');
@@ -795,6 +898,11 @@ export function ZombieBattleScreen({
       if (runPhaseRef.current !== 'playing') return;
       stopAutoFire();
       clearTargetLock();
+      fireballsRef.current = [];
+      setFireballs([]);
+      movingDirRef.current = 0;
+      movePointerRef.current = null;
+      setMovingDir(0);
       const nextLv = clearedPlan.level + 1;
       saveBestZombieLevel(nextLv);
       setBestLevel((prev) => Math.max(prev, nextLv));
@@ -828,6 +936,11 @@ export function ZombieBattleScreen({
       if (runPhaseRef.current !== 'playing') return;
       stopAutoFire();
       clearTargetLock();
+      fireballsRef.current = [];
+      setFireballs([]);
+      movingDirRef.current = 0;
+      movePointerRef.current = null;
+      setMovingDir(0);
       if (levelClearTimerRef.current !== null) {
         window.clearTimeout(levelClearTimerRef.current);
         levelClearTimerRef.current = null;
@@ -881,8 +994,21 @@ export function ZombieBattleScreen({
         const nextList: ZombieEntity[] = [];
 
         const activeSmokes = smokesRef.current.filter((s) => nowMs < s.endsAtMs);
-        const vwNow = window.innerWidth;
-        const vhNow = window.innerHeight;
+        const vwNow = Math.max(1, window.innerWidth);
+        const vhNow = Math.max(1, window.innerHeight);
+
+        // Smooth player Left/Right dodge movement to avoid incoming fireballs
+        if (movingDirRef.current !== 0) {
+          playerLaneRef.current = Math.max(
+            -1,
+            Math.min(1, playerLaneRef.current + movingDirRef.current * 1.85 * dtSec)
+          );
+        }
+        worldPanRef.current = {
+          x: panRef.current.x - playerLaneRef.current * vwNow * 0.16,
+          y: panRef.current.y,
+        };
+
         for (const z of zombiesRef.current) {
           if (z.dying) {
             const dyingLife = z.isBoss ? 720 : 380;
@@ -894,9 +1020,17 @@ export function ZombieBattleScreen({
           // Smoke gas slows & blinds zombies caught inside the billowing cloud!
           let inSmoke = false;
           if (activeSmokes.length > 0) {
-            const box = getZombieScreenBox(z, nowMs, vwNow, vhNow, digitalScaleRef.current, panRef.current.x, panRef.current.y);
-            const zxPct = (box.centerX / Math.max(1, vwNow)) * 100;
-            const zyPct = ((box.top + box.height * 0.5) / Math.max(1, vhNow)) * 100;
+            const box = getZombieScreenBox(
+              z,
+              nowMs,
+              vwNow,
+              vhNow,
+              digitalScaleRef.current,
+              worldPanRef.current.x,
+              worldPanRef.current.y
+            );
+            const zxPct = (box.centerX / vwNow) * 100;
+            const zyPct = ((box.top + box.height * 0.5) / vhNow) * 100;
             for (const s of activeSmokes) {
               if (Math.hypot(zxPct - s.xPct, zyPct - s.yPct) <= s.radiusPct) {
                 inSmoke = true;
@@ -904,15 +1038,107 @@ export function ZombieBattleScreen({
               }
             }
           }
-          z.z = Math.min(1, z.z + z.speed * (inSmoke ? 0.28 : 1) * dtSec);
-          if (!inSmoke && z.z >= 0.96 && nowMs - z.lastAttackMs >= z.attackCooldownMs) {
-            z.lastAttackMs = nowMs;
-            dmgTaken += z.attackDmg;
-            attacker = z;
+
+          if (z.canThrowFire && z.holdZ !== undefined) {
+            // Ranged fire-throwing zombies stop at mid-far range and hurl growing fireballs
+            if (z.z < z.holdZ) {
+              z.z = Math.min(z.holdZ, z.z + z.speed * (inSmoke ? 0.28 : 1) * dtSec);
+            }
+            if (!inSmoke && z.z >= z.holdZ - 0.04) {
+              const chargeUntil = z.fireChargeUntil ?? 0;
+              const cooldownMs = z.fireCooldownMs ?? 4000;
+              const lastThrowMs = z.lastFireThrowMs ?? 0;
+              if (chargeUntil === 0 && nowMs - lastThrowMs >= cooldownMs) {
+                z.fireChargeUntil = nowMs + 720;
+                z.lastFireThrowMs = nowMs + 720;
+              } else if (chargeUntil > 0 && nowMs >= chargeUntil) {
+                z.fireChargeUntil = 0;
+                z.lastFireThrowMs = nowMs;
+                const box = getZombieScreenBox(
+                  z,
+                  nowMs,
+                  vwNow,
+                  vhNow,
+                  digitalScaleRef.current,
+                  worldPanRef.current.x,
+                  worldPanRef.current.y
+                );
+                const sway =
+                  Math.sin(
+                    nowMs *
+                      0.0028 *
+                      (z.kind === 'runner' ? 1.8 : z.kind === 'crawler' ? 1.25 : z.isBoss ? 0.85 : 1) +
+                      z.swayPhase
+                  ) * z.swayAmp;
+                const chestYPct = Math.max(
+                  14,
+                  Math.min(72, ((box.top + box.height * 0.36) / vhNow) * 100)
+                );
+                fireballsRef.current.push({
+                  id: vfxIdRef.current++,
+                  startWorldXPct: z.xPct + sway,
+                  startYPct: chestYPct,
+                  targetLaneOffset: playerLaneRef.current,
+                  startedAtMs: nowMs,
+                  flightMs: z.isBoss ? 1900 : 2150,
+                  damage: z.isBoss ? 24 : z.kind === 'bloater' ? 18 : 14,
+                  isBossFire: Boolean(z.isBoss),
+                });
+                soundEngine.playFireballLaunch();
+              }
+            }
+          } else {
+            z.z = Math.min(1, z.z + z.speed * (inSmoke ? 0.28 : 1) * dtSec);
+            if (!inSmoke && z.z >= 0.96 && nowMs - z.lastAttackMs >= z.attackCooldownMs) {
+              z.lastAttackMs = nowMs;
+              dmgTaken += z.attackDmg;
+              attacker = z;
+            }
           }
           nextList.push(z);
         }
         zombiesRef.current = nextList;
+
+        // Resolve approaching fireballs: burn hit if still in target lane, otherwise clean dodge!
+        if (fireballsRef.current.length > 0) {
+          const remainingFire: ZombieFireball[] = [];
+          let burnDmg = 0;
+          let dodgedSide: 'left' | 'right' | null = null;
+          for (const fb of fireballsRef.current) {
+            const rawP = (nowMs - fb.startedAtMs) / Math.max(1, fb.flightMs);
+            if (rawP < 1) {
+              remainingFire.push(fb);
+              continue;
+            }
+            const laneDist = Math.abs(fb.targetLaneOffset - playerLaneRef.current);
+            if (laneDist <= 0.42) {
+              burnDmg += fb.damage;
+            } else {
+              dodgedSide = fb.targetLaneOffset < playerLaneRef.current ? 'left' : 'right';
+            }
+          }
+          fireballsRef.current = remainingFire;
+
+          if (burnDmg > 0) {
+            const nextHp = Math.max(0, playerHpRef.current - burnDmg);
+            playerHpRef.current = nextHp;
+            setPlayerHp(nextHp);
+            setBurnFlashKey((k) => k + 1);
+            soundEngine.playFireballHit();
+            triggerShake();
+            pushPop(`-${burnDmg} BURN!`, '#FB923C', 50, 42);
+            if (settings.vibrationEnabled && navigator.vibrate) {
+              navigator.vibrate([120, 45, 90]);
+            }
+            if (nextHp <= 0) {
+              finishRun(false);
+            }
+          } else if (dodgedSide) {
+            soundEngine.playFireballDodge();
+            setDodgeFlash({ key: nowMs, side: dodgedSide });
+            pushPop('DODGED!', '#6EE7B7', 50, 38);
+          }
+        }
 
         // Frequent clear ambient vocalizations so zombies & bosses always sound menacingly alive
         if (nextList.length > 0) {
@@ -985,21 +1211,21 @@ export function ZombieBattleScreen({
             if (!target) {
               clearTargetLock();
             } else {
-              const vwNow = Math.max(1, window.innerWidth);
-              const vhNow = Math.max(1, window.innerHeight);
               const box = getZombieScreenBox(
                 target,
                 nowMs,
                 vwNow,
                 vhNow,
                 digitalScaleRef.current,
-                panRef.current.x,
-                panRef.current.y
+                worldPanRef.current.x,
+                worldPanRef.current.y
               );
               snapAimToZombieBox(box, activeLock.zone);
             }
           }
           setZombies(zombiesRef.current.map((z) => ({ ...z })));
+          setFireballs([...fireballsRef.current]);
+          setPlayerLane(playerLaneRef.current);
           const liveBoss = zombiesRef.current.find((z) => z.isBoss && !z.dying);
           setActiveBoss(liveBoss ? { ...liveBoss } : null);
           const totalLeft =
@@ -1027,6 +1253,7 @@ export function ZombieBattleScreen({
     cameraState,
     clearTargetLock,
     finishRun,
+    pushPop,
     settings.vibrationEnabled,
     snapAimToZombieBox,
     triggerLevelClear,
@@ -1196,6 +1423,34 @@ export function ZombieBattleScreen({
     if (w.shakeIntensity >= 5) triggerShake();
     window.setTimeout(() => setFiringFlash(false), Math.min(180, w.fireIntervalMs * 0.85));
 
+    // Allow shooting incoming zombie fireballs out of the sky to block them!
+    if (fireballsRef.current.length > 0) {
+      const hitIdx = fireballsRef.current.findIndex((fb) => {
+        const state = getFireballScreenState(fb, now, playerLaneRef.current);
+        if (state.rawP >= 0.94) return false;
+        const fbPxX = (state.xPct / 100) * vw;
+        const fbPxY = (state.yPct / 100) * vh;
+        return Math.hypot(pxX - fbPxX, pxY - fbPxY) <= Math.max(28, state.sizePx * 0.58);
+      });
+      if (hitIdx !== -1) {
+        fireballsRef.current.splice(hitIdx, 1);
+        setFireballs([...fireballsRef.current]);
+        soundEngine.playFireballDodge();
+        killCoinsRef.current += 10;
+        setKillCoins(killCoinsRef.current);
+        pushPop('BLOCKED! +10', '#FDE047', shotX, Math.max(14, shotY - 4));
+        setHitmarker('crit');
+        window.setTimeout(() => setHitmarker('none'), 200);
+        if (settings.vibrationEnabled && navigator.vibrate) navigator.vibrate(25);
+        if (nextAmmo <= 0) {
+          stopAutoFire();
+          const emptyId = w.id;
+          window.setTimeout(() => triggerReload(emptyId), 140);
+        }
+        return;
+      }
+    }
+
     // Hit detection against closest (highest-z) alive zombie under the reticle
     const candidates = zombiesRef.current
       .filter((z) => !z.dying)
@@ -1205,7 +1460,7 @@ export function ZombieBattleScreen({
     let isCrit = false;
 
     for (const z of candidates) {
-      const box = getZombieScreenBox(z, now, vw, vh, digitalScale, panRef.current.x, panRef.current.y);
+      const box = getZombieScreenBox(z, now, vw, vh, digitalScale, worldPanRef.current.x, worldPanRef.current.y);
       const tol = Math.max(18, w.aimTolerancePx * 0.58);
       const inHead = isPointInZombieHead(pxX, pxY, box, 6);
       const inBody =
@@ -1413,7 +1668,7 @@ export function ZombieBattleScreen({
 
       for (const z of zombiesRef.current) {
         if (z.dying) continue;
-        const box = getZombieScreenBox(z, now, vwNow, vhNow, digitalScaleRef.current, panRef.current.x, panRef.current.y);
+        const box = getZombieScreenBox(z, now, vwNow, vhNow, digitalScaleRef.current, worldPanRef.current.x, worldPanRef.current.y);
         const zxPct = (box.centerX / vwNow) * 100;
         const zyPct = ((box.top + box.height * 0.5) / vhNow) * 100;
         const dist = Math.hypot(zxPct - blastXPct, zyPct - blastYPct);
@@ -1604,6 +1859,10 @@ export function ZombieBattleScreen({
       setTracers([]);
       setShells([]);
       setPops([]);
+      fireballsRef.current = [];
+      setFireballs([]);
+      setBurnFlashKey(0);
+      setDodgeFlash(null);
       setRunWon(false);
       startLevel(startAtLevel, false);
     },
@@ -1678,12 +1937,25 @@ export function ZombieBattleScreen({
   const nowMs = Date.now();
   const aimPxX = (aimPos.xPct / 100) * vw;
   const aimPxY = (aimPos.yPct / 100) * vh;
+  const worldPanX = pan.x - playerLane * vw * 0.16;
+  const videoDodgeScale = Math.max(digitalScale, 1 + Math.abs(playerLane) * 0.34);
+
+  let dangerSide: 'left' | 'right' | 'center' | null = null;
+  for (const fb of fireballs) {
+    const dist = Math.abs(fb.targetLaneOffset - playerLane);
+    if (dist <= 0.42) {
+      if (playerLane < -0.35) dangerSide = 'left';
+      else if (playerLane > 0.35) dangerSide = 'right';
+      else dangerSide = 'center';
+      break;
+    }
+  }
 
   let reticleLocked = false;
   let reticleHeadLocked = false;
   for (const z of zombies) {
     if (z.dying) continue;
-    const box = getZombieScreenBox(z, nowMs, vw, vh, digitalScale, pan.x, pan.y);
+    const box = getZombieScreenBox(z, nowMs, vw, vh, digitalScale, worldPanX, pan.y);
     const tol = Math.max(18, activeWeapon.aimTolerancePx * 0.58);
     const inHead = isPointInZombieHead(aimPxX, aimPxY, box, 6);
     const inBody =
@@ -1714,11 +1986,11 @@ export function ZombieBattleScreen({
         muted
         autoPlay
         style={{
-          transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${digitalScale})`,
+          transform: `translate3d(${worldPanX}px, ${pan.y}px, 0) scale(${videoDodgeScale})`,
           transformOrigin: 'center center',
         }}
         className={`pointer-events-none absolute inset-0 h-full w-full object-cover will-change-transform ${
-          isZoomDragging || isAimDragging ? '' : 'transition-transform duration-150 ease-out'
+          isZoomDragging || isAimDragging || movingDir !== 0 ? '' : 'transition-transform duration-150 ease-out'
         }`}
       />
 
@@ -1743,7 +2015,7 @@ export function ZombieBattleScreen({
           <Zombie3dLayer
             zombiesRef={zombiesRef}
             digitalScaleRef={digitalScaleRef}
-            panRef={panRef}
+            panRef={worldPanRef}
             getBox={getZombieScreenBox}
           />
           <div className="pointer-events-none absolute inset-0 z-[16] overflow-hidden">
@@ -1751,9 +2023,13 @@ export function ZombieBattleScreen({
               .slice()
               .sort((a, b) => a.z - b.z)
               .map((z) => {
-                const box = getZombieScreenBox(z, nowMs, vw, vh, digitalScale, pan.x, pan.y);
+                const box = getZombieScreenBox(z, nowMs, vw, vh, digitalScale, worldPanX, pan.y);
                 const hpRatio = Math.max(0, Math.min(1, z.hp / z.maxHp));
                 const isDanger = z.z >= 0.85 && !z.dying;
+                const isChargingFire = !z.dying && (z.fireChargeUntil ?? 0) > nowMs;
+                const chargeProgress = isChargingFire
+                  ? Math.max(0, Math.min(1, 1 - ((z.fireChargeUntil ?? 0) - nowMs) / 720))
+                  : 0;
                 const isLocked = !z.dying && lockedTarget?.id === z.id;
                 const isHeadLock = isLocked && lockedTarget?.zone === 'head';
                 const lockColor = isHeadLock ? '#FFD066' : '#EF4444';
@@ -1804,6 +2080,19 @@ export function ZombieBattleScreen({
                         )}
                       </div>
                     )}
+                    {/* Glowing orange charging ember orb while zombie prepares to throw fire */}
+                    {isChargingFire && (
+                      <div
+                        style={{
+                          width: `${Math.max(18, box.width * (0.28 + chargeProgress * 0.34))}px`,
+                          height: `${Math.max(18, box.width * (0.28 + chargeProgress * 0.34))}px`,
+                          top: '36%',
+                          background:
+                            'radial-gradient(circle, #FFFFFF 0%, #FEF08A 28%, #F97316 62%, rgba(220,38,38,0) 100%)',
+                        }}
+                        className="animate-fireball-flicker pointer-events-none absolute left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full shadow-[0_0_24px_rgba(249,115,22,0.95)]"
+                      />
+                    )}
                     {/* Overhead HP bar anchored above the 3D zombie skull (non-boss zombies; boss uses top HUD bar too) */}
                     {!z.dying && !z.isBoss && (
                       <div className="absolute -top-6 left-1/2 flex w-[78%] -translate-x-1/2 flex-col items-center gap-0.5">
@@ -1815,27 +2104,41 @@ export function ZombieBattleScreen({
                             {isHeadLock ? 'HEAD LOCK' : 'LOCKED'}
                           </span>
                         )}
-                        {z.kind !== 'walker' && (
-                          <span
-                            className={`rounded px-1.5 text-[7.5px] font-black uppercase tracking-wider ${
-                              z.kind === 'brute'
-                                ? 'bg-[#EF4444]/90 text-white'
-                                : z.kind === 'bloater'
-                                ? 'bg-[#A3E635]/95 text-[#08090F]'
+                        <div className="flex items-center gap-1">
+                          {z.kind !== 'walker' && (
+                            <span
+                              className={`rounded px-1.5 text-[7.5px] font-black uppercase tracking-wider ${
+                                z.kind === 'brute'
+                                  ? 'bg-[#EF4444]/90 text-white'
+                                  : z.kind === 'bloater'
+                                  ? 'bg-[#A3E635]/95 text-[#08090F]'
+                                  : z.kind === 'crawler'
+                                  ? 'bg-[#F97316]/95 text-[#08090F]'
+                                  : 'bg-[#FB7185]/95 text-[#08090F]'
+                              }`}
+                            >
+                              {z.kind === 'bloater'
+                                ? 'FAT BLOATER'
                                 : z.kind === 'crawler'
-                                ? 'bg-[#F97316]/95 text-[#08090F]'
-                                : 'bg-[#FB7185]/95 text-[#08090F]'
-                            }`}
-                          >
-                            {z.kind === 'bloater'
-                              ? 'FAT BLOATER'
-                              : z.kind === 'crawler'
-                              ? 'CRAWLER'
-                              : z.kind === 'brute'
-                              ? 'BRUTE'
-                              : 'RUNNER'}
-                          </span>
-                        )}
+                                ? 'CRAWLER'
+                                : z.kind === 'brute'
+                                ? 'BRUTE'
+                                : 'RUNNER'}
+                            </span>
+                          )}
+                          {z.canThrowFire && (
+                            <span
+                              className={`inline-flex items-center gap-0.5 rounded px-1 text-[7px] font-black uppercase tracking-wider ${
+                                isChargingFire
+                                  ? 'animate-pulse bg-[#FB923C] text-[#08090F] shadow-[0_0_10px_rgba(249,115,22,0.9)]'
+                                  : 'bg-[#7C2D12]/90 text-[#FDBA74]'
+                              }`}
+                            >
+                              <Flame className="h-2.5 w-2.5 fill-current" />
+                              FIRE
+                            </span>
+                          )}
+                        </div>
                         <div className="h-1.5 w-full overflow-hidden rounded-full border border-white/25 bg-black/65">
                           <div
                             style={{ width: `${hpRatio * 100}%` }}
@@ -1871,6 +2174,18 @@ export function ZombieBattleScreen({
 
       {/* Frag grenade flights, explosions & PUBG-style billowing smoke clouds */}
       <ThrowablesVfxLayer flights={flights} explosions={explosions} smokes={smokes} />
+
+      {/* Growing approaching zombie fireballs */}
+      {cameraState === 'live' && runPhase === 'playing' && (
+        <ZombieFireballLayer fireballs={fireballs} playerLane={playerLane} nowMs={nowMs} />
+      )}
+
+      {/* Scorch burn hit flash, dodge edge whoosh & FIRE INCOMING alert */}
+      <BurnAndDodgeOverlays
+        burnFlashKey={burnFlashKey}
+        dodgeFlash={dodgeFlash}
+        dangerFireball={cameraState === 'live' && runPhase === 'playing' && dangerSide !== null}
+      />
 
       {/* Incoming zombie claw damage vignette */}
       <SelfBloodOverlay hitIntensity={selfHitFlash} hpRatio={playerHp / PLAYER_MAX_HP} />
@@ -1934,6 +2249,7 @@ export function ZombieBattleScreen({
           isDragging={isAimDragging}
           personLocked={reticleLocked}
           headLocked={reticleHeadLocked}
+          weaponId={activeWeapon.id}
           weaponLabel={activeWeapon.shortName}
           scopeStyle={activeWeapon.scopeStyle}
           scopeLabel={activeWeapon.scopeLabel}
@@ -2159,15 +2475,15 @@ export function ZombieBattleScreen({
 
       {/* Subtle one-time control hint */}
       {cameraState === 'live' && runPhase === 'playing' && hintVisible && (
-        <div className="pointer-events-none fixed bottom-20 left-1/2 z-[32] -translate-x-1/2 whitespace-nowrap rounded-xl bg-[#0B0D16]/78 px-3 py-1 text-[10px] font-bold text-[#E5E7EB]">
-          Drag anywhere to aim · Press FIRE to shoot · BOM / GAS
+        <div className="pointer-events-none fixed bottom-24 left-1/2 z-[32] -translate-x-1/2 whitespace-nowrap rounded-xl bg-[#0B0D16]/78 px-3 py-1 text-[10px] font-bold text-[#E5E7EB]">
+          Drag to aim · FIRE · ◄ ► Dodge fire · BOM / GAS
         </div>
       )}
 
       {/* PUBG-style Bottom Controls: Bomb & Smoke Left · Dual Weapon Switcher Center · Scope/Reload/FIRE Right */}
       {cameraState === 'live' && runPhase === 'playing' && (
         <footer className="pointer-events-none fixed inset-x-0 bottom-0 z-[34] flex items-end justify-between gap-2 px-3 pb-2.5 pb-safe px-safe sm:px-5">
-          {/* Left: Throwables (Frag Bomb & Smoke Gas) + Compact Kill Counter */}
+          {/* Left: Dodge Left/Right + Throwables (Frag Bomb & Smoke Gas) + Compact Kill Counter */}
           <div className="flex flex-col items-start gap-1.5">
             <div className="pointer-events-none flex items-center gap-2 rounded-lg border border-white/12 bg-[#0B0D16]/78 px-2 py-0.5 text-[10px] font-extrabold md:hidden">
               <span className="inline-flex items-center gap-1 text-[#FCA5A5] tabular-nums">
@@ -2177,6 +2493,13 @@ export function ZombieBattleScreen({
               <span className="text-white/25">·</span>
               <span className="text-[#CBD2E6] tabular-nums">{zombiesRemainingInWave}</span>
             </div>
+            <DodgeControls
+              playerLane={playerLane}
+              movingDir={movingDir}
+              dangerSide={dangerSide}
+              onMoveStart={handleMoveStart}
+              onMoveEnd={handleMoveEnd}
+            />
             <ThrowableButtons
               fragCount={fragCount}
               smokeCount={smokeCount}

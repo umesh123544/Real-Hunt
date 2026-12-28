@@ -1986,6 +1986,35 @@ class SoundEngine {
     this.playDefeat();
   }
 
+  public playFireballLaunch(): void {
+    if (!this.sfxEnabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    // Ignition puff + roaring flame throw
+    this.playNoiseBurst(ctx, 0, 0.28, 0.48, 'bandpass', 540, 1450, 1.3, false, 0.14);
+    this.playNoiseBurst(ctx, 0.04, 0.22, 0.34, 'lowpass', 320, 120, 0.9);
+    this.playPunchOsc(ctx, 0, 0.18, 0.42, 'sawtooth', 145, 72, true);
+  }
+
+  public playFireballDodge(): void {
+    if (!this.sfxEnabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    // Crisp Doppler air swoosh as fireball flies harmlessly past
+    this.playNoiseBurst(ctx, 0, 0.22, 0.36, 'bandpass', 1800, 380, 1.8);
+    this.playTone(520, 0.14, 'sine', 0.12, 0, 220);
+  }
+
+  public playFireballHit(): void {
+    if (!this.sfxEnabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    // Heavy blazing impact boom + crisp flame sizzle
+    this.playPunchOsc(ctx, 0, 0.24, 0.9, 'sine', 120, 28, true);
+    this.playNoiseBurst(ctx, 0, 0.34, 0.85, 'lowpass', 1100, 160, 0.9, true, 0.24);
+    this.playNoiseBurst(ctx, 0.05, 0.46, 0.48, 'highpass', 2400, 980, 1.4);
+  }
+
   private startMusicLoop(): void {
     if (this.musicTimer !== null) return;
     const ctx = this.ensureContext();
