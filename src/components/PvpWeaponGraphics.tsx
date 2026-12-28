@@ -23,76 +23,126 @@ export const WeaponIconSvg: React.FC<WeaponGraphicProps> = ({
         <svg viewBox="0 0 180 84" className={className} fill="none">
           <defs>
             <linearGradient id="m9Slide" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#CBD5E1" />
-              <stop offset="22%" stopColor="#64748B" />
-              <stop offset="58%" stopColor="#334155" />
-              <stop offset="100%" stopColor="#0F172A" />
+              <stop offset="0%" stopColor="#F1F5F9" />
+              <stop offset="14%" stopColor="#94A3B8" />
+              <stop offset="38%" stopColor="#475569" />
+              <stop offset="72%" stopColor="#1E293B" />
+              <stop offset="100%" stopColor="#090E1A" />
+            </linearGradient>
+            <linearGradient id="m9SlideTop" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#CBD5E1" stopOpacity="0.25" />
+              <stop offset="45%" stopColor="#FFFFFF" stopOpacity="0.88" />
+              <stop offset="100%" stopColor="#94A3B8" stopOpacity="0.3" />
             </linearGradient>
             <linearGradient id="m9Frame" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#3F4858" />
-              <stop offset="55%" stopColor="#1E2533" />
-              <stop offset="100%" stopColor="#0B0F19" />
+              <stop offset="0%" stopColor="#4B5563" />
+              <stop offset="40%" stopColor="#262F3F" />
+              <stop offset="82%" stopColor="#131823" />
+              <stop offset="100%" stopColor="#070A10" />
+            </linearGradient>
+            <linearGradient id="m9Brass" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#FEF08A" />
+              <stop offset="50%" stopColor="#EAB308" />
+              <stop offset="100%" stopColor="#854D0E" />
+            </linearGradient>
+            <linearGradient id="m9Stainless" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#FFFFFF" />
+              <stop offset="45%" stopColor="#CBD5E1" />
+              <stop offset="100%" stopColor="#475569" />
             </linearGradient>
             <linearGradient id="m9Lens" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#4ADE80" stopOpacity="0.65" />
-              <stop offset="100%" stopColor="#064E3B" stopOpacity="0.3" />
+              <stop offset="0%" stopColor="#86EFAC" stopOpacity="0.85" />
+              <stop offset="50%" stopColor="#10B981" stopOpacity="0.4" />
+              <stop offset="100%" stopColor="#064E3B" stopOpacity="0.25" />
             </linearGradient>
+            <radialGradient id="m9Ground" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#94A3B8" stopOpacity="0.2" />
+              <stop offset="100%" stopColor="#94A3B8" stopOpacity="0" />
+            </radialGradient>
+            <pattern id="m9Checkering" width="4" height="4" patternUnits="userSpaceOnUse">
+              <path d="M0 4L4 0M-1 1L1 -1M3 5L5 3" stroke="#64748B" strokeWidth="0.45" opacity="0.45" />
+              <path d="M0 0L4 4" stroke="#0F172A" strokeWidth="0.45" opacity="0.55" />
+            </pattern>
           </defs>
+          {/* Subtle studio floor sheen */}
+          <ellipse cx="90" cy="79" rx="68" ry="3.5" fill="url(#m9Ground)" />
           {/* Optional 2× Red Dot reflex optic */}
           {showScope && (
             <g>
-              <rect x="46" y="13" width="24" height="5" rx="1" fill="#1E293B" stroke="#64748B" strokeWidth="0.8" />
-              <path d="M48 13 L50 4 H66 L68 13 Z" fill="#0F172A" stroke="#4ADE80" strokeWidth="0.9" />
-              <rect x="51" y="5.5" width="14" height="6.5" rx="1" fill="url(#m9Lens)" />
-              <circle cx="58" cy="8.8" r="1.4" fill="#EF4444" />
+              <rect x="45" y="13.5" width="26" height="4.8" rx="1" fill="#1E293B" stroke="#94A3B8" strokeWidth="0.7" />
+              <line x1="50" y1="13.5" x2="50" y2="18.3" stroke="#475569" strokeWidth="0.7" />
+              <line x1="66" y1="13.5" x2="66" y2="18.3" stroke="#475569" strokeWidth="0.7" />
+              <path d="M47 13.5 L49.5 3.5 H66.5 L69 13.5 Z" fill="#0F172A" stroke="#4ADE80" strokeWidth="0.9" />
+              <rect x="51" y="5.2" width="14" height="6.8" rx="1.2" fill="url(#m9Lens)" />
+              <path d="M52.5 11 L57 6" stroke="#FFFFFF" strokeOpacity="0.55" strokeWidth="0.7" />
+              <circle cx="58" cy="8.6" r="1.35" fill="#EF4444" />
+              <circle cx="58" cy="8.6" r="2.6" fill="#EF4444" fillOpacity="0.24" />
             </g>
           )}
-          {/* Iron sights with luminous tritium dots */}
-          <path d="M35 19h7v4h-7z" fill="#1E293B" stroke="#94A3B8" strokeWidth="0.6" />
-          <circle cx="38.5" cy="20.6" r="1" fill="#FDE047" />
-          <path d="M126 18h5v5h-5z" fill="#1E293B" stroke="#94A3B8" strokeWidth="0.6" />
-          <circle cx="128.5" cy="19.6" r="1" fill="#4ADE80" />
-          {/* Beveled steel slide with ejection port & serrations */}
-          <path d="M32 23h103l3 3v11H32V23z" fill="url(#m9Slide)" stroke="#E2E8F0" strokeWidth="1" />
-          <path d="M34 25h99" stroke="#FFFFFF" strokeOpacity="0.6" strokeWidth="1" />
-          {/* Rear & front slide serrations */}
-          {[38, 42, 46, 50, 54, 108, 112, 116].map((x) => (
-            <line key={x} x1={x} y1="25" x2={x - 1.5} y2="35" stroke="#0F172A" strokeWidth="1.6" opacity="0.9" />
+          {/* Suppressor-height iron sights with luminous tritium dots */}
+          <path d="M35 18.5h7.5v4.5h-7.5z" fill="#1E293B" stroke="#CBD5E1" strokeWidth="0.65" />
+          <circle cx="38.8" cy="20.4" r="1.1" fill="#FDE047" />
+          <path d="M126.5 17.5h5v5.5h-5z" fill="#1E293B" stroke="#CBD5E1" strokeWidth="0.65" />
+          <circle cx="129" cy="19.5" r="1.15" fill="#4ADE80" />
+          {/* Cocking hammer spur */}
+          <path d="M32 25.5l-7-4.5-2.5 4.8 9.5 6.2v-6.5z" fill="url(#m9Slide)" stroke="#CBD5E1" strokeWidth="0.7" />
+          <line x1="25.5" y1="22.8" x2="29" y2="24.8" stroke="#0F172A" strokeWidth="0.9" />
+          {/* Heat-blued threaded barrel & crowned muzzle */}
+          <rect x="137" y="25.2" width="15" height="6.8" rx="1" fill="url(#m9Stainless)" stroke="#475569" strokeWidth="0.6" />
+          <rect x="150" y="24.2" width="6.5" height="8.8" rx="0.9" fill="#1E293B" stroke="url(#m9Brass)" strokeWidth="0.85" />
+          {[151.6, 153.4, 155.1].map((x) => (
+            <line key={x} x1={x} y1="24.8" x2={x} y2="32.4" stroke="#64748B" strokeWidth="0.6" />
           ))}
-          {/* Ejection port + exposed stainless barrel hood + brass round edge */}
-          <rect x="74" y="22.5" width="22" height="7" rx="1" fill="#0B1120" stroke="#94A3B8" strokeWidth="0.8" />
-          <rect x="76" y="23.5" width="16" height="4.8" rx="0.8" fill="#E2E8F0" opacity="0.85" />
-          <rect x="88" y="24.2" width="5" height="3.2" rx="0.6" fill="#F5B942" />
-          {/* Heat-blued threaded barrel & muzzle crown */}
-          <rect x="138" y="25.5" width="14" height="6.5" rx="1" fill="#64748B" stroke="#E2E8F0" strokeWidth="0.8" />
-          <rect x="150" y="24.5" width="5.5" height="8.5" rx="0.8" fill="#1E293B" stroke="#F5B942" strokeWidth="0.7" />
-          {/* Hammer */}
-          <path d="M32 25l-6-4-2 5 8 5v-6z" fill="#475569" stroke="#CBD5E1" strokeWidth="0.7" />
-          {/* Receiver frame + under-barrel Picatinny rail */}
-          <path d="M33 37h102l-2 9H86l-4 1h-26l-4 28H29l9-32-5-6z" fill="url(#m9Frame)" stroke="#64748B" strokeWidth="0.9" />
-          {/* Picatinny rail teeth */}
-          {[100, 107, 114, 121, 128].map((x) => (
-            <rect key={x} x={x} y="46" width="4" height="2.4" fill="#334155" stroke="#64748B" strokeWidth="0.4" />
+          {/* Main beveled brushed-steel slide */}
+          <path d="M32 23h103l3.5 3.2v10.8H32V23z" fill="url(#m9Slide)" stroke="#E2E8F0" strokeWidth="0.9" />
+          {/* Chamfered top bevel + horizontal brushed streak */}
+          <rect x="33" y="24.1" width="102" height="2" rx="0.5" fill="url(#m9SlideTop)" />
+          <line x1="34" y1="31.5" x2="136" y2="31.5" stroke="#0F172A" strokeOpacity="0.45" strokeWidth="0.7" />
+          <line x1="34" y1="33.5" x2="136" y2="33.5" stroke="#94A3B8" strokeOpacity="0.28" strokeWidth="0.5" />
+          {/* Machined rear & front angled cocking serrations */}
+          {[37, 41, 45, 49, 53, 57, 108, 112, 116, 120].map((x) => (
+            <g key={x}>
+              <line x1={x} y1="25" x2={x - 1.8} y2="35.6" stroke="#090D16" strokeWidth="1.7" opacity="0.92" />
+              <line x1={x + 0.9} y1="25.2" x2={x - 0.9} y2="35.4" stroke="#E2E8F0" strokeWidth="0.4" opacity="0.38" />
+            </g>
           ))}
-          {/* Compact tactical weaponlight on lower rail */}
-          <rect x="104" y="48.5" width="27" height="8" rx="1.6" fill="#0F172A" stroke="#64748B" strokeWidth="0.7" />
-          <rect x="131" y="49.5" width="3" height="6" rx="0.5" fill="#38BDF8" opacity="0.85" />
-          <circle cx="110" cy="52.5" r="1.4" fill="#EF4444" />
-          {/* Trigger guard & curved steel trigger */}
-          <path d="M62 46h25c0 9-4 13-14 13h-11v-13z" fill="#080B12" stroke="#64748B" strokeWidth="1.4" />
-          <path d="M72 46c-1 4-2 7-1 10" stroke="#CBD5E1" strokeWidth="2.1" strokeLinecap="round" />
-          {/* Checkered grip panel + brass magazine baseplate */}
-          <path d="M40 48l12 2-7 22-11-2 6-22z" fill="#171C28" stroke="#475569" strokeWidth="0.8" />
-          {[52, 56, 60, 64, 68].map((y, idx) => (
-            <line key={y} x1={40 - idx * 1.4} y1={y} x2={50 - idx * 1.4} y2={y + 1.5} stroke="#475569" strokeWidth="0.9" />
+          {/* Open-top M9 ejection port + stainless barrel hood + visible brass cartridge */}
+          <rect x="73" y="22.3" width="24" height="7.5" rx="1.1" fill="#070B14" stroke="#94A3B8" strokeWidth="0.8" />
+          <rect x="75" y="23.4" width="16.5" height="5.2" rx="0.8" fill="url(#m9Stainless)" />
+          <rect x="88.5" y="24.1" width="5.5" height="3.6" rx="0.6" fill="url(#m9Brass)" />
+          <line x1="76" y1="25" x2="88" y2="25" stroke="#FFFFFF" strokeOpacity="0.8" strokeWidth="0.6" />
+          {/* Subtle serial plate & extractor */}
+          <rect x="64" y="26.5" width="7" height="2" rx="0.4" fill="#0F172A" stroke="#64748B" strokeWidth="0.4" />
+          <rect x="97" y="25.5" width="5.5" height="2.4" rx="0.5" fill="#1E293B" stroke="#F59E0B" strokeWidth="0.4" />
+          {/* Ergonomic receiver frame + beavertail + under-barrel dust cover */}
+          <path d="M33 37h103l-2.2 9.2H86l-4 1.2h-25.5l-4.5 27.6H27.5l9.5-31.8-6-2.5 2-3.7z" fill="url(#m9Frame)" stroke="#64748B" strokeWidth="0.85" />
+          <path d="M36 38.2H133" stroke="#CBD5E1" strokeOpacity="0.35" strokeWidth="0.7" />
+          {/* Under-barrel Picatinny rail notches */}
+          {[98, 105, 112, 119, 126].map((x) => (
+            <rect key={x} x={x} y="46.2" width="4.4" height="2.4" rx="0.3" fill="#334155" stroke="#94A3B8" strokeWidth="0.35" />
           ))}
-          <circle cx="44" cy="53" r="1.3" fill="#CBD5E1" />
-          <circle cx="39" cy="67" r="1.3" fill="#CBD5E1" />
-          <rect x="27" y="74" width="24" height="4.5" rx="1" fill="#0F172A" stroke="#F5B942" strokeWidth="0.7" />
-          {/* Safety/takedown pins */}
-          <circle cx="52" cy="40" r="1.6" fill="#94A3B8" />
-          <circle cx="67" cy="41" r="1.2" fill="#CBD5E1" />
-          <rect x="42" y="38.5" width="7" height="3" rx="0.6" fill="#EF4444" opacity="0.85" />
+          {/* Tactical weaponlight with glass bezel & laser diode */}
+          <rect x="103" y="48.8" width="29" height="8.6" rx="1.6" fill="#0F172A" stroke="#94A3B8" strokeWidth="0.7" />
+          <rect x="105" y="50" width="20" height="1.5" rx="0.4" fill="#475569" opacity="0.6" />
+          <rect x="131.5" y="49.7" width="3.5" height="6.8" rx="0.6" fill="#38BDF8" stroke="#BAE6FD" strokeWidth="0.4" />
+          <circle cx="110" cy="53.1" r="1.5" fill="#EF4444" />
+          <line x1="115" y1="53.1" x2="128" y2="53.1" stroke="#334155" strokeWidth="1" />
+          {/* Trigger guard & curved match steel trigger */}
+          <path d="M61 46.2h26c0 9.4-4.2 13.6-14.5 13.6H61V46.2z" fill="#06090F" stroke="#64748B" strokeWidth="1.45" />
+          <path d="M72.5 46.2c-1.2 4.2-2.2 7.2-0.8 10.6" stroke="#E2E8F0" strokeWidth="2.2" strokeLinecap="round" />
+          {/* Stippled G10 grip panel with diamond checkering & hex screws */}
+          <path d="M39.5 48.2l12.5 2-7.4 22.4-11.2-2 6.1-22.4z" fill="#131823" stroke="#64748B" strokeWidth="0.8" />
+          <path d="M40 48.8l11.2 1.8-6.9 21-10-1.8 5.7-21z" fill="url(#m9Checkering)" />
+          <circle cx="44" cy="53" r="1.5" fill="#E2E8F0" stroke="#334155" strokeWidth="0.5" />
+          <circle cx="38.8" cy="67" r="1.5" fill="#E2E8F0" stroke="#334155" strokeWidth="0.5" />
+          {/* Mag release + brass baseplate */}
+          <rect x="25.8" y="74.2" width="26.5" height="4.8" rx="1.1" fill="#0F172A" stroke="url(#m9Brass)" strokeWidth="0.85" />
+          <rect x="29" y="75.6" width="20" height="1.2" rx="0.4" fill="#FDE047" opacity="0.55" />
+          {/* Takedown lever, slide stop, red safety & hex pins */}
+          <rect x="41.5" y="38.3" width="7.5" height="3.2" rx="0.7" fill="#EF4444" stroke="#7F1D1D" strokeWidth="0.4" />
+          <circle cx="52.5" cy="40" r="1.7" fill="#CBD5E1" stroke="#0F172A" strokeWidth="0.5" />
+          <rect x="59" y="39" width="12" height="2.4" rx="0.6" fill="#334155" stroke="#94A3B8" strokeWidth="0.4" />
+          <circle cx="76" cy="41.2" r="1.3" fill="#CBD5E1" />
         </svg>
       );
 
@@ -101,69 +151,106 @@ export const WeaponIconSvg: React.FC<WeaponGraphicProps> = ({
         <svg viewBox="0 0 210 84" className={className} fill="none">
           <defs>
             <linearGradient id="akSteel" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#94A3B8" />
-              <stop offset="30%" stopColor="#3F4B5D" />
-              <stop offset="70%" stopColor="#1E293B" />
-              <stop offset="100%" stopColor="#090D16" />
+              <stop offset="0%" stopColor="#CBD5E1" />
+              <stop offset="18%" stopColor="#64748B" />
+              <stop offset="48%" stopColor="#334155" />
+              <stop offset="82%" stopColor="#172030" />
+              <stop offset="100%" stopColor="#070B13" />
             </linearGradient>
             <linearGradient id="akWalnut" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#D97706" />
-              <stop offset="32%" stopColor="#9A3412" />
-              <stop offset="78%" stopColor="#6C260B" />
+              <stop offset="0%" stopColor="#F59E0B" />
+              <stop offset="24%" stopColor="#B45309" />
+              <stop offset="62%" stopColor="#7C2D12" />
               <stop offset="100%" stopColor="#3B1305" />
             </linearGradient>
+            <linearGradient id="akBrass" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#FDE047" />
+              <stop offset="65%" stopColor="#EAB308" />
+              <stop offset="100%" stopColor="#B45309" />
+            </linearGradient>
+            <linearGradient id="akBakelite" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#334155" />
+              <stop offset="45%" stopColor="#1E293B" />
+              <stop offset="100%" stopColor="#0B0F19" />
+            </linearGradient>
+            <radialGradient id="akGround" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#94A3B8" stopOpacity="0.18" />
+              <stop offset="100%" stopColor="#94A3B8" stopOpacity="0" />
+            </radialGradient>
           </defs>
+          <ellipse cx="105" cy="79" rx="92" ry="3.2" fill="url(#akGround)" />
           {/* Optional 4× ACOG optic on side-rail dovetail */}
           {showScope && (
             <g>
-              <rect x="66" y="16" width="22" height="6" rx="1" fill="#1E293B" stroke="#64748B" strokeWidth="0.7" />
-              <path d="M58 10 h34 l4 2 v6 l-4 2 H58 l-3 -2 v-6 z" fill="#0F172A" stroke="#F59E0B" strokeWidth="0.9" />
-              <rect x="63" y="8" width="22" height="2.4" rx="1" fill="#EF4444" />
-              <rect x="92" y="12" width="3" height="6" fill="#38BDF8" opacity="0.7" />
+              <rect x="65" y="16" width="24" height="6.2" rx="1" fill="#1E293B" stroke="#94A3B8" strokeWidth="0.7" />
+              <path d="M57 9.5 h35 l4 2.2 v6.4 l-4 2.2 H57 l-3 -2.2 v-6.4 z" fill="#0F172A" stroke="#F59E0B" strokeWidth="0.95" />
+              <rect x="62" y="7.5" width="23" height="2.4" rx="1" fill="#EF4444" />
+              <rect x="92" y="11.6" width="3.4" height="6.6" rx="0.5" fill="#38BDF8" stroke="#BAE6FD" strokeWidth="0.4" />
+              <line x1="60" y1="12" x2="90" y2="12" stroke="#94A3B8" strokeOpacity="0.35" strokeWidth="0.6" />
             </g>
           )}
-          {/* Laminated walnut buttstock + steel buttplate */}
-          <path d="M4 30 L42 26 V42 L8 50 L4 47 V30 Z" fill="url(#akWalnut)" stroke="#D97706" strokeWidth="0.7" />
-          <path d="M10 34 C22 33 32 32 40 31 M10 41 C22 39 32 37 40 36" stroke="#451A03" strokeWidth="1" opacity="0.65" />
-          <rect x="2" y="29" width="3.5" height="20" rx="1" fill="#1E293B" stroke="#64748B" strokeWidth="0.6" />
+          {/* Laminated walnut buttstock + grain lines + stamped steel buttplate + sling swivel */}
+          <path d="M4 29.5 L42 25.5 V42.5 L8 51 L4 47.5 V29.5 Z" fill="url(#akWalnut)" stroke="#F59E0B" strokeWidth="0.65" />
+          <path d="M7 33.5 C19 31.8 31 30.8 40 29.8 M7 38 C20 35.8 32 34.4 40 33.2 M8 43.2 C21 40.5 31 38.6 40 37.2" stroke="#451A03" strokeWidth="0.95" opacity="0.7" />
+          <path d="M9 31.2 C21 29.5 31 28.4 39 27.6" stroke="#FCD34D" strokeOpacity="0.4" strokeWidth="0.6" />
+          <rect x="1.5" y="28.5" width="3.8" height="21" rx="1" fill="url(#akSteel)" stroke="#94A3B8" strokeWidth="0.6" />
+          <circle cx="15" cy="46.5" r="1.6" fill="#CBD5E1" stroke="#0F172A" strokeWidth="0.5" />
           {/* Stamped steel receiver & ribbed dust cover */}
-          <path d="M42 23 H114 V41 H42 Z" fill="url(#akSteel)" stroke="#94A3B8" strokeWidth="0.8" />
-          <path d="M44 25 H112" stroke="#F8FAFC" strokeOpacity="0.35" strokeWidth="0.8" />
-          {/* Receiver dust cover ribs & rivets */}
-          {[48, 56, 64, 72, 80].map((x) => (
-            <line key={x} x1={x} y1="24" x2={x} y2="29" stroke="#0F172A" strokeWidth="1.2" opacity="0.7" />
+          <path d="M42 22.8 H114 V41.2 H42 Z" fill="url(#akSteel)" stroke="#CBD5E1" strokeWidth="0.8" />
+          <rect x="43" y="24" width="70" height="1.8" fill="#F8FAFC" fillOpacity="0.35" />
+          {[47, 54, 61, 68, 75, 82].map((x) => (
+            <g key={x}>
+              <line x1={x} y1="23.8" x2={x} y2="28.8" stroke="#090D16" strokeWidth="1.4" opacity="0.78" />
+              <line x1={x + 1} y1="24" x2={x + 1} y2="28.6" stroke="#CBD5E1" strokeWidth="0.45" opacity="0.35" />
+            </g>
           ))}
-          <rect x="62" y="29" width="30" height="5" rx="0.8" fill="#64748B" stroke="#CBD5E1" strokeWidth="0.6" />
-          <circle cx="88" cy="31.5" r="1.8" fill="#E2E8F0" />
-          <rect x="46" y="34" width="16" height="2.4" rx="0.5" fill="#94A3B8" />
-          <circle cx="48" cy="39" r="1.1" fill="#CBD5E1" />
-          <circle cx="109" cy="39" r="1.1" fill="#CBD5E1" />
-          {/* Gas tube + upper/lower wooden handguard */}
-          <rect x="114" y="20" width="36" height="6.5" rx="1" fill="url(#akSteel)" stroke="#64748B" strokeWidth="0.6" />
-          <rect x="114" y="22" width="34" height="5.5" rx="1" fill="url(#akWalnut)" stroke="#B45309" strokeWidth="0.6" />
-          <rect x="114" y="28.5" width="38" height="11" rx="1.8" fill="url(#akWalnut)" stroke="#D97706" strokeWidth="0.8" />
-          <path d="M120 33h18M120 36h14" stroke="#451A03" strokeWidth="1" opacity="0.7" />
-          {/* Rear leaf sight + front gas block + steel barrel */}
-          <rect x="108" y="18" width="12" height="5" fill="#1E293B" stroke="#64748B" strokeWidth="0.6" />
-          <path d="M150 20 h7 v12 h-7 z" fill="#334155" stroke="#64748B" strokeWidth="0.6" />
-          <rect x="152" y="28.5" width="38" height="5.2" fill="url(#akSteel)" stroke="#CBD5E1" strokeWidth="0.5" />
-          {/* Cleaning rod under barrel */}
-          <line x1="152" y1="36.2" x2="188" y2="36.2" stroke="#94A3B8" strokeWidth="1.3" />
-          {/* Front A-frame sight post */}
-          <path d="M174 16 h5 l2 13 h-9 l2 -13 z" fill="#1E293B" stroke="#94A3B8" strokeWidth="0.7" />
-          <rect x="175.5" y="17.5" width="2" height="6" fill="#0F172A" />
-          {/* Iconic slant muzzle brake */}
-          <path d="M190 27 h11 l-3 8 h-8 z" fill="#0F172A" stroke="#94A3B8" strokeWidth="0.7" />
-          {/* Curved ribbed 7.62 banana magazine + visible brass top round */}
-          <path d="M90 41 h18 c4 14 11 26 20 34 l-14 4 c-11-10-19-23-24-38 z" fill="#1E293B" stroke="#94A3B8" strokeWidth="1" />
-          {[48, 55, 62, 69].map((y, i) => (
-            <path key={y} d={`M${93 + i * 3.8} ${y} l13 -2.5`} stroke="#64748B" strokeWidth="1.5" />
+          {/* Bolt carrier chrome slab + charging handle + selector lever + trunnion rivets */}
+          <rect x="61" y="28.8" width="32" height="5.4" rx="0.9" fill="#94A3B8" stroke="#E2E8F0" strokeWidth="0.6" />
+          <line x1="63" y1="30.2" x2="88" y2="30.2" stroke="#FFFFFF" strokeOpacity="0.65" strokeWidth="0.7" />
+          <rect x="86" y="29.4" width="6.5" height="4.2" rx="1.2" fill="#E2E8F0" stroke="#334155" strokeWidth="0.5" />
+          <path d="M46 34.2 H66 L68 35.6 L66 37 H46 Z" fill="#475569" stroke="#CBD5E1" strokeWidth="0.45" />
+          {[47, 51, 104, 108, 111].map((x) => (
+            <circle key={x} cx={x} cy="38.8" r="1.05" fill="#E2E8F0" stroke="#0F172A" strokeWidth="0.4" />
           ))}
-          <rect x="92" y="42" width="14" height="2.4" rx="0.8" fill="#F5B942" />
-          {/* Bakelite pistol grip + trigger guard */}
-          <path d="M54 41 h13 l-6 26 h-13 l6 -26 z" fill="url(#akWalnut)" stroke="#B45309" strokeWidth="0.8" />
-          <path d="M70 41 h16 v10 c0 2-2 3-4 3 h-12 z" fill="#090D16" stroke="#64748B" strokeWidth="1.4" />
-          <path d="M77 41 c-1 4-2 7 0 9" stroke="#CBD5E1" strokeWidth="2" strokeLinecap="round" />
+          {/* Dimple mag-well stamp */}
+          <rect x="94" y="34.5" width="9" height="4" rx="1" fill="#0F172A" fillOpacity="0.45" stroke="#64748B" strokeWidth="0.4" />
+          {/* Rear tangent leaf sight */}
+          <rect x="107" y="17.5" width="12" height="5.5" rx="0.6" fill="#1E293B" stroke="#94A3B8" strokeWidth="0.65" />
+          {/* Gas tube + upper/lower laminated walnut handguard + steel retainer band */}
+          <rect x="114" y="19.8" width="36" height="6.2" rx="1" fill="url(#akSteel)" stroke="#94A3B8" strokeWidth="0.55" />
+          <rect x="114" y="21.8" width="34.5" height="5.8" rx="1.1" fill="url(#akWalnut)" stroke="#D97706" strokeWidth="0.6" />
+          <rect x="114" y="28.2" width="38" height="11.5" rx="2" fill="url(#akWalnut)" stroke="#F59E0B" strokeWidth="0.7" />
+          <path d="M119 31.8h22M119 35.2h18M119 37.8h12" stroke="#451A03" strokeWidth="0.95" opacity="0.72" />
+          {[122, 129, 136].map((x) => (
+            <rect key={x} x={x} y="27.2" width="3.5" height="2" rx="0.4" fill="#090D16" />
+          ))}
+          <rect x="148.5" y="27" width="4.5" height="13.5" rx="0.8" fill="url(#akSteel)" stroke="#94A3B8" strokeWidth="0.55" />
+          {/* Front gas block + heavy steel barrel + cleaning rod */}
+          <path d="M150 19.5 h7.5 v13 h-7.5 z" fill="url(#akSteel)" stroke="#94A3B8" strokeWidth="0.6" />
+          <rect x="152" y="28.2" width="38.5" height="5.6" fill="url(#akSteel)" stroke="#CBD5E1" strokeWidth="0.5" />
+          <line x1="154" y1="29.6" x2="189" y2="29.6" stroke="#FFFFFF" strokeOpacity="0.45" strokeWidth="0.6" />
+          <line x1="152" y1="36.2" x2="188.5" y2="36.2" stroke="#CBD5E1" strokeWidth="1.4" />
+          {/* Front A-frame hooded sight post */}
+          <path d="M174 15.5 h5.5 l2.2 13.5 h-9.9 l2.2 -13.5 z" fill="#1E293B" stroke="#CBD5E1" strokeWidth="0.65" />
+          <rect x="175.8" y="17.2" width="2" height="6.2" fill="#090D16" />
+          <circle cx="176.8" cy="21" r="0.9" fill="#FDE047" />
+          {/* Iconic AKM slant muzzle brake */}
+          <path d="M190.5 26.8 h11.5 l-3.2 8.4 h-8.3 z" fill="#0F172A" stroke="#CBD5E1" strokeWidth="0.7" />
+          <line x1="192" y1="28.2" x2="200" y2="28.2" stroke="#64748B" strokeWidth="0.7" />
+          {/* Curved ribbed 7.62×39mm magazine + brass top round */}
+          <path d="M89.5 41.2 h18.5 c4.2 14 11.2 26 20.5 34.5 l-14.5 4 c-11.2-10-19.5-23.2-24.5-38.5 z" fill="url(#akBakelite)" stroke="#94A3B8" strokeWidth="0.9" />
+          {[47.5, 54.5, 61.5, 68.5].map((y, i) => (
+            <path key={y} d={`M${93 + i * 3.9} ${y} l13.2 -2.6`} stroke="#64748B" strokeWidth="1.5" strokeLinecap="round" />
+          ))}
+          <rect x="92" y="42" width="14.5" height="2.6" rx="0.8" fill="url(#akBrass)" />
+          <path d="M113 77.5 l13.5-3.6" stroke="#94A3B8" strokeWidth="1.2" />
+          {/* Checkered walnut pistol grip + trigger guard */}
+          <path d="M53.5 41.2 h13.5 l-6.2 26.5 h-13 l5.7 -26.5 z" fill="url(#akWalnut)" stroke="#D97706" strokeWidth="0.75" />
+          {[47, 52, 57, 62].map((y, idx) => (
+            <line key={y} x1={53 - idx * 1.1} y1={y} x2={64 - idx * 1.1} y2={y + 1} stroke="#451A03" strokeWidth="0.85" opacity="0.65" />
+          ))}
+          <path d="M70 41.2 h16.5 v10.5 c0 2.2-2 3.2-4.2 3.2 H70 z" fill="#06090F" stroke="#94A3B8" strokeWidth="1.4" />
+          <path d="M77.5 41.2 c-1 4-2 7 0 9.5" stroke="#E2E8F0" strokeWidth="2.1" strokeLinecap="round" />
         </svg>
       );
 
@@ -172,68 +259,100 @@ export const WeaponIconSvg: React.FC<WeaponGraphicProps> = ({
         <svg viewBox="0 0 210 84" className={className} fill="none">
           <defs>
             <linearGradient id="m870Steel" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#94A3B8" />
-              <stop offset="35%" stopColor="#334155" />
-              <stop offset="100%" stopColor="#090D16" />
+              <stop offset="0%" stopColor="#CBD5E1" />
+              <stop offset="22%" stopColor="#64748B" />
+              <stop offset="56%" stopColor="#1E293B" />
+              <stop offset="100%" stopColor="#070B13" />
             </linearGradient>
             <linearGradient id="m870Wood" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#B45309" />
-              <stop offset="45%" stopColor="#7C2D12" />
-              <stop offset="100%" stopColor="#3B1204" />
+              <stop offset="0%" stopColor="#D97706" />
+              <stop offset="32%" stopColor="#9A3412" />
+              <stop offset="72%" stopColor="#6C260B" />
+              <stop offset="100%" stopColor="#351003" />
             </linearGradient>
+            <linearGradient id="m870Red" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#F87171" />
+              <stop offset="45%" stopColor="#DC2626" />
+              <stop offset="100%" stopColor="#7F1D1D" />
+            </linearGradient>
+            <linearGradient id="m870Brass" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#FEF08A" />
+              <stop offset="60%" stopColor="#EAB308" />
+              <stop offset="100%" stopColor="#92400E" />
+            </linearGradient>
+            <radialGradient id="m870Ground" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#94A3B8" stopOpacity="0.18" />
+              <stop offset="100%" stopColor="#94A3B8" stopOpacity="0" />
+            </radialGradient>
           </defs>
+          <ellipse cx="105" cy="79" rx="90" ry="3.2" fill="url(#m870Ground)" />
           {/* Optional 2× EOTech Holo optic */}
           {showScope && (
             <g>
-              <rect x="64" y="13" width="28" height="10" rx="2" fill="#0F172A" stroke="#FB7185" strokeWidth="0.9" />
-              <rect x="68" y="15" width="20" height="6" rx="1" fill="#FB7185" fillOpacity="0.22" />
-              <circle cx="78" cy="18" r="1.4" fill="#EF4444" />
+              <rect x="63" y="12.5" width="30" height="10.8" rx="2" fill="#0F172A" stroke="#FB7185" strokeWidth="0.95" />
+              <rect x="67" y="14.6" width="22" height="6.6" rx="1" fill="#FB7185" fillOpacity="0.22" />
+              <circle cx="78" cy="17.9" r="1.45" fill="#EF4444" />
+              <circle cx="78" cy="17.9" r="3" stroke="#EF4444" strokeWidth="0.55" strokeOpacity="0.65" />
             </g>
           )}
-          {/* Heavy hardwood stock + rubber recoil pad */}
-          <path d="M5 32 L54 26 V41 L12 58 L5 55 V32 Z" fill="url(#m870Wood)" stroke="#D97706" strokeWidth="0.7" />
-          <path d="M12 39 C26 36 38 34 50 32 M14 48 C28 43 38 40 50 38" stroke="#451A03" strokeWidth="1.1" opacity="0.7" />
-          <rect x="2" y="31" width="4.5" height="26" rx="1.5" fill="#18181B" stroke="#52525B" strokeWidth="0.7" />
-          {/* Steel receiver + ejection port + brass shell glint + cross-pins + 12ga side-saddle carrier */}
-          <rect x="54" y="23" width="52" height="18" rx="1.5" fill="url(#m870Steel)" stroke="#94A3B8" strokeWidth="0.9" />
-          <path d="M56 25 H104" stroke="#F8FAFC" strokeOpacity="0.4" strokeWidth="0.8" />
-          <rect x="70" y="27" width="22" height="7" rx="1" fill="#090D16" stroke="#64748B" strokeWidth="0.6" />
-          <rect x="73" y="28" width="14" height="5" fill="#CBD5E1" opacity="0.75" />
-          <rect x="85" y="28.6" width="4.8" height="3.6" rx="0.5" fill="#F5B942" />
-          <circle cx="96" cy="36" r="1.2" fill="#CBD5E1" />
-          <circle cx="62" cy="27" r="1.1" fill="#CBD5E1" />
-          {/* Side-saddle 4 red 12-gauge shells with brass rims */}
-          {[58, 65, 72, 79].map((x) => (
+          {/* Heavy hardwood stock + grain + ventilated rubber recoil pad */}
+          <path d="M5 31.5 L54 25.5 V41.2 L12 58.5 L5 55.2 V31.5 Z" fill="url(#m870Wood)" stroke="#F59E0B" strokeWidth="0.65" />
+          <path d="M11 38 C25 35 38 33 50 31.2 M12 45 C27 40.8 39 38.2 50 36.2 M13 51.5 C27 46 39 42.8 50 40.5" stroke="#3B1204" strokeWidth="1" opacity="0.72" />
+          <path d="M11 33.8 C25 31.5 39 29.8 50 28.2" stroke="#FCD34D" strokeOpacity="0.35" strokeWidth="0.65" />
+          <rect x="1.5" y="30.5" width="4.8" height="26.8" rx="1.5" fill="#18181B" stroke="#64748B" strokeWidth="0.7" />
+          {[35, 41, 47, 53].map((y) => (
+            <line key={y} x1="2.2" y1={y} x2="5.4" y2={y} stroke="#3F3F46" strokeWidth="0.8" />
+          ))}
+          {/* Receiver + polished bolt + brass shell edge + cross-pins */}
+          <rect x="54" y="22.8" width="52" height="18.4" rx="1.8" fill="url(#m870Steel)" stroke="#CBD5E1" strokeWidth="0.85" />
+          <rect x="55" y="24" width="50" height="1.8" rx="0.5" fill="#F8FAFC" fillOpacity="0.38" />
+          <rect x="69.5" y="26.8" width="23" height="7.4" rx="1" fill="#070B13" stroke="#94A3B8" strokeWidth="0.65" />
+          <rect x="72" y="27.8" width="15" height="5.2" rx="0.5" fill="#CBD5E1" opacity="0.88" />
+          <rect x="85.5" y="28.4" width="5.2" height="4" rx="0.5" fill="url(#m870Brass)" />
+          <circle cx="96.5" cy="36.2" r="1.35" fill="#E2E8F0" stroke="#0F172A" strokeWidth="0.5" />
+          <circle cx="62" cy="27" r="1.2" fill="#E2E8F0" stroke="#0F172A" strokeWidth="0.4" />
+          {/* Side-saddle shell holder + 4 detailed 12-gauge shells */}
+          <rect x="56" y="34.5" width="30.5" height="9.2" rx="1.2" fill="#0F172A" stroke="#475569" strokeWidth="0.6" />
+          {[58, 65.2, 72.4, 79.6].map((x) => (
             <g key={x}>
-              <rect x={x} y="34" width="5" height="13" rx="0.8" fill="#DC2626" stroke="#7F1D1D" strokeWidth="0.5" />
-              <rect x={x} y="43.5" width="5" height="3.5" rx="0.4" fill="#F5B942" />
+              <rect x={x} y="33.5" width="5.2" height="13.8" rx="0.9" fill="url(#m870Red)" stroke="#7F1D1D" strokeWidth="0.5" />
+              <rect x={x} y="43.5" width="5.2" height="3.8" rx="0.4" fill="url(#m870Brass)" />
+              <line x1={x + 1.2} y1="34.8" x2={x + 1.2} y2="42.2" stroke="#FCA5A5" strokeOpacity="0.65" strokeWidth="0.65" />
             </g>
           ))}
-          {/* Heavy tactical barrel + perforated heat shield + top highlight */}
-          <rect x="106" y="23.5" width="90" height="7.5" fill="url(#m870Steel)" stroke="#CBD5E1" strokeWidth="0.6" />
-          <path d="M108 24.8 H194" stroke="#E2E8F0" strokeOpacity="0.38" strokeWidth="0.7" />
-          {[114, 121, 128, 135, 142, 149].map((x) => (
-            <circle key={x} cx={x} cy="27" r="1.4" fill="#090D16" />
+          {/* Heavy tactical barrel + ventilated perforated heat shield */}
+          <rect x="106" y="23.2" width="90" height="7.8" fill="url(#m870Steel)" stroke="#CBD5E1" strokeWidth="0.6" />
+          <line x1="108" y1="24.6" x2="194" y2="24.6" stroke="#FFFFFF" strokeOpacity="0.42" strokeWidth="0.7" />
+          {[114, 121.5, 129, 136.5, 144, 151.5, 159].map((x) => (
+            <circle key={x} cx={x} cy="27.2" r="1.45" fill="#070B13" stroke="#475569" strokeWidth="0.35" />
           ))}
-          {/* Magazine tube under barrel + clamp bolt */}
-          <rect x="106" y="32" width="76" height="6.2" rx="1" fill="#1E293B" stroke="#64748B" strokeWidth="0.7" />
-          <rect x="176" y="23" width="4" height="16" rx="0.8" fill="#334155" stroke="#94A3B8" strokeWidth="0.6" />
-          <circle cx="178" cy="31" r="1.1" fill="#CBD5E1" />
-          {/* Ribbed walnut pump forend + action bars */}
-          <rect x="106" y="34" width="22" height="2" fill="#CBD5E1" opacity="0.7" />
-          <rect x="122" y="31" width="38" height="11.5" rx="2.5" fill="url(#m870Wood)" stroke="#D97706" strokeWidth="0.8" />
-          {[127, 132, 137, 142, 147, 152, 156].map((x) => (
-            <line key={x} x1={x} y1="32.5" x2={x} y2="41" stroke="#3B1204" strokeWidth="1.5" />
+          {/* Under-barrel extended magazine tube + steel barrel clamp + sling loop */}
+          <rect x="106" y="32" width="77" height="6.4" rx="1.2" fill="url(#m870Steel)" stroke="#94A3B8" strokeWidth="0.65" />
+          <rect x="176" y="22.8" width="4.4" height="16.4" rx="0.8" fill="#334155" stroke="#CBD5E1" strokeWidth="0.6" />
+          <circle cx="178.2" cy="31" r="1.2" fill="#E2E8F0" />
+          {/* Dual chrome action bars + ribbed walnut pump forend */}
+          <rect x="106" y="33.5" width="22" height="1.8" fill="#E2E8F0" opacity="0.85" />
+          <rect x="106" y="36.2" width="22" height="1.4" fill="#94A3B8" opacity="0.7" />
+          <rect x="122" y="30.8" width="40" height="12" rx="2.8" fill="url(#m870Wood)" stroke="#F59E0B" strokeWidth="0.75" />
+          {[127, 132, 137, 142, 147, 152, 157].map((x) => (
+            <g key={x}>
+              <line x1={x} y1="32.2" x2={x} y2="41.4" stroke="#351003" strokeWidth="1.6" />
+              <line x1={x + 1} y1="32.4" x2={x + 1} y2="41.2" stroke="#F59E0B" strokeWidth="0.4" opacity="0.35" />
+            </g>
           ))}
-          {/* Toothed breacher muzzle choke + bright fiber front bead */}
-          <path d="M196 22.5 h10 l2 1 v7.5 l-2 1 h-10 z" fill="#0F172A" stroke="#94A3B8" strokeWidth="0.7" />
-          <line x1="204" y1="24" x2="207" y2="24" stroke="#CBD5E1" strokeWidth="1.2" />
-          <line x1="204" y1="30" x2="207" y2="30" stroke="#CBD5E1" strokeWidth="1.2" />
-          <rect x="188" y="19" width="4" height="4.5" fill="#EF4444" />
-          {/* Trigger guard + steel trigger + red safety dot */}
-          <path d="M58 41 h16 v10 c0 2-2 3-5 3 h-11 z" fill="#090D16" stroke="#64748B" strokeWidth="1.4" />
-          <path d="M66 41 c-1 4-2 6 0 9" stroke="#CBD5E1" strokeWidth="2" strokeLinecap="round" />
-          <circle cx="56" cy="43.5" r="1.2" fill="#EF4444" />
+          {/* Toothed breacher muzzle choke + bright red fiber-optic front bead */}
+          <path d="M196 22.2 h10.5 l2.2 1.2 v7.8 l-2.2 1.2 H196 z" fill="#0F172A" stroke="#CBD5E1" strokeWidth="0.7" />
+          {[204, 207.2].map((x) => (
+            <g key={x}>
+              <line x1={x - 1} y1="23.8" x2={x} y2="23.8" stroke="#E2E8F0" strokeWidth="1.3" />
+              <line x1={x - 1} y1="30.6" x2={x} y2="30.6" stroke="#E2E8F0" strokeWidth="1.3" />
+            </g>
+          ))}
+          <rect x="188" y="18.6" width="4.4" height="4.8" rx="0.6" fill="#EF4444" stroke="#FCA5A5" strokeWidth="0.4" />
+          {/* Trigger guard + steel trigger + red safety */}
+          <path d="M58 41.2 h16.5 v10.5 c0 2.2-2 3.2-5 3.2 H58 z" fill="#06090F" stroke="#94A3B8" strokeWidth="1.4" />
+          <path d="M66.2 41.2 c-1 4-2 6.5 0 9.4" stroke="#E2E8F0" strokeWidth="2.1" strokeLinecap="round" />
+          <circle cx="56" cy="43.8" r="1.3" fill="#EF4444" />
         </svg>
       );
 
@@ -242,60 +361,84 @@ export const WeaponIconSvg: React.FC<WeaponGraphicProps> = ({
         <svg viewBox="0 0 190 84" className={className} fill="none">
           <defs>
             <linearGradient id="mp5Metal" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#94A3B8" />
-              <stop offset="32%" stopColor="#334155" />
-              <stop offset="100%" stopColor="#090D16" />
+              <stop offset="0%" stopColor="#CBD5E1" />
+              <stop offset="22%" stopColor="#475569" />
+              <stop offset="60%" stopColor="#1E293B" />
+              <stop offset="100%" stopColor="#070B13" />
             </linearGradient>
+            <linearGradient id="mp5Polymer" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#334155" />
+              <stop offset="50%" stopColor="#151B26" />
+              <stop offset="100%" stopColor="#070A10" />
+            </linearGradient>
+            <linearGradient id="mp5Brass" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#FEF08A" />
+              <stop offset="65%" stopColor="#EAB308" />
+              <stop offset="100%" stopColor="#92400E" />
+            </linearGradient>
+            <radialGradient id="mp5Ground" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#94A3B8" stopOpacity="0.18" />
+              <stop offset="100%" stopColor="#94A3B8" stopOpacity="0" />
+            </radialGradient>
           </defs>
+          <ellipse cx="96" cy="79" rx="82" ry="3.2" fill="url(#mp5Ground)" />
           {/* Optional 3× Tactical optic */}
           {showScope && (
             <g>
-              <rect x="64" y="17" width="22" height="5" rx="1" fill="#1E293B" stroke="#64748B" strokeWidth="0.6" />
-              <rect x="57" y="9" width="36" height="9" rx="2" fill="#0F172A" stroke="#60A5FA" strokeWidth="0.9" />
-              <rect x="91" y="10.5" width="3" height="6" fill="#38BDF8" opacity="0.8" />
-              <rect x="70" y="6.8" width="10" height="2.4" rx="0.6" fill="#334155" />
+              <rect x="64" y="16.8" width="22" height="5" rx="1" fill="#1E293B" stroke="#94A3B8" strokeWidth="0.65" />
+              <rect x="57" y="8.5" width="37" height="9.4" rx="2" fill="#0F172A" stroke="#60A5FA" strokeWidth="0.95" />
+              <rect x="91.5" y="10.2" width="3.4" height="6" rx="0.5" fill="#38BDF8" stroke="#BAE6FD" strokeWidth="0.4" />
+              <rect x="70" y="6.3" width="10" height="2.4" rx="0.6" fill="#475569" stroke="#CBD5E1" strokeWidth="0.4" />
+              <line x1="60" y1="11" x2="89" y2="11" stroke="#FFFFFF" strokeOpacity="0.28" strokeWidth="0.6" />
             </g>
           )}
-          {/* Collapsible steel wire stock + rubber buttpad */}
-          <rect x="8" y="29" width="32" height="3.2" fill="#64748B" />
-          <rect x="8" y="34" width="32" height="3.2" fill="#475569" />
-          <rect x="4" y="24" width="6" height="24" rx="1.5" fill="#18181B" stroke="#64748B" strokeWidth="0.8" />
-          {/* Upper & lower receiver + weld band rivets */}
-          <rect x="40" y="21" width="76" height="19" rx="2" fill="url(#mp5Metal)" stroke="#94A3B8" strokeWidth="0.9" />
-          <path d="M42 23 H114" stroke="#F8FAFC" strokeOpacity="0.42" strokeWidth="0.8" />
-          <line x1="68" y1="22" x2="68" y2="39" stroke="#475569" strokeWidth="1" />
-          <circle cx="46" cy="26" r="1.1" fill="#CBD5E1" />
-          <circle cx="46" cy="35" r="1.1" fill="#CBD5E1" />
-          {/* Ejection port + exposed brass round edge + HK cocking handle slot */}
-          <rect x="74" y="24" width="22" height="6" rx="0.8" fill="#090D16" stroke="#64748B" strokeWidth="0.6" />
-          <rect x="76" y="25" width="14" height="4" rx="0.4" fill="#CBD5E1" opacity="0.65" />
-          <rect x="88" y="25.5" width="4.5" height="3" rx="0.4" fill="#F5B942" />
-          <rect x="108" y="22" width="26" height="5" rx="1" fill="#1E293B" stroke="#64748B" strokeWidth="0.7" />
-          <circle cx="129" cy="20" r="2.2" fill="#94A3B8" stroke="#0F172A" strokeWidth="0.6" />
-          {/* Iconic MP5 drum rear sight apertures + hooded front sight */}
-          <rect x="50" y="17" width="8" height="4.5" rx="1" fill="#1E293B" stroke="#94A3B8" strokeWidth="0.6" />
-          <circle cx="52.5" cy="19.2" r="0.8" fill="#090D16" />
-          <circle cx="55.5" cy="19.2" r="0.8" fill="#090D16" />
-          <path d="M134 15 h6 l2 10 h-10 z" fill="#1E293B" stroke="#94A3B8" strokeWidth="0.7" />
-          <circle cx="137" cy="18.5" r="1.4" fill="#60A5FA" />
-          {/* Polymer vented handguard + tactical suppressor */}
-          <rect x="116" y="27" width="28" height="13" rx="2" fill="#171C28" stroke="#64748B" strokeWidth="0.8" />
-          <rect x="122" y="30" width="16" height="2.4" rx="0.6" fill="#090D16" />
-          <rect x="144" y="26.5" width="38" height="10" rx="2" fill="#0F172A" stroke="#64748B" strokeWidth="0.9" />
-          <path d="M146 28 H180" stroke="#94A3B8" strokeOpacity="0.35" strokeWidth="0.7" />
-          {[150, 156, 162, 168, 174].map((x) => (
-            <line key={x} x1={x} y1="27.5" x2={x} y2="35.5" stroke="#334155" strokeWidth="1" />
+          {/* Collapsible steel wire stock + textured rubber buttpad */}
+          <rect x="8" y="28.5" width="32" height="3.2" rx="0.6" fill="url(#mp5Metal)" stroke="#64748B" strokeWidth="0.4" />
+          <rect x="8" y="33.8" width="32" height="3.2" rx="0.6" fill="#334155" />
+          <rect x="3.5" y="23.5" width="6.2" height="24.8" rx="1.6" fill="#18181B" stroke="#94A3B8" strokeWidth="0.75" />
+          {/* Upper & lower stamped receiver + weld bands + takedown pins */}
+          <rect x="40" y="20.8" width="76" height="19.4" rx="2.2" fill="url(#mp5Metal)" stroke="#CBD5E1" strokeWidth="0.85" />
+          <rect x="41.5" y="22.1" width="73" height="1.8" rx="0.5" fill="#F8FAFC" fillOpacity="0.4" />
+          <line x1="68" y1="21.5" x2="68" y2="39.5" stroke="#64748B" strokeWidth="1.2" />
+          <line x1="90" y1="21.5" x2="90" y2="39.5" stroke="#0F172A" strokeWidth="0.9" />
+          <circle cx="46" cy="26" r="1.2" fill="#E2E8F0" />
+          <circle cx="46" cy="35" r="1.2" fill="#E2E8F0" />
+          <circle cx="110" cy="35" r="1.2" fill="#E2E8F0" />
+          {/* Ejection port + roller-delayed bolt + brass 9mm edge */}
+          <rect x="73.5" y="23.8" width="23" height="6.2" rx="0.9" fill="#070B13" stroke="#94A3B8" strokeWidth="0.65" />
+          <rect x="75.5" y="24.8" width="14.5" height="4.2" rx="0.4" fill="#CBD5E1" opacity="0.8" />
+          <rect x="88.5" y="25.3" width="4.8" height="3.2" rx="0.4" fill="url(#mp5Brass)" />
+          {/* Iconic HK cocking tube + locking notch + pivoting slap handle */}
+          <rect x="108" y="21.5" width="27" height="5.4" rx="1.2" fill="url(#mp5Metal)" stroke="#94A3B8" strokeWidth="0.7" />
+          <circle cx="129.5" cy="19.5" r="2.6" fill="#E2E8F0" stroke="#0F172A" strokeWidth="0.65" />
+          <circle cx="129.5" cy="19.5" r="1" fill="#475569" />
+          {/* Rotary drum rear sight + hooded front sight post */}
+          <rect x="49.5" y="16.5" width="9" height="4.8" rx="1" fill="#1E293B" stroke="#CBD5E1" strokeWidth="0.65" />
+          <circle cx="52.2" cy="18.9" r="0.9" fill="#070B13" />
+          <circle cx="55.8" cy="18.9" r="0.9" fill="#070B13" />
+          <path d="M134 14.5 h6.5 l2 10.5 h-10.5 z" fill="#1E293B" stroke="#CBD5E1" strokeWidth="0.7" />
+          <circle cx="137.2" cy="18.3" r="1.45" fill="#60A5FA" />
+          {/* Wide tropical polymer handguard + milled tactical suppressor */}
+          <rect x="116" y="26.8" width="28.5" height="13.5" rx="2.4" fill="url(#mp5Polymer)" stroke="#94A3B8" strokeWidth="0.8" />
+          <rect x="121" y="29.6" width="18" height="2.6" rx="0.7" fill="#070B13" />
+          <rect x="121" y="34" width="18" height="2.2" rx="0.7" fill="#070B13" />
+          <rect x="144.5" y="26.2" width="39" height="10.6" rx="2.2" fill="url(#mp5Metal)" stroke="#94A3B8" strokeWidth="0.85" />
+          <line x1="146.5" y1="27.8" x2="181.5" y2="27.8" stroke="#FFFFFF" strokeOpacity="0.4" strokeWidth="0.75" />
+          {[150, 156, 162, 168, 174, 179].map((x) => (
+            <line key={x} x1={x} y1="27" x2={x} y2="36" stroke="#0F172A" strokeWidth="1" opacity="0.75" />
           ))}
-          {/* Curved 9mm stick magazine + witness brass top */}
-          <path d="M92 40 h12 c3 12 5 22 4 36 h-12 c1-13-1-24-4-36 z" fill="#111827" stroke="#94A3B8" strokeWidth="0.8" />
-          <rect x="93.5" y="42" width="9" height="2.2" rx="0.5" fill="#F5B942" />
-          <rect x="95" y="73" width="14" height="3.5" rx="0.6" fill="#334155" stroke="#64748B" strokeWidth="0.5" />
-          {/* Lower grip housing + ambidextrous selector marks */}
-          <path d="M52 40 h14 l-6 27 h-14 l6-27 z" fill="#111827" stroke="#64748B" strokeWidth="0.9" />
-          <path d="M68 40 h15 v9 c0 2-2 3-4 3 h-11 z" fill="#090D16" stroke="#64748B" strokeWidth="1.4" />
-          <path d="M75 40 c-1 4-2 7 0 8.5" stroke="#CBD5E1" strokeWidth="1.9" strokeLinecap="round" />
-          <circle cx="58" cy="36" r="1.3" fill="#EF4444" />
-          <circle cx="62" cy="36" r="1.3" fill="#FFFFFF" />
+          {/* Curved 9mm translucent/steel magazine + visible brass rounds */}
+          <path d="M91.5 40.2 h13 c3.2 12 5.2 22 4.2 36 h-13 c1.2-13-0.8-24-4.2-36 z" fill="url(#mp5Polymer)" stroke="#94A3B8" strokeWidth="0.85" />
+          {[42.2, 47.5, 52.8].map((y, i) => (
+            <rect key={y} x={94 + i * 1.1} y={y} width="8.5" height="2.2" rx="0.6" fill="url(#mp5Brass)" opacity={0.95 - i * 0.2} />
+          ))}
+          <rect x="94.8" y="73.2" width="14.5" height="3.6" rx="0.7" fill="#334155" stroke="#94A3B8" strokeWidth="0.55" />
+          {/* Contoured grip housing + ambidextrous red/white selector icons */}
+          <path d="M52 40.2 h14 l-6 27 h-14 l6-27 z" fill="url(#mp5Polymer)" stroke="#94A3B8" strokeWidth="0.85" />
+          <path d="M68 40.2 h15 v9.2 c0 2-2 3.2-4 3.2 H68 z" fill="#06090F" stroke="#94A3B8" strokeWidth="1.4" />
+          <path d="M75.5 40.2 c-1 4-2 7 0 8.8" stroke="#E2E8F0" strokeWidth="2" strokeLinecap="round" />
+          <circle cx="57.5" cy="36" r="1.4" fill="#EF4444" />
+          <circle cx="62" cy="36" r="1.4" fill="#FFFFFF" />
         </svg>
       );
 
@@ -304,66 +447,85 @@ export const WeaponIconSvg: React.FC<WeaponGraphicProps> = ({
         <svg viewBox="0 0 220 84" className={className} fill="none">
           <defs>
             <linearGradient id="lmgSteel" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#94A3B8" />
-              <stop offset="35%" stopColor="#334155" />
-              <stop offset="100%" stopColor="#0B0F19" />
+              <stop offset="0%" stopColor="#CBD5E1" />
+              <stop offset="22%" stopColor="#475569" />
+              <stop offset="60%" stopColor="#1E293B" />
+              <stop offset="100%" stopColor="#070B13" />
             </linearGradient>
             <linearGradient id="lmgAmmo" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#4D7C0F" />
-              <stop offset="55%" stopColor="#365314" />
+              <stop offset="0%" stopColor="#65A30D" />
+              <stop offset="48%" stopColor="#3F6212" />
               <stop offset="100%" stopColor="#1A2E05" />
             </linearGradient>
+            <linearGradient id="lmgBrass" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#FEF08A" />
+              <stop offset="55%" stopColor="#EAB308" />
+              <stop offset="100%" stopColor="#92400E" />
+            </linearGradient>
+            <radialGradient id="lmgGround" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#94A3B8" stopOpacity="0.18" />
+              <stop offset="100%" stopColor="#94A3B8" stopOpacity="0" />
+            </radialGradient>
           </defs>
+          <ellipse cx="110" cy="79" rx="95" ry="3.2" fill="url(#lmgGround)" />
           {/* Optional 4× ACOG optic on top feed tray rail */}
           {showScope && (
             <g>
-              <rect x="64" y="13" width="32" height="8" rx="1.8" fill="#0F172A" stroke="#F59E0B" strokeWidth="0.9" />
-              <rect x="68" y="10.8" width="18" height="2.4" rx="0.6" fill="#EF4444" />
-              <rect x="94" y="14.5" width="3" height="5" fill="#38BDF8" opacity="0.7" />
+              <rect x="63" y="12.5" width="33" height="8.5" rx="1.8" fill="#0F172A" stroke="#F59E0B" strokeWidth="0.95" />
+              <rect x="67" y="10.2" width="19" height="2.4" rx="0.6" fill="#EF4444" />
+              <rect x="94.5" y="14.2" width="3.2" height="5.2" rx="0.5" fill="#38BDF8" stroke="#BAE6FD" strokeWidth="0.4" />
             </g>
           )}
-          {/* Heavy tactical LMG buttstock + shoulder rest */}
-          <path d="M5 27 L42 25 V44 L10 52 L5 49 V27 Z" fill="#1E293B" stroke="#64748B" strokeWidth="0.9" />
-          <rect x="2" y="26" width="4" height="25" rx="1" fill="#090D16" stroke="#64748B" strokeWidth="0.7" />
-          <path d="M10 27 h22 v-3 h-18 z" fill="#334155" />
-          {/* Heavy receiver + ribbed top feed cover + Picatinny rail */}
-          <rect x="42" y="21" width="76" height="22" rx="1.8" fill="url(#lmgSteel)" stroke="#94A3B8" strokeWidth="0.9" />
-          <rect x="46" y="19" width="52" height="3.2" fill="#475569" />
-          {[50, 56, 62, 68, 74, 80, 86, 92].map((x) => (
-            <rect key={x} x={x} y="17.8" width="3.4" height="2" fill="#94A3B8" />
+          {/* Heavy tactical LMG buttstock + folding shoulder strut */}
+          <path d="M5 26.8 L42 24.8 V44.2 L10 52.5 L5 49.2 V26.8 Z" fill="url(#lmgSteel)" stroke="#94A3B8" strokeWidth="0.85" />
+          <rect x="1.5" y="25.8" width="4.4" height="25.5" rx="1.1" fill="#090D16" stroke="#64748B" strokeWidth="0.7" />
+          <path d="M10 26.8 h23 v-3.2 h-19 z" fill="#475569" stroke="#94A3B8" strokeWidth="0.4" />
+          {/* Heavy stamped receiver + hinged top feed cover + Picatinny rail teeth */}
+          <rect x="42" y="20.8" width="76" height="22.4" rx="2" fill="url(#lmgSteel)" stroke="#CBD5E1" strokeWidth="0.9" />
+          <rect x="43.5" y="22.2" width="73" height="1.8" fill="#F8FAFC" fillOpacity="0.34" />
+          <rect x="45.5" y="18.8" width="53" height="3.2" fill="#475569" stroke="#94A3B8" strokeWidth="0.4" />
+          {[49, 55, 61, 67, 73, 79, 85, 91].map((x) => (
+            <rect key={x} x={x} y="17.5" width="3.6" height="2.2" rx="0.3" fill="#CBD5E1" />
           ))}
-          {/* Folding carry handle */}
-          <path d="M104 21 V11 H126 V21" stroke="#CBD5E1" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
-          <rect x="108" y="9" width="14" height="4" rx="1.2" fill="#18181B" stroke="#94A3B8" strokeWidth="0.6" />
-          {/* Ventilated barrel shroud + cooling slots */}
-          <rect x="118" y="22" width="48" height="14" rx="1.5" fill="url(#lmgSteel)" stroke="#CBD5E1" strokeWidth="0.7" />
+          {[48, 56, 111].map((x) => (
+            <circle key={x} cx={x} cy="39" r="1.15" fill="#E2E8F0" stroke="#0F172A" strokeWidth="0.4" />
+          ))}
+          {/* Folding quick-change barrel carry handle */}
+          <path d="M104 20.8 V10.8 H126 V20.8" stroke="#E2E8F0" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+          <rect x="108" y="8.8" width="14" height="4.2" rx="1.3" fill="#18181B" stroke="#CBD5E1" strokeWidth="0.6" />
+          {/* Ventilated heat shield shroud + cooling slots */}
+          <rect x="118" y="21.8" width="48" height="14.4" rx="1.8" fill="url(#lmgSteel)" stroke="#CBD5E1" strokeWidth="0.75" />
+          <line x1="120" y1="23.2" x2="164" y2="23.2" stroke="#FFFFFF" strokeOpacity="0.36" strokeWidth="0.7" />
           {[124, 134, 144, 154].map((x) => (
-            <rect key={x} x={x} y="25.5" width="6.5" height="6" rx="1" fill="#090D16" />
+            <rect key={x} x={x} y="25.5" width="6.6" height="6.2" rx="1.1" fill="#070B13" stroke="#475569" strokeWidth="0.4" />
           ))}
-          {/* Heavy fluted barrel + birdcage flash hider */}
-          <rect x="166" y="26" width="36" height="6.5" fill="#475569" stroke="#CBD5E1" strokeWidth="0.6" />
-          <rect x="200" y="24" width="13" height="10.5" rx="1" fill="#0F172A" stroke="#94A3B8" strokeWidth="0.8" />
-          <line x1="205" y1="26" x2="205" y2="32.5" stroke="#475569" strokeWidth="1" />
-          <line x1="209" y1="26" x2="209" y2="32.5" stroke="#475569" strokeWidth="1" />
-          {/* Front bipod legs + rubber feet */}
-          <path d="M168 36 L158 68 M174 36 L184 68" stroke="#94A3B8" strokeWidth="2.4" strokeLinecap="round" />
-          <circle cx="158" cy="68" r="2.2" fill="#0F172A" stroke="#64748B" strokeWidth="0.7" />
-          <circle cx="184" cy="68" r="2.2" fill="#0F172A" stroke="#64748B" strokeWidth="0.7" />
-          {/* 100-round OD green ammo box drum + stencil line */}
-          <rect x="78" y="43" width="34" height="28" rx="2.5" fill="url(#lmgAmmo)" stroke="#A3E635" strokeWidth="0.95" strokeOpacity="0.8" />
-          <rect x="82" y="49" width="26" height="16" rx="1" fill="none" stroke="#1A2E05" strokeWidth="1.2" />
-          <rect x="85" y="55" width="20" height="4" rx="0.6" fill="#FACC15" opacity="0.72" />
-          {/* Visible linked 5.56 brass cartridge belt */}
-          {[82, 87, 92, 97, 102].map((x) => (
+          {/* Heavy fluted machine-gun barrel + slotted birdcage flash hider */}
+          <rect x="166" y="25.8" width="36" height="6.8" fill="url(#lmgSteel)" stroke="#CBD5E1" strokeWidth="0.6" />
+          <line x1="168" y1="27.8" x2="200" y2="27.8" stroke="#070B13" strokeWidth="1" />
+          <rect x="200" y="23.8" width="13.5" height="10.8" rx="1.1" fill="#0F172A" stroke="#CBD5E1" strokeWidth="0.8" />
+          <line x1="204.5" y1="25.8" x2="204.5" y2="32.6" stroke="#64748B" strokeWidth="1.1" />
+          <line x1="209" y1="25.8" x2="209" y2="32.6" stroke="#64748B" strokeWidth="1.1" />
+          {/* Heavy deployed front bipod legs + rubber feet */}
+          <path d="M168 36 L157.5 68.5 M174 36 L184.5 68.5" stroke="#CBD5E1" strokeWidth="2.5" strokeLinecap="round" />
+          <circle cx="157.5" cy="68.5" r="2.4" fill="#0F172A" stroke="#94A3B8" strokeWidth="0.7" />
+          <circle cx="184.5" cy="68.5" r="2.4" fill="#0F172A" stroke="#94A3B8" strokeWidth="0.7" />
+          {/* 100-round OD green SAW ammo drum + stencil ribs */}
+          <rect x="77.5" y="43" width="35" height="28.5" rx="2.6" fill="url(#lmgAmmo)" stroke="#A3E635" strokeWidth="0.95" strokeOpacity="0.85" />
+          <rect x="81.5" y="48.5" width="27" height="17.5" rx="1.2" fill="none" stroke="#1A2E05" strokeWidth="1.3" />
+          <rect x="84.5" y="54.5" width="21" height="4.4" rx="0.6" fill="#FACC15" opacity="0.78" />
+          <line x1="86" y1="62" x2="104" y2="62" stroke="#D9F99D" strokeOpacity="0.45" strokeWidth="0.9" />
+          {/* Linked 5.56mm brass belt with copper tips & black M27 disintegrating links */}
+          {[81.5, 86.7, 91.9, 97.1, 102.3].map((x) => (
             <g key={x}>
-              <rect x={x} y="32" width="3.8" height="11" rx="0.6" fill="#FCD34D" />
-              <path d={`M${x} 32 l1.9-3.4 l1.9 3.4 z`} fill="#F97316" />
+              <rect x={x} y="31.8" width="4" height="11.4" rx="0.6" fill="url(#lmgBrass)" />
+              <path d={`M${x} 31.8 l2-3.6 l2 3.6 z`} fill="#F97316" />
+              <rect x={x - 0.6} y="35.2" width="5.2" height="2.4" rx="0.4" fill="#18181B" stroke="#475569" strokeWidth="0.3" />
             </g>
           ))}
-          {/* Pistol grip & trigger guard */}
-          <path d="M48 43 h13 l-6 26 h-12 l5-26 z" fill="#111827" stroke="#64748B" strokeWidth="0.8" />
-          <path d="M63 43 h14 v10 c0 2-2 3-4 3 h-10 z" fill="#090D16" stroke="#64748B" strokeWidth="1.4" />
-          <path d="M70 43 c-1 4-2 7 0 8.5" stroke="#CBD5E1" strokeWidth="1.9" strokeLinecap="round" />
+          {/* Grip & trigger guard */}
+          <path d="M48 43.2 h13 l-6 26 h-12 l5-26 z" fill="#111827" stroke="#94A3B8" strokeWidth="0.8" />
+          <path d="M63 43.2 h14 v10 c0 2-2 3-4 3 H63 z" fill="#06090F" stroke="#94A3B8" strokeWidth="1.4" />
+          <path d="M70 43.2 c-1 4-2 7 0 8.6" stroke="#E2E8F0" strokeWidth="2" strokeLinecap="round" />
         </svg>
       );
 
@@ -372,54 +534,67 @@ export const WeaponIconSvg: React.FC<WeaponGraphicProps> = ({
         <svg viewBox="0 0 220 84" className={className} fill="none">
           <defs>
             <linearGradient id="m24Stock" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#64748B" />
-              <stop offset="48%" stopColor="#334155" />
-              <stop offset="100%" stopColor="#0F172A" />
+              <stop offset="0%" stopColor="#94A3B8" />
+              <stop offset="28%" stopColor="#475569" />
+              <stop offset="68%" stopColor="#1E293B" />
+              <stop offset="100%" stopColor="#090E19" />
             </linearGradient>
-            <linearGradient id="m24Lens" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#38BDF8" />
-              <stop offset="100%" stopColor="#0284C7" />
+            <linearGradient id="m24Lens" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#BAE6FD" />
+              <stop offset="45%" stopColor="#38BDF8" />
+              <stop offset="100%" stopColor="#0369A1" />
             </linearGradient>
+            <linearGradient id="m24Brass" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#FEF08A" />
+              <stop offset="100%" stopColor="#CA8A04" />
+            </linearGradient>
+            <radialGradient id="m24Ground" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.18" />
+              <stop offset="100%" stopColor="#38BDF8" stopOpacity="0" />
+            </radialGradient>
           </defs>
-          {/* Precision adjustable cheek riser, recoil pad & matte tactical chassis stock */}
-          <path d="M4 32 H48 V48 L36 53 H4 V32 Z" fill="url(#m24Stock)" stroke="#94A3B8" strokeWidth="0.8" />
-          <path d="M12 27 H36 V32 H12 Z" fill="#1E293B" stroke="#64748B" strokeWidth="0.7" />
-          <circle cx="18" cy="38" r="1.2" fill="#CBD5E1" />
-          <circle cx="30" cy="38" r="1.2" fill="#CBD5E1" />
-          <rect x="2" y="31" width="3.5" height="22" rx="1" fill="#090D16" stroke="#475569" strokeWidth="0.5" />
-          <path d="M48 31 H122 V46 H48 Z" fill="url(#m24Stock)" stroke="#CBD5E1" strokeWidth="0.7" />
-          <path d="M50 32.8 H120" stroke="#F8FAFC" strokeOpacity="0.32" strokeWidth="0.7" />
-          {/* Built-in 6× Marksman scope + dual rings + elevation/parallax turrets + crisp lens glint */}
-          <rect x="52" y="13" width="60" height="10" rx="2.5" fill="#0F172A" stroke="#38BDF8" strokeWidth="0.9" />
-          <rect x="44" y="11" width="10" height="14" rx="1.5" fill="#1E293B" stroke="#64748B" strokeWidth="0.8" />
-          <rect x="110" y="10.5" width="12" height="15" rx="1.5" fill="#1E293B" stroke="#64748B" strokeWidth="0.8" />
-          <rect x="121.5" y="12" width="2.8" height="12" rx="0.6" fill="url(#m24Lens)" opacity="0.95" />
-          <rect x="78" y="8" width="9" height="5" rx="1" fill="#334155" stroke="#94A3B8" strokeWidth="0.6" />
-          <rect x="79.5" y="6.8" width="6" height="1.6" rx="0.4" fill="#CBD5E1" />
-          <circle cx="82.5" cy="18" r="2.8" fill="#475569" stroke="#CBD5E1" strokeWidth="0.6" />
-          <rect x="66" y="23" width="5" height="8" fill="#475569" />
-          <rect x="96" y="23" width="5" height="8" fill="#475569" />
-          {/* Free-floating fluted barrel + muzzle brake */}
-          <rect x="122" y="32" width="76" height="5.5" fill="#334155" stroke="#CBD5E1" strokeWidth="0.6" />
-          <line x1="128" y1="34.8" x2="192" y2="34.8" stroke="#0F172A" strokeWidth="1.2" />
-          <rect x="196" y="30" width="16" height="9.5" rx="1.2" fill="#0F172A" stroke="#94A3B8" strokeWidth="0.8" />
-          <rect x="201" y="32" width="3" height="5.5" fill="#334155" />
-          <rect x="206" y="32" width="3" height="5.5" fill="#334155" />
-          {/* Oversized tactical bolt handle + chambered brass glint */}
-          <rect x="78" y="32" width="11" height="2.4" rx="0.5" fill="#F5B942" opacity="0.9" />
-          <path d="M74 34 L69 40" stroke="#E2E8F0" strokeWidth="2.2" strokeLinecap="round" />
-          <circle cx="69" cy="40" r="3" fill="#F8FAFC" stroke="#475569" strokeWidth="0.7" />
+          <ellipse cx="110" cy="79" rx="94" ry="3.2" fill="url(#m24Ground)" />
+          {/* Precision adjustable cheek riser, recoil pad & composite chassis */}
+          <path d="M4 31.8 H48 V48.2 L36 53.5 H4 V31.8 Z" fill="url(#m24Stock)" stroke="#94A3B8" strokeWidth="0.8" />
+          <path d="M12 26.5 H36 V31.8 H12 Z" fill="#1E293B" stroke="#94A3B8" strokeWidth="0.7" />
+          <circle cx="18" cy="38.2" r="1.4" fill="#E2E8F0" stroke="#0F172A" strokeWidth="0.4" />
+          <circle cx="30" cy="38.2" r="1.4" fill="#E2E8F0" stroke="#0F172A" strokeWidth="0.4" />
+          <rect x="1.5" y="30.8" width="3.8" height="22.8" rx="1" fill="#090D16" stroke="#64748B" strokeWidth="0.6" />
+          <path d="M48 30.8 H122 V46.2 H48 Z" fill="url(#m24Stock)" stroke="#CBD5E1" strokeWidth="0.75" />
+          <rect x="50" y="32.2" width="70" height="1.8" fill="#FFFFFF" fillOpacity="0.32" />
+          {/* Built-in 6× Marksman scope + dual rings + elevation/parallax turrets + sapphire glass */}
+          <rect x="52" y="12.8" width="60" height="10.4" rx="2.6" fill="#0F172A" stroke="#38BDF8" strokeWidth="0.95" />
+          <line x1="54" y1="15.2" x2="110" y2="15.2" stroke="#FFFFFF" strokeOpacity="0.28" strokeWidth="0.7" />
+          <rect x="43.5" y="10.8" width="10.5" height="14.4" rx="1.5" fill="#1E293B" stroke="#94A3B8" strokeWidth="0.8" />
+          <rect x="110" y="10.2" width="12.5" height="15.6" rx="1.6" fill="#1E293B" stroke="#94A3B8" strokeWidth="0.8" />
+          <rect x="121.8" y="11.6" width="3.2" height="12.8" rx="0.6" fill="url(#m24Lens)" />
+          <rect x="77.5" y="7.8" width="10" height="5" rx="1" fill="#334155" stroke="#CBD5E1" strokeWidth="0.65" />
+          <rect x="79.5" y="6.4" width="6" height="1.6" rx="0.4" fill="#E2E8F0" />
+          <circle cx="82.5" cy="18" r="3" fill="#475569" stroke="#E2E8F0" strokeWidth="0.6" />
+          <rect x="65.5" y="23.2" width="5.5" height="7.6" fill="#475569" stroke="#94A3B8" strokeWidth="0.4" />
+          <rect x="95.5" y="23.2" width="5.5" height="7.6" fill="#475569" stroke="#94A3B8" strokeWidth="0.4" />
+          {/* Free-floating spiral-fluted barrel + dual-port muzzle brake */}
+          <rect x="122" y="31.8" width="76" height="5.8" fill="url(#m24Stock)" stroke="#CBD5E1" strokeWidth="0.6" />
+          <line x1="128" y1="34.8" x2="193" y2="34.8" stroke="#070B13" strokeWidth="1.3" />
+          <line x1="128" y1="33.1" x2="193" y2="33.1" stroke="#FFFFFF" strokeOpacity="0.42" strokeWidth="0.6" />
+          <rect x="196" y="29.8" width="16.5" height="9.8" rx="1.2" fill="#0F172A" stroke="#CBD5E1" strokeWidth="0.8" />
+          <rect x="200.8" y="31.8" width="3.2" height="5.8" fill="#334155" />
+          <rect x="206.2" y="31.8" width="3.2" height="5.8" fill="#334155" />
+          {/* Chambered brass 7.62 edge + oversized swept bolt handle */}
+          <rect x="78" y="31.8" width="11.5" height="2.6" rx="0.5" fill="url(#m24Brass)" />
+          <path d="M74.5 34 L69 40.5" stroke="#E2E8F0" strokeWidth="2.4" strokeLinecap="round" />
+          <circle cx="69" cy="40.5" r="3.2" fill="#F8FAFC" stroke="#475569" strokeWidth="0.7" />
           {/* Detachable 5-round steel box magazine */}
-          <rect x="82" y="46" width="16" height="14" rx="1" fill="#0F172A" stroke="#64748B" strokeWidth="0.8" />
-          <rect x="84.5" y="57" width="11" height="2.2" fill="#475569" />
+          <rect x="82" y="46.2" width="16.5" height="14.2" rx="1.2" fill="#0F172A" stroke="#94A3B8" strokeWidth="0.8" />
+          <rect x="84.5" y="57.2" width="11.5" height="2.2" fill="#64748B" />
           {/* Pistol grip & trigger guard */}
-          <path d="M52 46 h12 l-5 20 h-11 l4-20 z" fill="#1E293B" stroke="#64748B" strokeWidth="0.8" />
-          <path d="M65 46 h15 v8 c0 2-2 3-4 3 h-11 z" fill="#090D16" stroke="#64748B" strokeWidth="1.3" />
-          <path d="M72 46 c-1 4-2 6 0 8" stroke="#CBD5E1" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M52 46.2 h12.5 l-5.2 20.5 h-11 l3.7-20.5 z" fill="#1E293B" stroke="#94A3B8" strokeWidth="0.8" />
+          <path d="M65.5 46.2 h15 v8.2 c0 2-2 3-4 3 H65.5 z" fill="#06090F" stroke="#94A3B8" strokeWidth="1.35" />
+          <path d="M72.5 46.2 c-1 4-2 6 0 8" stroke="#E2E8F0" strokeWidth="1.9" strokeLinecap="round" />
           {/* Compact front bipod + rubber feet */}
-          <path d="M148 38 L140 62 M154 38 L162 62" stroke="#94A3B8" strokeWidth="2" strokeLinecap="round" />
-          <rect x="137.5" y="60.5" width="5" height="2.8" rx="0.8" fill="#0F172A" />
-          <rect x="159.5" y="60.5" width="5" height="2.8" rx="0.8" fill="#0F172A" />
+          <path d="M148 37.8 L139.5 62.5 M154 37.8 L162.5 62.5" stroke="#CBD5E1" strokeWidth="2.2" strokeLinecap="round" />
+          <rect x="137" y="61" width="5.4" height="3" rx="0.8" fill="#0F172A" stroke="#64748B" strokeWidth="0.5" />
+          <rect x="159.5" y="61" width="5.4" height="3" rx="0.8" fill="#0F172A" stroke="#64748B" strokeWidth="0.5" />
         </svg>
       );
 
@@ -428,52 +603,71 @@ export const WeaponIconSvg: React.FC<WeaponGraphicProps> = ({
         <svg viewBox="0 0 220 84" className={className} fill="none">
           <defs>
             <linearGradient id="awpGreen" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#22C55E" stopOpacity="0.85" />
-              <stop offset="40%" stopColor="#166534" />
+              <stop offset="0%" stopColor="#4ADE80" stopOpacity="0.88" />
+              <stop offset="28%" stopColor="#15803D" />
+              <stop offset="72%" stopColor="#14532D" />
               <stop offset="100%" stopColor="#052E16" />
             </linearGradient>
-            <linearGradient id="awpLens" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#7DD3FC" />
-              <stop offset="100%" stopColor="#0284C7" />
+            <linearGradient id="awpSteel" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#E2E8F0" />
+              <stop offset="30%" stopColor="#64748B" />
+              <stop offset="75%" stopColor="#1E293B" />
+              <stop offset="100%" stopColor="#070B13" />
             </linearGradient>
+            <linearGradient id="awpLens" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#E0F2FE" />
+              <stop offset="45%" stopColor="#38BDF8" />
+              <stop offset="100%" stopColor="#0369A1" />
+            </linearGradient>
+            <radialGradient id="awpGround" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#4ADE80" stopOpacity="0.18" />
+              <stop offset="100%" stopColor="#4ADE80" stopOpacity="0" />
+            </radialGradient>
           </defs>
+          <ellipse cx="110" cy="79" rx="95" ry="3.2" fill="url(#awpGround)" />
           {/* Iconic OD green Accuracy International thumbhole chassis */}
-          <path d="M4 30 H48 V48 L36 53 H4 V30 Z" fill="url(#awpGreen)" stroke="#86EFAC" strokeOpacity="0.65" strokeWidth="0.95" />
-          <path d="M12 27 H36 V30 H12 Z" fill="#18181B" stroke="#94A3B8" strokeWidth="0.6" />
-          <rect x="2" y="29" width="4" height="24" rx="1" fill="#090D16" stroke="#64748B" strokeWidth="0.7" />
-          <ellipse cx="28" cy="40" rx="8" ry="5" fill="#090D16" stroke="#22C55E" strokeOpacity="0.55" strokeWidth="1" />
-          <rect x="48" y="30" width="76" height="16" rx="1.6" fill="url(#awpGreen)" stroke="#CBD5E1" strokeWidth="0.8" />
+          <path d="M4 29.8 H48 V48.2 L36 53.5 H4 V29.8 Z" fill="url(#awpGreen)" stroke="#86EFAC" strokeOpacity="0.7" strokeWidth="0.9" />
+          <path d="M12 26.5 H36 V29.8 H12 Z" fill="#18181B" stroke="#94A3B8" strokeWidth="0.65" />
+          <rect x="1.5" y="28.8" width="4.2" height="24.5" rx="1.1" fill="#090D16" stroke="#64748B" strokeWidth="0.7" />
+          <ellipse cx="28" cy="40.2" rx="8.2" ry="5.2" fill="#070B13" stroke="#4ADE80" strokeOpacity="0.6" strokeWidth="1" />
+          <rect x="48" y="29.8" width="76" height="16.4" rx="1.8" fill="url(#awpGreen)" stroke="#CBD5E1" strokeWidth="0.8" />
+          <line x1="50" y1="31.5" x2="122" y2="31.5" stroke="#BBF7D0" strokeOpacity="0.38" strokeWidth="0.7" />
+          {[56, 70, 108, 118].map((x) => (
+            <circle key={x} cx={x} cy="42" r="1.1" fill="#0F172A" stroke="#86EFAC" strokeWidth="0.45" />
+          ))}
           {/* Heavy stainless receiver housing */}
-          <rect x="64" y="27" width="48" height="7" rx="1" fill="#475569" stroke="#E2E8F0" strokeWidth="0.7" />
-          {/* Built-in 8× high-power sniper scope + sunshade + turrets */}
-          <rect x="50" y="12" width="68" height="11" rx="2.5" fill="#0F172A" stroke="#7DD3FC" strokeWidth="1.1" />
-          <rect x="41" y="10" width="11" height="15" rx="1.5" fill="#1E293B" stroke="#94A3B8" strokeWidth="0.8" />
-          <rect x="116" y="9" width="15" height="17" rx="1.5" fill="#1E293B" stroke="#94A3B8" strokeWidth="0.8" />
-          <rect x="130" y="11" width="3.5" height="13" rx="0.6" fill="url(#awpLens)" opacity="0.95" />
-          <rect x="78" y="6.5" width="11" height="5.5" rx="1" fill="#475569" stroke="#E2E8F0" strokeWidth="0.7" />
-          <circle cx="83.5" cy="17.5" r="3" fill="#64748B" stroke="#E2E8F0" strokeWidth="0.7" />
-          <rect x="66" y="23" width="5" height="6" fill="#64748B" />
-          <rect x="96" y="23" width="5" height="6" fill="#64748B" />
-          {/* Long .338 Lapua fluted barrel + massive dual-chamber muzzle brake */}
-          <rect x="124" y="31.5" width="76" height="6.2" fill="#475569" stroke="#CBD5E1" strokeWidth="0.6" />
-          <line x1="130" y1="34.6" x2="195" y2="34.6" stroke="#0F172A" strokeWidth="1.4" />
-          <rect x="198" y="28.5" width="17" height="12" rx="1.2" fill="#0F172A" stroke="#CBD5E1" strokeWidth="0.8" />
-          <rect x="203" y="31" width="3.5" height="7" fill="#334155" />
-          <rect x="209" y="31" width="3.5" height="7" fill="#334155" />
-          {/* Bolt handle */}
-          <path d="M74 33 L68 40" stroke="#F8FAFC" strokeWidth="2.4" strokeLinecap="round" />
-          <circle cx="68" cy="40" r="3.2" fill="#FFFFFF" stroke="#475569" strokeWidth="0.7" />
+          <rect x="64" y="26.8" width="48" height="7.4" rx="1.1" fill="url(#awpSteel)" stroke="#E2E8F0" strokeWidth="0.7" />
+          {/* Built-in 8× high-power sniper scope + sunshade + turrets + multi-coated glass */}
+          <rect x="50" y="11.8" width="68" height="11.4" rx="2.6" fill="#0F172A" stroke="#7DD3FC" strokeWidth="1.05" />
+          <line x1="52" y1="14.2" x2="116" y2="14.2" stroke="#FFFFFF" strokeOpacity="0.3" strokeWidth="0.7" />
+          <rect x="40.5" y="9.8" width="11.5" height="15.4" rx="1.6" fill="#1E293B" stroke="#CBD5E1" strokeWidth="0.8" />
+          <rect x="116" y="8.8" width="15.5" height="17.4" rx="1.6" fill="#1E293B" stroke="#CBD5E1" strokeWidth="0.8" />
+          <rect x="130.5" y="10.6" width="3.8" height="13.8" rx="0.7" fill="url(#awpLens)" />
+          <rect x="78" y="6.2" width="11" height="5.6" rx="1" fill="#475569" stroke="#E2E8F0" strokeWidth="0.7" />
+          <circle cx="83.5" cy="17.5" r="3.2" fill="#64748B" stroke="#E2E8F0" strokeWidth="0.7" />
+          <rect x="66" y="23.2" width="5.5" height="5.8" fill="#64748B" stroke="#CBD5E1" strokeWidth="0.4" />
+          <rect x="96" y="23.2" width="5.5" height="5.8" fill="#64748B" stroke="#CBD5E1" strokeWidth="0.4" />
+          {/* Long .338 Lapua spiral-fluted barrel + dual-chamber muzzle brake */}
+          <rect x="124" y="31.2" width="76" height="6.6" fill="url(#awpSteel)" stroke="#CBD5E1" strokeWidth="0.6" />
+          <line x1="130" y1="34.5" x2="195" y2="34.5" stroke="#070B13" strokeWidth="1.5" />
+          <line x1="130" y1="32.6" x2="195" y2="32.6" stroke="#FFFFFF" strokeOpacity="0.45" strokeWidth="0.6" />
+          <rect x="198" y="28.2" width="17.5" height="12.6" rx="1.3" fill="#0F172A" stroke="#CBD5E1" strokeWidth="0.85" />
+          <rect x="202.8" y="30.8" width="3.6" height="7.4" fill="#334155" />
+          <rect x="209.2" y="30.8" width="3.6" height="7.4" fill="#334155" />
+          {/* Stainless bolt handle & oversized knob */}
+          <path d="M74.5 33 L68 40.2" stroke="#F8FAFC" strokeWidth="2.5" strokeLinecap="round" />
+          <circle cx="68" cy="40.2" r="3.4" fill="#FFFFFF" stroke="#475569" strokeWidth="0.7" />
           {/* 5-round .338 steel magazine */}
-          <rect x="80" y="46" width="18" height="17" rx="1" fill="#0F172A" stroke="#94A3B8" strokeWidth="0.8" />
-          <rect x="83" y="60" width="12" height="2.5" fill="#475569" />
+          <rect x="80" y="46.2" width="18.5" height="17.4" rx="1.2" fill="#0F172A" stroke="#94A3B8" strokeWidth="0.85" />
+          <rect x="83" y="60.4" width="12.5" height="2.6" fill="#64748B" />
           {/* Pistol grip & trigger guard */}
-          <path d="M50 46 h13 l-5 22 h-11 l3-22 z" fill="url(#awpGreen)" stroke="#64748B" strokeWidth="0.8" />
-          <path d="M64 46 h15 v8 c0 2-2 3-4 3 h-11 z" fill="#090D16" stroke="#64748B" strokeWidth="1.3" />
-          <path d="M71 46 c-1 4-2 6 0 8" stroke="#CBD5E1" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M50 46.2 h13 l-5.2 22 h-11 l3.2-22 z" fill="url(#awpGreen)" stroke="#86EFAC" strokeOpacity="0.55" strokeWidth="0.8" />
+          <path d="M64 46.2 h15 v8.2 c0 2-2 3-4 3 H64 z" fill="#06090F" stroke="#94A3B8" strokeWidth="1.35" />
+          <path d="M71 46.2 c-1 4-2 6 0 8" stroke="#E2E8F0" strokeWidth="1.9" strokeLinecap="round" />
           {/* Heavy folding sniper bipod */}
-          <path d="M144 40 L134 68 M152 40 L162 68" stroke="#CBD5E1" strokeWidth="2.2" strokeLinecap="round" />
-          <rect x="131" y="66" width="6" height="3.2" rx="1" fill="#0F172A" />
-          <rect x="159" y="66" width="6" height="3.2" rx="1" fill="#0F172A" />
+          <path d="M144 40 L133.5 68.5 M152 40 L162.5 68.5" stroke="#E2E8F0" strokeWidth="2.3" strokeLinecap="round" />
+          <rect x="130.5" y="66.5" width="6.2" height="3.2" rx="1" fill="#0F172A" stroke="#94A3B8" strokeWidth="0.5" />
+          <rect x="159.2" y="66.5" width="6.2" height="3.2" rx="1" fill="#0F172A" stroke="#94A3B8" strokeWidth="0.5" />
         </svg>
       );
   }

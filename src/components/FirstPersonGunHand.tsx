@@ -458,10 +458,12 @@ export function FirstPersonGunHand({
     magSlapAmount: number;
     flashTimer: number;
     pumpTimer: number;
+    boltTimer: number;
     lastFireCount: number;
     lastReloadKey: number;
     reloadDroppedOld: boolean;
     reloadMagSlapped: boolean;
+    reloadRackSmokeDone: boolean;
     reloadSgEjectCount: number;
   }>({
     scene: null,
@@ -488,10 +490,12 @@ export function FirstPersonGunHand({
     magSlapAmount: 0,
     flashTimer: 0,
     pumpTimer: 0,
+    boltTimer: 0,
     lastFireCount: fireCount,
     lastReloadKey: reloadKey,
     reloadDroppedOld: false,
     reloadMagSlapped: false,
+    reloadRackSmokeDone: false,
     reloadSgEjectCount: 0,
   });
 
@@ -505,20 +509,32 @@ export function FirstPersonGunHand({
     stateRef.current.lastReloadKey = reloadKey;
     stateRef.current.reloadDroppedOld = false;
     stateRef.current.reloadMagSlapped = false;
+    stateRef.current.reloadRackSmokeDone = false;
     stateRef.current.reloadSgEjectCount = 0;
     reloadRef.current = { reloading: true, reloadKey, startedAt: performance.now() };
   } else if (reloading && !reloadRef.current.reloading) {
     stateRef.current.reloadDroppedOld = false;
     stateRef.current.reloadMagSlapped = false;
+    stateRef.current.reloadRackSmokeDone = false;
     stateRef.current.reloadSgEjectCount = 0;
     reloadRef.current = { reloading: true, reloadKey, startedAt: performance.now() };
   } else if (!reloading && reloadRef.current.reloading) {
     reloadRef.current.reloading = false;
-    if (stateRef.current.rig?.magazine) {
-      stateRef.current.rig.magazine.visible = true;
-      stateRef.current.rig.magazine.position.set(0, 0, 0);
-      stateRef.current.rig.magazine.rotation.set(0, 0, 0);
+    const r = stateRef.current.rig;
+    if (r?.magazine) {
+      r.magazine.visible = true;
+      r.magazine.position.set(0, 0, 0);
+      r.magazine.rotation.set(0, 0, 0);
     }
+    if (r?.beltGroup) {
+      r.beltGroup.visible = true;
+      r.beltGroup.position.set(0, 0, 0);
+      r.beltGroup.rotation.set(0, 0, 0);
+    }
+    if (r?.topCoverPivot) r.topCoverPivot.rotation.set(0, 0, 0);
+    if (r?.boltHandlePivot) r.boltHandlePivot.rotation.set(0, 0, 0);
+    if (r?.hkSlapHandle) r.hkSlapHandle.rotation.set(0, 0, 0);
+    if (r?.leftArmGroup) r.leftArmGroup.rotation.set(0, 0, 0);
     if (stateRef.current.freshShotgunShell) {
       stateRef.current.freshShotgunShell.visible = false;
     }
@@ -663,6 +679,8 @@ export function FirstPersonGunHand({
     s.reloadDroppedOld = false;
     s.reloadMagSlapped = false;
     s.reloadSgEjectCount = 0;
+    s.reloadRackSmokeDone = false;
+    s.boltTimer = 0;
   };
 
   // Trigger recoil kick, muzzle flash burst & real 3D tumbling shell casing on every shot
@@ -679,6 +697,8 @@ export function FirstPersonGunHand({
     s.flashTimer = w.id === 'shotgun' ? 0.11 : 0.085;
     if (w.id === 'shotgun') {
       s.pumpTimer = 0.34;
+    } else if (w.id === 'm24' || w.id === 'sniper') {
+      s.boltTimer = 0.44;
     }
 
     if (s.flashGroup) {
@@ -1020,9 +1040,13 @@ export function FirstPersonGunHand({
         prevAimX = aimRef.current.x;
         const targetRoll = Math.max(-0.1, Math.min(0.1, -dx * 0.009));
 
-        // Responsive lateral/vertical hand shift so the weapon tracks clearly to left/right sides
-        const targetShiftX = nx * 0.22 + gyroRef.current.x * 0.03;
-        const targetShiftY = -ny * 0.055 - gyroRef.current.y * 0.018;
+        // Shouldered long guns stay anchored tightly to the right shoulder/armpit pocket while
+        // pivoting smoothly toward the crosshair; pistol remains free for two-hand extension.
+        const isShouldered = curWeapon.id !== 'pistol';
+        const lateralSpan = isShouldered ? 0.1 : 0.22;
+        const verticalSpan = isShouldered ? 0.04 : 0.055;
+        const targetShiftX = nx * lateralSpan + gyroRef.current.x * (isShouldered ? 0.018 : 0.03);
+        const targetShiftY = -ny * verticalSpan - gyroRef.current.y * (isShouldered ? 0.012 : 0.018);
 
         // True 3D crosshair look-vector so barrel points directly at left/center/right target!
         aimNdc.set(nx, -ny, 0.5);
@@ -1057,22 +1081,105 @@ export function FirstPersonGunHand({
         const recoilPitch = r * (curWeapon.id === 'shotgun' ? 0.17 : curWeapon.id === 'sniper' || curWeapon.id === 'm24' ? 0.18 : 0.085);
         const recoilYaw = (Math.random() - 0.5) * r * 0.012;
 
-        // Multi-stage 3D drop-and-insert dual-magazine reload choreography
+        // Multi-stage weapon-specific 3D reload choreography
         let relTiltX = 0;
+        let relTiltY = 0;
         let relTiltZ = 0;
         let relDropY = 0;
         let magOffsetX = 0;
         let magOffsetY = 0;
         let magOffsetZ = 0;
+        let magRotX = 0;
         let magRotZ = 0;
         let leftHandOffsetX = 0;
         let leftHandOffsetY = 0;
         let leftHandOffsetZ = 0;
+        let leftHandRotX = 0;
+        let leftHandRotZ = 0;
         let boltReloadPull = 0;
+        let boltLiftAngle = 0;
+        let topCoverAngle = 0;
+        let beltOffsetX = 0;
+        let beltOffsetY = 0;
+        let beltVisible = true;
+        let hkSlapRot = 0;
+        let hkSlapPullZ = 0;
+        let hammerAngle = 0;
 
         if (s.freshShotgunShell) {
           s.freshShotgunShell.visible = false;
         }
+
+        const spawnReloadChamberSmoke = () => {
+          if (s.reloadRackSmokeDone || !s.smokeTex) return;
+          s.reloadRackSmokeDone = true;
+          const ePos = new THREE.Vector3();
+          rig.ejectionPort.getWorldPosition(ePos);
+          const smMat = new THREE.SpriteMaterial({
+            map: s.smokeTex,
+            transparent: true,
+            depthWrite: false,
+            opacity: 0.42,
+          });
+          const sp = new THREE.Sprite(smMat);
+          sp.position.copy(ePos);
+          sp.scale.setScalar(0.055);
+          scene.add(sp);
+          s.smokeWisps.push({
+            sprite: sp,
+            vel: new THREE.Vector3(0.08 + (Math.random() - 0.5) * 0.08, 0.24, 0.04),
+            age: 0,
+            life: 0.55,
+            startScale: 0.055,
+            endScale: 0.19,
+          });
+        };
+
+        const dropEmptyMag = (velXBias = -0.45) => {
+          if (!rig.magazine || s.reloadDroppedOld) return;
+          s.reloadDroppedOld = true;
+          const magWorldPos = new THREE.Vector3();
+          const magWorldQuat = new THREE.Quaternion();
+          const magWorldScale = new THREE.Vector3();
+          rig.magazine.updateWorldMatrix(true, false);
+          rig.magazine.getWorldPosition(magWorldPos);
+          rig.magazine.getWorldQuaternion(magWorldQuat);
+          rig.magazine.getWorldScale(magWorldScale);
+
+          const oldMagClone = rig.magazine.clone(true);
+          oldMagClone.traverse((child) => {
+            if (child.userData && child.userData.isMagRound) {
+              child.visible = false;
+            }
+          });
+          oldMagClone.position.copy(magWorldPos);
+          oldMagClone.quaternion.copy(magWorldQuat);
+          oldMagClone.scale.copy(magWorldScale);
+          scene.add(oldMagClone);
+
+          if (s.droppedMags.length >= 4) {
+            const oldest = s.droppedMags.shift();
+            if (oldest) scene.remove(oldest.group);
+          }
+
+          s.droppedMags.push({
+            group: oldMagClone,
+            vel: new THREE.Vector3(
+              velXBias - Math.random() * 0.24,
+              -0.65,
+              0.22 + (Math.random() - 0.5) * 0.18
+            ),
+            rotVel: new THREE.Vector3(
+              6.8 + Math.random() * 2.5,
+              (Math.random() - 0.5) * 3.5,
+              4.2 + Math.random() * 2.0
+            ),
+            age: 0,
+            life: 1.05,
+          });
+
+          rig.magazine.visible = false;
+        };
 
         if (reloadRef.current.reloading) {
           const p = Math.min(
@@ -1082,18 +1189,18 @@ export function FirstPersonGunHand({
           const ease = (t: number) => t * t * (3 - 2 * t);
 
           if (curWeapon.id === 'shotgun') {
-            // M870 tube-fed shotgun: eject spent red 12ga shells, sweep fresh red/brass shell into bottom port, rack pump!
-            if (p < 0.2) {
-              const k = ease(p / 0.2);
-              relTiltX = k * 0.24;
-              relTiltZ = k * 0.36;
+            // M870 tube-fed shotgun: cant open → eject spent red 12ga shells → load 2 fresh shells with distinct thumb pushes → crisp pump rack!
+            if (p < 0.18) {
+              const k = ease(p / 0.18);
+              relTiltX = k * 0.26;
+              relTiltZ = k * 0.42;
               relDropY = -k * 0.04;
-            } else if (p < 0.44) {
-              relTiltX = 0.24;
-              relTiltZ = 0.36;
+              leftHandRotZ = -k * 0.22;
+            } else if (p < 0.4) {
+              relTiltX = 0.26;
+              relTiltZ = 0.42;
               relDropY = -0.04;
-              // Physically eject spent empty red 12ga shells tumbling downward from ejection port
-              const shouldEject = (p >= 0.22 && s.reloadSgEjectCount < 1) || (p >= 0.36 && s.reloadSgEjectCount < 2);
+              const shouldEject = (p >= 0.2 && s.reloadSgEjectCount < 1) || (p >= 0.32 && s.reloadSgEjectCount < 2);
               if (shouldEject && s.fxGeos && s.mats) {
                 s.reloadSgEjectCount++;
                 const ePos = new THREE.Vector3();
@@ -1113,149 +1220,386 @@ export function FirstPersonGunHand({
                   life: 0.78,
                 });
               }
-              const k = ease((p - 0.2) / 0.24);
+              const k = ease((p - 0.18) / 0.22);
               leftHandOffsetX = k * 0.04;
               leftHandOffsetY = -k * 0.24;
-              leftHandOffsetZ = k * 0.2;
-            } else if (p < 0.74) {
-              const k = ease((p - 0.44) / 0.3);
-              relTiltX = 0.24;
-              relTiltZ = 0.36 * (1 - k * 0.3);
-              relDropY = -0.04;
-              // Left gloved hand brings gleaming fresh red/brass 12ga shell upward into bottom loading port
-              leftHandOffsetX = (1 - k) * 0.04;
-              leftHandOffsetY = -(1 - k) * 0.24 + Math.sin(k * Math.PI) * 0.045;
-              leftHandOffsetZ = (1 - k) * 0.2;
-              if (s.freshShotgunShell && k < 0.92) {
+              leftHandOffsetZ = k * 0.22;
+              leftHandRotZ = -0.22;
+            } else if (p < 0.76) {
+              // Two sequential fresh red/brass 12ga shell pushes into bottom loading port
+              const sub = (p - 0.4) / 0.36;
+              const shellPhase = (sub * 2) % 1;
+              const k = ease(shellPhase);
+              const shellIdx = Math.floor(sub * 2);
+              relTiltX = 0.26;
+              relTiltZ = 0.42 * (1 - sub * 0.25);
+              relDropY = -0.04 + Math.sin(k * Math.PI) * 0.012;
+              leftHandOffsetX = 0.04 * (1 - k * 0.35);
+              leftHandOffsetY = -0.24 * (1 - k) + Math.sin(k * Math.PI) * 0.055;
+              leftHandOffsetZ = 0.22 * (1 - k * 0.25) + 0.06 * k;
+              leftHandRotX = 0.18 * (1 - k);
+              leftHandRotZ = -0.22 * (1 - sub * 0.3);
+              if (s.freshShotgunShell && k < 0.9) {
                 s.freshShotgunShell.visible = true;
                 s.freshShotgunShell.position.set(
                   -0.02 * (1 - k),
-                  -0.19 * (1 - k) - 0.055,
-                  -0.14 - 0.09 * (1 - k)
+                  -0.19 * (1 - k) - 0.052,
+                  -0.14 - 0.095 * (1 - k)
                 );
-                s.freshShotgunShell.rotation.set(0.35 * (1 - k), 0, Math.PI / 2);
+                s.freshShotgunShell.rotation.set(0.32 * (1 - k), 0, Math.PI / 2);
               }
-              if (p >= 0.71 && !s.reloadMagSlapped) {
+              if (shellIdx === 1 && shellPhase > 0.78 && !s.reloadMagSlapped) {
                 s.reloadMagSlapped = true;
-                s.magSlapAmount = 0.75;
+                s.magSlapAmount = 0.78;
               }
             } else {
-              const k = (p - 0.74) / 0.26;
+              const k = (p - 0.76) / 0.24;
               const settle = ease(k);
-              relTiltX = 0.24 * (1 - settle);
-              relTiltZ = 0.25 * (1 - settle);
+              relTiltX = 0.26 * (1 - settle);
+              relTiltZ = 0.315 * (1 - settle);
               relDropY = -0.04 * (1 - settle);
-              boltReloadPull = Math.sin(k * Math.PI) * 1.0;
+              boltReloadPull = Math.sin(k * Math.PI) * 1.05;
+              leftHandRotZ = -0.15 * (1 - settle);
+              if (k > 0.55) spawnReloadChamberSmoke();
             }
-          } else {
-            // Magazine-fed weapons: tilt → drop EMPTY tumbling old mag → show empty magwell → insert FRESH mag w/ brass rounds → slap bump → rack bolt/slide!
-            if (p < 0.19) {
-              const k = ease(p / 0.19);
-              relTiltX = k * 0.24;
-              relTiltZ = k * 0.36;
-              relDropY = -k * 0.048;
-              leftHandOffsetY = -k * 0.06;
-              leftHandOffsetZ = k * 0.08;
-            } else if (p < 0.45) {
-              relTiltX = 0.24;
-              relTiltZ = 0.36;
-              relDropY = -0.048;
-
-              // At moment of release, clone rig.magazine into physics space with rounds HIDDEN (looks clearly EMPTY!)
-              if (rig.magazine && !s.reloadDroppedOld) {
-                s.reloadDroppedOld = true;
-                const magWorldPos = new THREE.Vector3();
-                const magWorldQuat = new THREE.Quaternion();
-                const magWorldScale = new THREE.Vector3();
-                rig.magazine.updateWorldMatrix(true, false);
-                rig.magazine.getWorldPosition(magWorldPos);
-                rig.magazine.getWorldQuaternion(magWorldQuat);
-                rig.magazine.getWorldScale(magWorldScale);
-
-                const oldMagClone = rig.magazine.clone(true);
-                oldMagClone.traverse((child) => {
-                  if (child.userData && child.userData.isMagRound) {
-                    child.visible = false;
-                  }
-                });
-                oldMagClone.position.copy(magWorldPos);
-                oldMagClone.quaternion.copy(magWorldQuat);
-                oldMagClone.scale.copy(magWorldScale);
-                scene.add(oldMagClone);
-
-                if (s.droppedMags.length >= 4) {
-                  const oldest = s.droppedMags.shift();
-                  if (oldest) scene.remove(oldest.group);
-                }
-
-                s.droppedMags.push({
-                  group: oldMagClone,
-                  vel: new THREE.Vector3(
-                    -0.42 - Math.random() * 0.24,
-                    -0.65,
-                    0.22 + (Math.random() - 0.5) * 0.18
-                  ),
-                  rotVel: new THREE.Vector3(
-                    6.8 + Math.random() * 2.5,
-                    (Math.random() - 0.5) * 3.5,
-                    4.2 + Math.random() * 2.0
-                  ),
-                  age: 0,
-                  life: 1.05,
-                });
-
-                // Keep receiver magwell visibly EMPTY until fresh mag arrives!
-                rig.magazine.visible = false;
-              }
-
-              const k = ease((p - 0.19) / 0.26);
-              leftHandOffsetX = -k * 0.08;
-              leftHandOffsetY = -0.06 - k * 0.24;
-              leftHandOffsetZ = 0.08 + k * 0.09;
-            } else if (p < 0.75) {
-              const k = ease((p - 0.45) / 0.3);
-              relTiltX = 0.24;
-              relTiltZ = 0.36 * (1 - k * 0.32);
-              relDropY = -0.048;
-
-              // Show FRESH FULL magazine with gleaming brass/copper top rounds rising into receiver magwell!
+          } else if (curWeapon.id === 'lmg') {
+            // M249 SAW LMG: heavy cant → hinged top cover FLIPS OPEN 68° → drop empty OD drum → seat fresh drum → drape linked brass belt → SLAM cover shut → rack charging handle!
+            if (p < 0.16) {
+              const k = ease(p / 0.16);
+              relTiltX = k * 0.18;
+              relTiltZ = k * 0.28;
+              relDropY = -k * 0.05;
+              // Left hand reaches up to pop rear cover latch
+              leftHandOffsetX = -k * 0.04;
+              leftHandOffsetY = k * 0.14;
+              leftHandOffsetZ = k * 0.34;
+              leftHandRotX = -k * 0.22;
+            } else if (p < 0.28) {
+              const k = ease((p - 0.16) / 0.12);
+              relTiltX = 0.18;
+              relTiltZ = 0.28;
+              relDropY = -0.05;
+              topCoverAngle = k * 1.18; // flips cover up revealing brass pawls & steel tray!
+              leftHandOffsetX = -0.04;
+              leftHandOffsetY = 0.14 + k * 0.1;
+              leftHandOffsetZ = 0.34 + k * 0.04;
+              leftHandRotX = -0.22 - k * 0.18;
+            } else if (p < 0.46) {
+              const k = ease((p - 0.28) / 0.18);
+              relTiltX = 0.18;
+              relTiltZ = 0.28;
+              relDropY = -0.05;
+              topCoverAngle = 1.18;
+              beltVisible = false;
+              dropEmptyMag(-0.36);
+              leftHandOffsetX = -0.04 - k * 0.05;
+              leftHandOffsetY = 0.24 - k * 0.5;
+              leftHandOffsetZ = 0.38 - k * 0.08;
+              leftHandRotX = -0.4 * (1 - k);
+            } else if (p < 0.68) {
+              const k = ease((p - 0.46) / 0.22);
+              relTiltX = 0.18;
+              relTiltZ = 0.28 * (1 - k * 0.2);
+              relDropY = -0.05;
+              topCoverAngle = 1.18;
               if (rig.magazine) {
                 rig.magazine.visible = true;
-                rig.magRounds.forEach((rd) => {
-                  rd.visible = true;
-                });
+                rig.magRounds.forEach((rd) => { rd.visible = true; });
               }
-
               const arc = 1 - k;
-              magOffsetX = -arc * 0.09;
-              magOffsetY = -arc * 0.38;
-              magOffsetZ = arc * 0.06;
-              magRotZ = arc * 0.28;
+              magOffsetX = -arc * 0.08;
+              magOffsetY = -arc * 0.36;
+              magOffsetZ = arc * 0.04;
+              // Linked brass belt sweeps gracefully upward onto the open feed tray during second half
+              const beltK = Math.max(0, Math.min(1, (k - 0.35) / 0.65));
+              beltVisible = k > 0.35;
+              beltOffsetX = -(1 - beltK) * 0.06;
+              beltOffsetY = (1 - beltK) * 0.09;
+              leftHandOffsetX = -0.09 * arc;
+              leftHandOffsetY = -0.26 * arc + beltK * 0.12;
+              leftHandOffsetZ = 0.3 + beltK * 0.05;
+              if (p >= 0.65 && !s.reloadMagSlapped) {
+                s.reloadMagSlapped = true;
+                s.magSlapAmount = 0.85;
+              }
+            } else if (p < 0.82) {
+              const k = ease((p - 0.68) / 0.14);
+              relTiltX = 0.18;
+              relTiltZ = 0.22;
+              relDropY = -0.05 + k * 0.015;
+              // Slam hinged top feed-tray cover SHUT with heavy recoil bump!
+              topCoverAngle = 1.18 * (1 - k * k);
+              leftHandOffsetX = -0.03 * (1 - k);
+              leftHandOffsetY = 0.22 * (1 - k) + 0.06;
+              leftHandOffsetZ = 0.34 * (1 - k) + 0.08;
+              leftHandRotX = -0.2 * (1 - k);
+              if (k > 0.92 && s.magSlapAmount < 0.45) {
+                s.magSlapAmount = 1.05;
+              }
+            } else {
+              const k = (p - 0.82) / 0.18;
+              const settle = ease(k);
+              relTiltX = 0.18 * (1 - settle);
+              relTiltZ = 0.22 * (1 - settle);
+              relDropY = -0.035 * (1 - settle);
+              boltReloadPull = Math.sin(k * Math.PI) * 1.0;
+              leftHandOffsetY = Math.sin(k * Math.PI) * 0.06;
+              leftHandOffsetZ = Math.sin(k * Math.PI) * 0.12;
+              if (k > 0.5) spawnReloadChamberSmoke();
+            }
+          } else if (curWeapon.id === 'm24' || curWeapon.id === 'sniper') {
+            // M24 / AWP Precision Bolt-Action: lift bolt UP 64° → pull bolt BACK → drop empty box mag → insert fresh brass-topped mag → slap → slam bolt FORWARD & lock DOWN!
+            if (p < 0.18) {
+              const k = ease(p / 0.18);
+              relTiltX = k * 0.2;
+              relTiltZ = k * 0.3;
+              relDropY = -k * 0.04;
+              boltLiftAngle = k * 1.12;
+            } else if (p < 0.3) {
+              const k = ease((p - 0.18) / 0.12);
+              relTiltX = 0.2;
+              relTiltZ = 0.3;
+              relDropY = -0.04;
+              boltLiftAngle = 1.12;
+              boltReloadPull = k * 0.92;
+              leftHandOffsetY = -k * 0.1;
+              leftHandOffsetZ = k * 0.1;
+            } else if (p < 0.48) {
+              const k = ease((p - 0.3) / 0.18);
+              relTiltX = 0.22;
+              relTiltZ = 0.32;
+              relDropY = -0.045;
+              boltLiftAngle = 1.12;
+              boltReloadPull = 0.92;
+              dropEmptyMag(-0.42);
+              leftHandOffsetX = -k * 0.06;
+              leftHandOffsetY = -0.1 - k * 0.24;
+              leftHandOffsetZ = 0.1 + k * 0.1;
+              leftHandRotZ = -k * 0.18;
+            } else if (p < 0.74) {
+              const k = ease((p - 0.48) / 0.26);
+              relTiltX = 0.22;
+              relTiltZ = 0.32 * (1 - k * 0.28);
+              relDropY = -0.045;
+              boltLiftAngle = 1.12;
+              boltReloadPull = 0.92;
+              if (rig.magazine) {
+                rig.magazine.visible = true;
+                rig.magRounds.forEach((rd) => { rd.visible = true; });
+              }
+              const arc = 1 - k;
+              magOffsetX = -arc * 0.07;
+              magOffsetY = -arc * 0.36;
+              magOffsetZ = arc * 0.05;
+              leftHandOffsetX = -arc * 0.06;
+              leftHandOffsetY = -arc * 0.32;
+              leftHandOffsetZ = arc * 0.2;
+              leftHandRotZ = -arc * 0.18;
+              if (p >= 0.71 && !s.reloadMagSlapped) {
+                s.reloadMagSlapped = true;
+                s.magSlapAmount = 0.92;
+              }
+            } else if (p < 0.88) {
+              const k = ease((p - 0.74) / 0.14);
+              relTiltX = 0.22 * (1 - k * 0.5);
+              relTiltZ = 0.23 * (1 - k * 0.5);
+              relDropY = -0.045 * (1 - k * 0.5);
+              boltLiftAngle = 1.12;
+              boltReloadPull = 0.92 * (1 - k);
+              if (k > 0.65) spawnReloadChamberSmoke();
+            } else {
+              const k = ease((p - 0.88) / 0.12);
+              relTiltX = 0.11 * (1 - k);
+              relTiltZ = 0.115 * (1 - k);
+              relDropY = -0.0225 * (1 - k);
+              boltLiftAngle = 1.12 * (1 - k); // crisp bolt handle LOCK DOWN!
+              boltReloadPull = 0;
+            }
+          } else if (curWeapon.id === 'rifle') {
+            // AKM Assault Rifle: authentic rock-out curved banana mag → rock-in fresh mag → slap → over/under bolt carrier rack!
+            if (p < 0.18) {
+              const k = ease(p / 0.18);
+              relTiltX = k * 0.25;
+              relTiltZ = k * 0.38;
+              relDropY = -k * 0.045;
+              leftHandOffsetY = -k * 0.08;
+              leftHandOffsetZ = k * 0.12;
+            } else if (p < 0.44) {
+              const k = ease((p - 0.18) / 0.26);
+              relTiltX = 0.25;
+              relTiltZ = 0.38;
+              relDropY = -0.045;
+              // Rock forward before detaching
+              magRotX = k < 0.28 ? (k / 0.28) * 0.42 : 0.42;
+              if (p >= 0.24) dropEmptyMag(-0.48);
+              leftHandOffsetX = -k * 0.08;
+              leftHandOffsetY = -0.08 - k * 0.24;
+              leftHandOffsetZ = 0.12 + k * 0.1;
+              leftHandRotZ = -k * 0.2;
+            } else if (p < 0.74) {
+              const k = ease((p - 0.44) / 0.3);
+              relTiltX = 0.25;
+              relTiltZ = 0.38 * (1 - k * 0.3);
+              relDropY = -0.045;
+              if (rig.magazine) {
+                rig.magazine.visible = true;
+                rig.magRounds.forEach((rd) => { rd.visible = true; });
+              }
+              const arc = 1 - k;
+              magOffsetX = -arc * 0.08;
+              magOffsetY = -arc * 0.35;
+              magOffsetZ = -arc * 0.06;
+              magRotX = arc * 0.46; // iconic AKM front-lip rock-and-lock!
+              magRotZ = arc * 0.24;
               leftHandOffsetX = -arc * 0.08;
-              leftHandOffsetY = -arc * 0.3;
-              leftHandOffsetZ = arc * 0.17;
-
-              // Crisp upward mag-slap recoil impulse right as fresh magazine locks into receiver!
-              if (p >= 0.73 && !s.reloadMagSlapped) {
+              leftHandOffsetY = -arc * 0.32;
+              leftHandOffsetZ = arc * 0.22;
+              leftHandRotZ = -arc * 0.2;
+              if (p >= 0.71 && !s.reloadMagSlapped) {
                 s.reloadMagSlapped = true;
                 s.magSlapAmount = 1.0;
               }
             } else {
-              const k = (p - 0.75) / 0.25;
+              const k = (p - 0.74) / 0.26;
+              const settle = ease(k);
+              relTiltX = 0.25 * (1 - settle);
+              relTiltZ = 0.266 * (1 - settle);
+              relDropY = -0.045 * (1 - settle);
+              relTiltY = Math.sin(k * Math.PI) * 0.14;
+              boltReloadPull = Math.sin(k * Math.PI) * 1.05;
+              leftHandOffsetX = Math.sin(k * Math.PI) * 0.08;
+              leftHandOffsetY = Math.sin(k * Math.PI) * 0.09;
+              leftHandOffsetZ = Math.sin(k * Math.PI) * 0.14;
+              if (k > 0.55) spawnReloadChamberSmoke();
+            }
+          } else if (curWeapon.id === 'smg') {
+            // MP5A5 SMG: cant → drop empty translucent mag → insert fresh brass-filled mag → iconic left-hand "HK SLAP"!
+            if (p < 0.18) {
+              const k = ease(p / 0.18);
+              relTiltX = k * 0.22;
+              relTiltZ = k * 0.36;
+              relDropY = -k * 0.042;
+              leftHandOffsetY = -k * 0.06;
+              leftHandOffsetZ = k * 0.1;
+            } else if (p < 0.42) {
+              const k = ease((p - 0.18) / 0.24);
+              relTiltX = 0.22;
+              relTiltZ = 0.36;
+              relDropY = -0.042;
+              hkSlapPullZ = 0.06;
+              hkSlapRot = 0.45; // locked up in HK notch
+              dropEmptyMag(-0.46);
+              leftHandOffsetX = -k * 0.07;
+              leftHandOffsetY = -0.06 - k * 0.24;
+              leftHandOffsetZ = 0.1 + k * 0.08;
+            } else if (p < 0.72) {
+              const k = ease((p - 0.42) / 0.3);
+              relTiltX = 0.22;
+              relTiltZ = 0.36 * (1 - k * 0.28);
+              relDropY = -0.042;
+              hkSlapPullZ = 0.06;
+              hkSlapRot = 0.45;
+              if (rig.magazine) {
+                rig.magazine.visible = true;
+                rig.magRounds.forEach((rd) => { rd.visible = true; });
+              }
+              const arc = 1 - k;
+              magOffsetX = -arc * 0.08;
+              magOffsetY = -arc * 0.36;
+              magOffsetZ = arc * 0.05;
+              magRotZ = arc * 0.24;
+              leftHandOffsetX = -arc * 0.07;
+              leftHandOffsetY = -arc * 0.3;
+              leftHandOffsetZ = arc * 0.18;
+              if (p >= 0.69 && !s.reloadMagSlapped) {
+                s.reloadMagSlapped = true;
+                s.magSlapAmount = 0.92;
+              }
+            } else {
+              // Iconic downward "HK SLAP" on the forward cocking tube handle!
+              const k = (p - 0.72) / 0.28;
+              const settle = ease(k);
+              relTiltX = 0.22 * (1 - settle);
+              relTiltZ = 0.26 * (1 - settle);
+              relDropY = -0.042 * (1 - settle);
+              const slapHit = k < 0.42 ? ease(k / 0.42) : 1;
+              hkSlapPullZ = 0.06 * (1 - slapHit);
+              hkSlapRot = 0.45 * (1 - slapHit) - Math.sin(Math.min(1, k * 1.4) * Math.PI) * 0.18;
+              boltReloadPull = Math.sin(k * Math.PI) * 0.85;
+              // Left hand sweeps up & slaps down onto charging handle
+              leftHandOffsetX = -Math.sin(k * Math.PI) * 0.06;
+              leftHandOffsetY = Math.sin(k * Math.PI) * 0.16;
+              leftHandOffsetZ = -Math.sin(k * Math.PI) * 0.08;
+              leftHandRotZ = -Math.sin(k * Math.PI) * 0.32;
+              if (k > 0.42) spawnReloadChamberSmoke();
+            }
+          } else {
+            // M9A4 Tactical Pistol: slide locks open → drop empty mag → angled grip insert → upward mag-slap → slide release slap & hammer cock!
+            if (p < 0.19) {
+              const k = ease(p / 0.19);
+              relTiltX = k * 0.24;
+              relTiltZ = k * 0.34;
+              relDropY = -k * 0.045;
+              boltReloadPull = k * 0.86; // slide locks back
+              hammerAngle = -k * 0.45;
+              leftHandOffsetY = -k * 0.06;
+              leftHandOffsetZ = k * 0.08;
+            } else if (p < 0.44) {
+              const k = ease((p - 0.19) / 0.25);
+              relTiltX = 0.24;
+              relTiltZ = 0.34;
+              relDropY = -0.045;
+              boltReloadPull = 0.86;
+              hammerAngle = -0.45;
+              dropEmptyMag(-0.44);
+              leftHandOffsetX = -k * 0.08;
+              leftHandOffsetY = -0.06 - k * 0.24;
+              leftHandOffsetZ = 0.08 + k * 0.1;
+            } else if (p < 0.74) {
+              const k = ease((p - 0.44) / 0.3);
+              relTiltX = 0.24;
+              relTiltZ = 0.34 * (1 - k * 0.3);
+              relDropY = -0.045;
+              boltReloadPull = 0.86;
+              hammerAngle = -0.45;
+              if (rig.magazine) {
+                rig.magazine.visible = true;
+                rig.magRounds.forEach((rd) => { rd.visible = true; });
+              }
+              const arc = 1 - k;
+              magOffsetX = -arc * 0.08;
+              magOffsetY = -arc * 0.38;
+              magOffsetZ = arc * 0.1; // aligns nicely with 0.24 grip angle!
+              magRotZ = arc * 0.24;
+              leftHandOffsetX = -arc * 0.08;
+              leftHandOffsetY = -arc * 0.3;
+              leftHandOffsetZ = arc * 0.18;
+              if (p >= 0.71 && !s.reloadMagSlapped) {
+                s.reloadMagSlapped = true;
+                s.magSlapAmount = 1.0;
+              }
+            } else {
+              // Crisp overhand slide-release rack forward!
+              const k = (p - 0.74) / 0.26;
               const settle = ease(k);
               relTiltX = 0.24 * (1 - settle);
-              relTiltZ = 0.245 * (1 - settle);
-              relDropY = -0.048 * (1 - settle);
-              boltReloadPull = Math.sin(k * Math.PI) * 1.0;
-              leftHandOffsetY = Math.sin(k * Math.PI) * 0.05;
-              leftHandOffsetZ = Math.sin(k * Math.PI) * 0.07;
+              relTiltZ = 0.238 * (1 - settle);
+              relDropY = -0.045 * (1 - settle);
+              boltReloadPull = 0.86 * (1 - ease(Math.min(1, k * 1.4)));
+              hammerAngle = -0.45 * (1 - settle * 0.6);
+              leftHandOffsetY = Math.sin(k * Math.PI) * 0.1;
+              leftHandOffsetZ = Math.sin(k * Math.PI) * 0.06;
+              if (k > 0.5) spawnReloadChamberSmoke();
             }
           }
-        } else if (rig.magazine) {
-          rig.magazine.visible = true;
-          rig.magRounds.forEach((rd) => {
-            rd.visible = true;
-          });
+        } else {
+          if (rig.magazine) {
+            rig.magazine.visible = true;
+            rig.magRounds.forEach((rd) => {
+              rd.visible = true;
+            });
+          }
+          if (rig.beltGroup) rig.beltGroup.visible = true;
         }
 
         // Decay tactile upward mag-slap bump on gunBody
@@ -1264,32 +1608,57 @@ export function FirstPersonGunHand({
         rig.gunBody.position.set(0, slap * 0.032, -slap * 0.012);
         rig.gunBody.rotation.set(slap * 0.065, 0, -slap * 0.025);
 
-        // Clamp Y so the forearms can NEVER rise up to expose their rear anchor!
+        // Clamp Y so forearms and shouldered buttstocks never lift out of their shoulder pocket!
+        const maxLiftY = isShouldered ? 0.036 : 0.06;
         const finalY = Math.max(
           rig.restPos.y - 0.09,
-          Math.min(rig.restPos.y + 0.06, rig.restPos.y + shiftYSmooth + breathY + relDropY)
+          Math.min(rig.restPos.y + maxLiftY, rig.restPos.y + shiftYSmooth + breathY + relDropY)
         );
+        // Subtle extra shoulder tuck when aiming hard left so the rear stock never peeks into view
+        const shoulderTuckZ = isShouldered ? Math.max(0, -nx) * 0.045 : 0;
         rig.root.position.set(
           rig.restPos.x + shiftXSmooth + breathX,
           finalY,
-          rig.restPos.z + recoilKickZ
+          rig.restPos.z + recoilKickZ + shoulderTuckZ
         );
         rig.root.rotation.set(
           rig.restRot.x + pitchSmooth + recoilPitch + relTiltX,
-          rig.restRot.y + yawSmooth + recoilYaw,
+          rig.restRot.y + yawSmooth + recoilYaw + relTiltY,
           rig.restRot.z + rollSmooth + relTiltZ
         );
 
-        // Animated reciprocating slide / charging bolt / shotgun pump
+        // Animated reciprocating slide / charging bolt / shotgun pump / sniper bolt cycle
         if (s.pumpTimer > 0) {
           s.pumpTimer = Math.max(0, s.pumpTimer - dt);
         }
         const pumpCycle = s.pumpTimer > 0 ? Math.sin((1 - s.pumpTimer / 0.34) * Math.PI) : 0;
 
+        if (s.boltTimer > 0) {
+          s.boltTimer = Math.max(0, s.boltTimer - dt);
+        }
+        let shotBoltLift = 0;
+        let shotBoltPull = 0;
+        if (s.boltTimer > 0 && (curWeapon.id === 'm24' || curWeapon.id === 'sniper')) {
+          const bt = 1 - s.boltTimer / 0.44;
+          if (bt < 0.22) {
+            shotBoltLift = bt / 0.22;
+          } else if (bt < 0.55) {
+            shotBoltLift = 1;
+            shotBoltPull = (bt - 0.22) / 0.33;
+          } else if (bt < 0.82) {
+            shotBoltLift = 1;
+            shotBoltPull = 1 - (bt - 0.55) / 0.27;
+          } else {
+            shotBoltLift = 1 - (bt - 0.82) / 0.18;
+          }
+        }
+
         if (rig.slideOrBolt) {
           const kick =
             curWeapon.id === 'shotgun'
               ? Math.max(pumpCycle, boltReloadPull) * rig.slideKickDist
+              : curWeapon.id === 'm24' || curWeapon.id === 'sniper'
+              ? Math.max(shotBoltPull, boltReloadPull) * rig.slideKickDist
               : Math.max(Math.min(1, r), boltReloadPull) * rig.slideKickDist;
           rig.slideOrBolt.position.z = kick;
           if (curWeapon.id === 'shotgun') {
@@ -1300,10 +1669,30 @@ export function FirstPersonGunHand({
         } else {
           rig.leftArmGroup.position.set(leftHandOffsetX, leftHandOffsetY, leftHandOffsetZ);
         }
+        rig.leftArmGroup.rotation.set(leftHandRotX, 0, leftHandRotZ);
+
+        if (rig.boltHandlePivot) {
+          rig.boltHandlePivot.rotation.z = Math.max(boltLiftAngle, shotBoltLift * 1.12);
+        }
+        if (rig.topCoverPivot) {
+          rig.topCoverPivot.rotation.x = topCoverAngle;
+        }
+        if (rig.beltGroup) {
+          rig.beltGroup.visible = beltVisible;
+          rig.beltGroup.position.set(beltOffsetX, beltOffsetY, 0);
+          rig.beltGroup.rotation.z = -r * 0.08;
+        }
+        if (rig.hkSlapHandle) {
+          rig.hkSlapHandle.position.z = -0.39 + hkSlapPullZ;
+          rig.hkSlapHandle.rotation.z = hkSlapRot;
+        }
+        if (rig.hammerPivot) {
+          rig.hammerPivot.rotation.x = Math.min(hammerAngle, -r * 0.65);
+        }
 
         if (rig.magazine) {
           rig.magazine.position.set(magOffsetX, magOffsetY, magOffsetZ);
-          rig.magazine.rotation.z = magRotZ;
+          rig.magazine.rotation.set(magRotX, 0, magRotZ);
         }
 
         // Physical trigger-finger squeeze inward onto the steel trigger blade on every shot
