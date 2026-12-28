@@ -192,7 +192,8 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   const zoomRef = useRef(1);
   const scopeActiveRef = useRef(false);
   const panRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
-  const digitalScale = scopeActive && weaponHasScope ? 1 : Math.max(1, zoom);
+  // Base 1.18× overscan lets the camera smoothly pan with the target in both hipfire AND scoped modes
+  const digitalScale = scopeActive && weaponHasScope ? 1.18 : Math.max(1.18, zoom);
   const maxAllowedZoom = scopeActive && weaponScopeMaxZoom > 0 ? weaponScopeMaxZoom : 1;
   const [leaveBusy, setLeaveBusy] = useState(false);
   const [outcomeDoneMatchId, setOutcomeDoneMatchId] = useState<string | null>(null);
@@ -473,7 +474,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       setZoom(clamped);
 
       // Re-clamp pan offset so no black edge ever appears around zoomed video
-      const nextDigital = Math.max(1, clamped);
+      const nextDigital = scopeActiveRef.current ? 1.18 : Math.max(1.18, clamped);
       if (typeof window !== 'undefined') {
         const maxPanX = ((nextDigital - 1) * window.innerWidth) / 2;
         const maxPanY = ((nextDigital - 1) * window.innerHeight) / 2;
@@ -503,6 +504,40 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     },
     [digitalScale]
   );
+
+  // Smooth aim-linked camera follow: moving target smoothly pans the live camera + optical lens in lockstep
+  useEffect(() => {
+    let rafId = 0;
+    let lastPerf = performance.now();
+    let lastPush = 0;
+
+    const step = (nowPerf: number) => {
+      const dtSec = Math.min(0.05, Math.max(0.001, (nowPerf - lastPerf) / 1000));
+      lastPerf = nowPerf;
+      const vwNow = Math.max(1, window.innerWidth);
+      const vhNow = Math.max(1, window.innerHeight);
+      const curScale = digitalScaleRef.current;
+      const ox = Math.max(-1, Math.min(1, (aimPosRef.current.xPct - 50) / 44));
+      const oy = Math.max(-1, Math.min(1, (aimPosRef.current.yPct - 50) / 36));
+      const maxX = Math.max(0, ((curScale - 1) * vwNow) / 2) * 0.9;
+      const maxY = Math.max(0, ((curScale - 1) * vhNow) / 2) * 0.9;
+      const tx = -ox * maxX;
+      const ty = -oy * maxY;
+      const k = 1 - Math.exp(-dtSec * 12);
+      const nx = panRef.current.x + (tx - panRef.current.x) * k;
+      const ny = panRef.current.y + (ty - panRef.current.y) * k;
+      const moved = Math.hypot(nx - panRef.current.x, ny - panRef.current.y) > 0.08;
+      panRef.current = { x: nx, y: ny };
+      if (moved && nowPerf - lastPush >= 16) {
+        lastPush = nowPerf;
+        setPan({ x: nx, y: ny });
+      }
+      rafId = window.requestAnimationFrame(step);
+    };
+
+    rafId = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(rafId);
+  }, []);
 
   const computeMappedPersonRect = useCallback(
     (raw: ScreenRect | null, scale: number, p: { x: number; y: number }): ScreenRect | null => {
@@ -1129,19 +1164,9 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     setScopeActive(next);
     soundEngine.playScopeToggle(next);
     if (next) {
-      // Snap crosshair to center for authentic ADS feel and zoom to gun-matched starting magnification
+      // Snap crosshair to center and jump straight to the gun scope's exact magnification (2×/3×/4×/6×/8×)
       updateAim({ xPct: 50, yPct: 50 });
-      const defaultAds =
-        weaponScopeMaxZoom >= 8
-          ? 5
-          : weaponScopeMaxZoom >= 6
-          ? 4
-          : weaponScopeMaxZoom >= 4
-          ? 3
-          : weaponScopeMaxZoom >= 3
-          ? 2.5
-          : 2;
-      applyCameraZoom(Math.min(weaponScopeMaxZoom, defaultAds), weaponScopeMaxZoom);
+      applyCameraZoom(weaponScopeMaxZoom, weaponScopeMaxZoom);
     } else {
       panRef.current = { x: 0, y: 0 };
       setPan({ x: 0, y: 0 });
@@ -1589,25 +1614,15 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     const w = Math.max(1, window.innerWidth);
     const h = Math.max(1, window.innerHeight);
 
-    if (scopeActiveRef.current) {
-      // Directly drag the floating PUBG scope across the screen with crisp finger control
-      const scopeSens = autoFiringRef.current ? 0.88 : 1.02;
-      updateAim({
-        xPct: Math.max(10, Math.min(90, aimPosRef.current.xPct + (dx / w) * 100 * scopeSens)),
-        yPct: Math.max(16, Math.min(84, aimPosRef.current.yPct + (dy / h) * 100 * scopeSens)),
-      });
-      // Subtle counter-pan when digitally zoomed so sweeping toward an edge reveals more world
-      if (digitalScale > 1.04) {
-        clampAndSetPan(panRef.current.x - dx * 0.28, panRef.current.y - dy * 0.28);
-      }
-    } else {
-      const zoomDamp = 1 / Math.min(3.2, 0.72 + zoomRef.current * 0.35);
-      const sens = (autoFiringRef.current ? 1.05 : 1.32) * zoomDamp;
-      updateAim({
-        xPct: aimPosRef.current.xPct + (dx / w) * 100 * sens,
-        yPct: aimPosRef.current.yPct + (dy / h) * 100 * sens,
-      });
-    }
+    const isScoped = scopeActiveRef.current && weaponHasScope;
+    const zoomDamp = isScoped
+      ? 1 / Math.min(2.1, 0.85 + zoomRef.current * 0.14)
+      : 1 / Math.min(3.2, 0.72 + zoomRef.current * 0.35);
+    const sens = (autoFiringRef.current ? 1.02 : 1.24) * zoomDamp;
+    updateAim({
+      xPct: aimPosRef.current.xPct + (dx / w) * 100 * sens,
+      yPct: aimPosRef.current.yPct + (dy / h) * 100 * sens,
+    });
 
     g.lastX = e.clientX;
     g.lastY = e.clientY;
@@ -1901,9 +1916,8 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       {/* Live Camera Feed ONLY — permanently mounted inside GPU zoom/pan transform wrapper */}
       <div
         style={{
-          transform: `translate3d(${scopeActive && weaponHasScope ? 0 : pan.x}px, ${scopeActive && weaponHasScope ? 0 : pan.y}px, 0) scale(${digitalScale})`,
+          transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${digitalScale})`,
           transformOrigin: 'center center',
-          transition: zoomDragging || isAimDragging ? 'none' : 'transform 110ms cubic-bezier(0.22, 1, 0.36, 1)',
         }}
         className="pointer-events-none absolute inset-0 overflow-hidden will-change-transform"
       >
@@ -2055,8 +2069,8 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         ))}
       </div>
 
-      {/* Gun-matched Optic / Sniper Scope Overlay when ADS is active — otherwise movable target reticle */}
-      {scopeActive && weaponHasScope ? (
+      {/* Fixed Center Gun-Matched Optic / Sniper Scope Overlay when ADS is active */}
+      {scopeActive && weaponHasScope && (
         <SniperScopeOverlay
           zoom={zoom}
           maxZoom={weaponScopeMaxZoom || activeWeapon.scopeMaxZoom}
@@ -2073,15 +2087,21 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
           hitmarker={hitmarker}
           lensStream={streamRef.current}
           lensMirrored={facingMode === 'user'}
+          cameraPanX={pan.x}
+          cameraPanY={pan.y}
+          outerScale={digitalScale}
         />
-      ) : (
+      )}
+
+      {/* Movable hipfire crosshair (hidden when scope is ON — scope's own dot IS the target!) */}
+      {!(scopeActive && weaponHasScope) && (
         <div
           style={{
             left: `${aimPos.xPct}%`,
             top: `${aimPos.yPct}%`,
             transform: `translate(-50%, -50%) scale(${recoil ? 1.28 : 1})`,
           }}
-          className="pointer-events-none absolute z-[24] transition-transform duration-75"
+          className="pointer-events-none absolute z-[26] transition-transform duration-75"
         >
           <div
             className={`relative flex h-12 w-12 items-center justify-center ${

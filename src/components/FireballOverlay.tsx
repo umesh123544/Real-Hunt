@@ -15,77 +15,192 @@ export interface ZombieFireball {
 export function getFireballScreenState(
   fb: ZombieFireball,
   nowMs: number,
-  playerLane: number
+  playerLane: number,
+  digitalScale = 1,
+  aimPanXPct = 0,
+  aimPanYPct = 0
 ) {
   const rawP = Math.max(0, Math.min(1, (nowMs - fb.startedAtMs) / Math.max(1, fb.flightMs)));
-  // Perspective acceleration: tiny & slow far away -> huge & fast near face
+  // Perspective acceleration: tiny & distant at zombie's mouth -> massive & roaring near face
   const ease = rawP * rawP * 0.72 + rawP * 0.28;
-  const startScreenX = fb.startWorldXPct - playerLane * 16;
+  const rawStartX = fb.startWorldXPct - playerLane * 16;
+  const startScreenX = (rawStartX - 50) * digitalScale + 50 + aimPanXPct;
+  const startScreenY = (fb.startYPct - 50) * digitalScale + 50 + aimPanYPct;
   const laneDeltaPct = (fb.targetLaneOffset - playerLane) * 32;
-  const endX = 50 + laneDeltaPct;
+  const endX = 50 + laneDeltaPct + aimPanXPct * 0.25;
   const xPct = startScreenX + (endX - startScreenX) * ease;
-  const yPct = fb.startYPct + (58 - fb.startYPct) * ease;
-  const sizePx = 18 + ease * (fb.isBossFire ? 156 : 122);
-  return { rawP, ease, xPct, yPct, sizePx, endX };
+  const yPct = startScreenY + (58 - startScreenY) * ease;
+  const sizePx = (22 + ease * (fb.isBossFire ? 182 : 144)) * Math.min(1.65, 0.85 + digitalScale * 0.15);
+  return { rawP, ease, xPct, yPct, startScreenX, startScreenY, sizePx, endX };
 }
+
+const EMBER_ANGLES = [0, 32, 68, 98, 134, 162, 194, 226, 255, 290, 322, 346];
 
 interface ZombieFireballLayerProps {
   fireballs: ZombieFireball[];
   playerLane: number;
   nowMs: number;
+  digitalScale?: number;
+  aimPanXPct?: number;
+  aimPanYPct?: number;
 }
 
 /**
- * Renders detailed multi-layered approaching fireballs thrown by distant zombies & bosses.
- * Each fireball starts tiny at the horizon and grows huge as it races straight toward you.
+ * Renders cinematic, ultra-detailed DRAGON-BREATH fire streams hurled by distant zombies & bosses:
+ * - Volumetric tapered fire-jet cone roaring straight from the zombie's jaws to the fireball head
+ * - Undulating outer crimson smoke sheath, mid orange inferno plume, and white-gold plasma core
+ * - Counter-rotating jagged dragon-flame coronas + inner writhing magma swirl
+ * - Billowing dark charcoal smoke trail & 12 streaking molten ember sparks
  */
 export const ZombieFireballLayer: React.FC<ZombieFireballLayerProps> = ({
   fireballs,
   playerLane,
   nowMs,
+  digitalScale = 1,
+  aimPanXPct = 0,
+  aimPanYPct = 0,
 }) => {
   if (fireballs.length === 0) return null;
 
+  const hasCloseDanger = fireballs.some(
+    (fb) =>
+      Math.abs(fb.targetLaneOffset - playerLane) <= 0.42 &&
+      (nowMs - fb.startedAtMs) / Math.max(1, fb.flightMs) > 0.52
+  );
+
   return (
     <div className="pointer-events-none absolute inset-0 z-[24] overflow-hidden">
+      {/* Subtle fiery atmospheric heat glare as dragon breath rushes into your face */}
+      {hasCloseDanger && (
+        <div
+          aria-hidden="true"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 58%, rgba(251,146,60,0.08) 28%, rgba(234,88,12,0.22) 72%, rgba(127,29,29,0.42) 100%)',
+          }}
+          className="animate-dragon-plume pointer-events-none fixed inset-0"
+        />
+      )}
+
       {fireballs.map((fb) => {
-        const { rawP, xPct, yPct, sizePx } = getFireballScreenState(fb, nowMs, playerLane);
+        const { rawP, xPct, yPct, startScreenX, startScreenY, sizePx } = getFireballScreenState(
+          fb,
+          nowMs,
+          playerLane,
+          digitalScale,
+          aimPanXPct,
+          aimPanYPct
+        );
         const dangerous = Math.abs(fb.targetLaneOffset - playerLane) <= 0.42;
-        const tailLen = Math.max(18, sizePx * 0.78);
+
+        // Calculate tapered volumetric dragon-breath plume tail reaching back toward zombie's mouth
+        const tailStartX = startScreenX + (xPct - startScreenX) * Math.max(0, rawP - 0.58);
+        const tailStartY = startScreenY + (yPct - startScreenY) * Math.max(0, rawP - 0.58);
+        const dx = xPct - tailStartX;
+        const dy = yPct - tailStartY;
+        const distPct = Math.hypot(dx, dy);
+        const perpX = distPct > 0.1 ? (-dy / distPct) : 0;
+        const perpY = distPct > 0.1 ? (dx / distPct) : 1;
+        const tipHalfW = fb.isBossFire ? 1.4 : 1.0;
+        const headHalfW = Math.max(3.2, (sizePx / 12) * 0.66);
+
+        const plumeId = `dragonPlumeGrad-${fb.id}`;
+        const coreId = `dragonCoreGrad-${fb.id}`;
+        const smokeId = `dragonSmokeGrad-${fb.id}`;
+
+        // Outer dark volcanic smoke sheath + mid orange flame cone + incandescent gold core jet
+        const smokePath = `M ${tailStartX - perpX * tipHalfW * 1.9} ${tailStartY - perpY * tipHalfW * 1.9} Q ${(tailStartX + xPct) / 2 - perpX * headHalfW * 1.45} ${(tailStartY + yPct) / 2 - perpY * headHalfW * 1.45} ${xPct - perpX * headHalfW * 1.25} ${yPct - perpY * headHalfW * 1.25} L ${xPct + perpX * headHalfW * 1.25} ${yPct + perpY * headHalfW * 1.25} Q ${(tailStartX + xPct) / 2 + perpX * headHalfW * 1.45} ${(tailStartY + yPct) / 2 + perpY * headHalfW * 1.45} ${tailStartX + perpX * tipHalfW * 1.9} ${tailStartY + perpY * tipHalfW * 1.9} Z`;
+        const flamePath = `M ${tailStartX - perpX * tipHalfW} ${tailStartY - perpY * tipHalfW} Q ${(tailStartX + xPct) / 2 - perpX * headHalfW * 0.96} ${(tailStartY + yPct) / 2 - perpY * headHalfW * 0.96} ${xPct - perpX * headHalfW * 0.85} ${yPct - perpY * headHalfW * 0.85} L ${xPct + perpX * headHalfW * 0.85} ${yPct + perpY * headHalfW * 0.85} Q ${(tailStartX + xPct) / 2 + perpX * headHalfW * 0.96} ${(tailStartY + yPct) / 2 + perpY * headHalfW * 0.96} ${tailStartX + perpX * tipHalfW} ${tailStartY + perpY * tipHalfW} Z`;
+        const corePath = `M ${tailStartX - perpX * tipHalfW * 0.45} ${tailStartY - perpY * tipHalfW * 0.45} L ${xPct - perpX * headHalfW * 0.42} ${yPct - perpY * headHalfW * 0.42} L ${xPct + perpX * headHalfW * 0.42} ${yPct + perpY * headHalfW * 0.42} L ${tailStartX + perpX * tipHalfW * 0.45} ${tailStartY + perpY * tipHalfW * 0.45} Z`;
 
         return (
           <React.Fragment key={fb.id}>
-            {/* Approaching fiery warning ring directly on your screen as it gets close */}
-            {dangerous && rawP > 0.38 && (
+            {/* Full-screen tapered Dragon-Breath inferno cone & volcanic smoke trail */}
+            <svg
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              className="animate-dragon-plume pointer-events-none absolute inset-0 h-full w-full"
+            >
+              <defs>
+                <linearGradient
+                  id={smokeId}
+                  x1={`${tailStartX}%`}
+                  y1={`${tailStartY}%`}
+                  x2={`${xPct}%`}
+                  y2={`${yPct}%`}
+                >
+                  <stop offset="0%" stopColor="rgba(24,10,8,0)" />
+                  <stop offset="35%" stopColor="rgba(45,14,10,0.48)" />
+                  <stop offset="78%" stopColor="rgba(127,29,29,0.62)" />
+                  <stop offset="100%" stopColor="rgba(220,38,38,0.42)" />
+                </linearGradient>
+                <linearGradient
+                  id={plumeId}
+                  x1={`${tailStartX}%`}
+                  y1={`${tailStartY}%`}
+                  x2={`${xPct}%`}
+                  y2={`${yPct}%`}
+                >
+                  <stop offset="0%" stopColor="rgba(220,38,38,0)" />
+                  <stop offset="28%" stopColor="rgba(234,88,12,0.72)" />
+                  <stop offset="72%" stopColor={fb.isBossFire ? 'rgba(249,115,22,0.92)' : 'rgba(251,146,60,0.9)'} />
+                  <stop offset="100%" stopColor="rgba(253,224,71,0.94)" />
+                </linearGradient>
+                <linearGradient
+                  id={coreId}
+                  x1={`${tailStartX}%`}
+                  y1={`${tailStartY}%`}
+                  x2={`${xPct}%`}
+                  y2={`${yPct}%`}
+                >
+                  <stop offset="0%" stopColor="rgba(254,240,138,0)" />
+                  <stop offset="45%" stopColor="rgba(254,240,138,0.75)" />
+                  <stop offset="100%" stopColor="rgba(255,255,255,0.95)" />
+                </linearGradient>
+              </defs>
+              <path d={smokePath} fill={`url(#${smokeId})`} />
+              <path d={flamePath} fill={`url(#${plumeId})`} />
+              <path d={corePath} fill={`url(#${coreId})`} />
+            </svg>
+
+            {/* Billowing dark volcanic smoke puffs peeling off the dragon-breath trail */}
+            {[0.25, 0.55, 0.8].map((t, idx) => {
+              const sx = tailStartX + (xPct - tailStartX) * t;
+              const sy = tailStartY + (yPct - tailStartY) * t;
+              const pSize = sizePx * (0.28 + t * 0.42);
+              return (
+                <div
+                  key={`sm-${idx}`}
+                  style={{
+                    left: `${sx}%`,
+                    top: `${sy}%`,
+                    width: `${pSize}px`,
+                    height: `${pSize}px`,
+                    transform: 'translate(-50%, -50%)',
+                    background:
+                      'radial-gradient(circle, rgba(30,12,10,0.62) 0%, rgba(127,29,29,0.28) 52%, rgba(0,0,0,0) 78%)',
+                  }}
+                  className="pointer-events-none absolute rounded-full"
+                />
+              );
+            })}
+
+            {/* Fiery danger lock ring right on screen as dragon fire closes in on your lane */}
+            {dangerous && rawP > 0.34 && (
               <div
                 style={{
                   left: `${xPct}%`,
                   top: `${yPct}%`,
-                  width: `${sizePx * 1.48}px`,
-                  height: `${sizePx * 1.48}px`,
-                  opacity: Math.min(0.85, (rawP - 0.35) * 1.4),
+                  width: `${sizePx * 1.55}px`,
+                  height: `${sizePx * 1.55}px`,
+                  opacity: Math.min(0.88, (rawP - 0.32) * 1.4),
                   transform: 'translate(-50%, -50%)',
                 }}
-                className="pointer-events-none absolute rounded-full border-2 border-dashed border-[#FB923C]/90 shadow-[0_0_24px_rgba(249,115,22,0.55)]"
+                className="pointer-events-none absolute rounded-full border-2 border-dashed border-[#FB923C]/90 shadow-[0_0_28px_rgba(249,115,22,0.62)]"
               />
             )}
 
-            {/* Trailing ember haze wake behind the approaching fireball */}
-            <div
-              style={{
-                left: `${xPct}%`,
-                top: `${Math.max(8, yPct - (1 - rawP) * 2.5)}%`,
-                width: `${sizePx * 0.65}px`,
-                height: `${tailLen}px`,
-                transform: 'translate(-50%, -72%)',
-                opacity: Math.min(0.75, 0.3 + rawP * 0.5),
-                background:
-                  'radial-gradient(ellipse at 50% 80%, rgba(251,146,60,0.85) 0%, rgba(220,38,38,0.45) 45%, rgba(0,0,0,0) 80%)',
-              }}
-              className="pointer-events-none absolute rounded-full"
-            />
-
-            {/* Main growing blazing fireball */}
+            {/* Main hyper-detailed dragon-fire head hurtling toward player */}
             <div
               style={{
                 left: `${xPct}%`,
@@ -96,39 +211,77 @@ export const ZombieFireballLayer: React.FC<ZombieFireballLayerProps> = ({
               }}
               className="pointer-events-none absolute flex items-center justify-center"
             >
-              {/* Soft outer heat bloom halo */}
+              {/* Massive glowing heat bloom illuminating the air */}
               <div
                 style={{
                   background: fb.isBossFire
-                    ? 'radial-gradient(circle, rgba(254,215,170,0.95) 0%, rgba(249,115,22,0.75) 36%, rgba(185,28,28,0.4) 68%, rgba(0,0,0,0) 86%)'
-                    : 'radial-gradient(circle, rgba(254,240,138,0.9) 0%, rgba(249,115,22,0.68) 38%, rgba(153,27,27,0.34) 68%, rgba(0,0,0,0) 86%)',
+                    ? 'radial-gradient(circle, rgba(255,237,213,0.96) 0%, rgba(249,115,22,0.82) 34%, rgba(153,27,27,0.48) 64%, rgba(0,0,0,0) 88%)'
+                    : 'radial-gradient(circle, rgba(254,240,138,0.92) 0%, rgba(249,115,22,0.72) 38%, rgba(153,27,27,0.38) 68%, rgba(0,0,0,0) 88%)',
                 }}
-                className="animate-fireball-flicker absolute -inset-[26%] rounded-full"
+                className="animate-fireball-flicker absolute -inset-[38%] rounded-full"
               />
 
-              {/* Swirling jagged outer flame corona */}
+              {/* Outer dark crimson volcanic ring & curling dragon-flame licks */}
               <svg
-                viewBox="0 0 100 100"
-                className="animate-fireball-spin relative h-full w-full drop-shadow-[0_0_18px_rgba(249,115,22,0.95)]"
+                viewBox="0 0 120 120"
+                className="animate-fireball-spin absolute -inset-[10%] h-[120%] w-[120%] drop-shadow-[0_0_20px_rgba(220,38,38,0.95)]"
               >
                 <path
-                  d="M50 4 L60 22 L80 14 L74 34 L95 40 L79 56 L92 74 L70 74 L68 95 L50 82 L32 95 L30 74 L8 74 L21 56 L5 40 L26 34 L20 14 L40 22 Z"
-                  fill={fb.isBossFire ? '#B91C1C' : '#DC2626'}
+                  d="M60 2 C66 20 79 14 82 28 C96 22 92 40 108 42 C100 56 116 62 104 74 C112 88 92 86 92 102 C76 96 72 114 60 104 C48 114 44 96 28 102 C28 86 8 88 16 74 C4 62 20 56 12 42 C28 40 24 22 38 28 C41 14 54 20 60 2 Z"
+                  fill={fb.isBossFire ? '#7F1D1D' : '#991B1B'}
                 />
                 <path
-                  d="M50 14 L58 30 L74 26 L68 42 L84 48 L70 60 L76 76 L58 72 L50 86 L42 72 L24 76 L30 60 L16 48 L32 42 L26 26 L42 30 Z"
-                  fill="#F97316"
+                  d="M60 12 C66 28 78 24 80 38 C94 34 88 50 102 52 C92 64 104 72 90 80 C94 92 78 90 74 102 C64 94 56 94 46 102 C42 90 26 92 30 80 C16 72 28 64 18 52 C32 50 26 34 40 38 C42 24 54 28 60 12 Z"
+                  fill="#DC2626"
                 />
               </svg>
 
-              {/* Bright golden-yellow inner magma core */}
+              {/* Secondary counter-rotating blazing orange flame tongues */}
+              <svg
+                viewBox="0 0 120 120"
+                className="animate-fireball-spin-reverse relative h-full w-full drop-shadow-[0_0_18px_rgba(249,115,22,0.95)]"
+              >
+                <path
+                  d="M60 8 L69 30 L92 20 L84 44 L110 52 L88 68 L98 92 L74 86 L68 112 L52 94 L32 108 L36 82 L12 82 L28 62 L10 44 L36 42 L34 18 L54 30 Z"
+                  fill="#F97316"
+                />
+                <path
+                  d="M60 22 C72 30 88 42 86 60 C84 78 72 92 60 96 C48 92 36 78 34 60 C32 42 48 30 60 22 Z"
+                  fill="#FBBF24"
+                />
+                {/* Writhing inner plasma ribbons */}
+                <path
+                  d="M60 28 C74 36 78 58 64 72 C52 84 44 66 50 50 C54 40 58 34 60 28 Z"
+                  fill="#FEF08A"
+                  opacity="0.88"
+                />
+              </svg>
+
+              {/* Bright incandescent white-gold dragon magma nucleus */}
               <div
                 style={{
                   background:
-                    'radial-gradient(circle at 46% 44%, #FFFFFF 0%, #FEF08A 28%, #FBBF24 58%, #EA580C 88%, rgba(234,88,12,0) 100%)',
+                    'radial-gradient(circle at 46% 44%, #FFFFFF 0%, #FFFFFF 18%, #FEF08A 42%, #F97316 74%, rgba(234,88,12,0) 100%)',
                 }}
-                className="animate-fireball-flicker absolute inset-[22%] rounded-full shadow-[0_0_20px_rgba(254,240,138,0.95)]"
+                className="animate-fireball-flicker absolute inset-[26%] rounded-full shadow-[0_0_24px_rgba(255,255,255,0.9)]"
               />
+
+              {/* 12 streaking molten sparks & cinders peeling off the dragon fireball */}
+              {EMBER_ANGLES.map((ang, i) => (
+                <span
+                  key={ang}
+                  style={
+                    {
+                      '--ang': `${ang}deg`,
+                      '--dist': `${-Math.round(sizePx * (0.58 + (i % 3) * 0.18))}px`,
+                      animationDelay: `${(i * 42) % 420}ms`,
+                      width: `${Math.max(2.5, sizePx * 0.032)}px`,
+                      height: `${Math.max(7, sizePx * 0.11)}px`,
+                    } as React.CSSProperties
+                  }
+                  className="animate-ember-streak pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-t from-[#EA580C] via-[#FBBF24] to-[#FFFFFF] shadow-[0_0_6px_rgba(251,146,60,0.95)]"
+                />
+              ))}
             </div>
           </React.Fragment>
         );
@@ -147,7 +300,7 @@ interface DodgeControlsProps {
 
 /**
  * Compact PUBG-style Left/Right tactical dodge buttons with a live position indicator
- * so the player can step away from incoming zombie fireballs while still aiming & shooting.
+ * so the player can step away from incoming zombie dragon fire while still aiming & shooting.
  */
 export const DodgeControls: React.FC<DodgeControlsProps> = ({
   playerLane,
@@ -245,7 +398,7 @@ interface BurnAndDodgeOverlaysProps {
 }
 
 /**
- * Full-screen blazing scorch flash when hit by a fireball, side edge whoosh
+ * Full-screen blazing scorch flash when hit by dragon fire, side edge whoosh
  * when successfully dodging, and a crisp top warning badge while fire approaches.
  */
 export const BurnAndDodgeOverlays: React.FC<BurnAndDodgeOverlaysProps> = ({
@@ -257,7 +410,7 @@ export const BurnAndDodgeOverlays: React.FC<BurnAndDodgeOverlaysProps> = ({
     {dangerFireball && (
       <div className="pointer-events-none fixed left-1/2 top-14 z-[38] flex -translate-x-1/2 animate-pulse items-center gap-1.5 rounded-xl border border-[#FB923C]/85 bg-[#7C2D12]/90 px-3 py-1 text-[10px] font-black uppercase tracking-wider text-[#FFEDD5] shadow-[0_0_24px_rgba(249,115,22,0.75)] sm:top-16 sm:text-[11px]">
         <Flame className="h-3.5 w-3.5 fill-[#FDE047] text-[#FDE047]" />
-        <span>FIRE INCOMING · MOVE!</span>
+        <span>DRAGON FIRE · MOVE!</span>
       </div>
     )}
 

@@ -51,49 +51,12 @@ export function supportsOrientationLock(): boolean {
   return typeof (screen.orientation as OrientationLockable).lock === 'function';
 }
 
-async function tryRequestOnElement(el: FullscreenEl | null): Promise<boolean> {
-  if (!el) return false;
-  try {
-    if (typeof el.requestFullscreen === 'function') {
-      try {
-        await el.requestFullscreen({ navigationUI: 'hide' });
-      } catch {
-        await el.requestFullscreen();
-      }
-      return isFullscreenActive();
-    }
-    if (typeof el.webkitRequestFullscreen === 'function') {
-      await el.webkitRequestFullscreen();
-      return isFullscreenActive();
-    }
-    if (typeof el.mozRequestFullScreen === 'function') {
-      await el.mozRequestFullScreen();
-      return isFullscreenActive();
-    }
-    if (typeof el.msRequestFullscreen === 'function') {
-      await el.msRequestFullscreen();
-      return isFullscreenActive();
-    }
-  } catch {
-    // Disallowed without gesture or blocked by iframe/WebView policy
-  }
-  return false;
-}
-
 export async function requestLandscapeFullscreen(): Promise<{
   fullscreen: boolean;
   locked: boolean;
 }> {
-  let fullscreen = isFullscreenActive();
+  const fullscreen = isFullscreenActive();
   let locked = false;
-
-  if (!fullscreen) {
-    // Try documentElement first; fallback to document.body for Android WebViews that reject root
-    fullscreen = await tryRequestOnElement(document.documentElement as FullscreenEl);
-    if (!fullscreen) {
-      fullscreen = await tryRequestOnElement(document.body as FullscreenEl);
-    }
-  }
 
   try {
     const orientation = screen.orientation as OrientationLockable | undefined;
@@ -102,7 +65,7 @@ export async function requestLandscapeFullscreen(): Promise<{
       locked = true;
     }
   } catch {
-    // Unsupported or disallowed outside fullscreen on this browser
+    // Unsupported or disallowed on this browser/webview
   }
 
   return { fullscreen, locked };

@@ -30,7 +30,7 @@ import {
 } from './lib/storage';
 import { PvpWeaponId } from './lib/pvpWeapons';
 import { soundEngine } from './lib/audio';
-import { isFullscreenActive, requestLandscapeFullscreen } from './lib/orientation';
+import { requestLandscapeFullscreen } from './lib/orientation';
 import { doc, getDoc } from 'firebase/firestore';
 import { db, subscribeAuth, testFirestoreConnection } from './lib/firebase';
 import { MultiplayerRoomDoc, syncPlayerProfile } from './lib/multiplayerService';
@@ -107,7 +107,6 @@ import { HideSeekScreen } from './components/HideSeekScreen';
 import { PvpBattleScreen } from './components/PvpBattleScreen';
 import { ZombieBattleScreen } from './components/ZombieBattleScreen';
 import { WeaponArmoryModal } from './components/PvpCombatVfx';
-import { LandscapeGuard } from './components/LandscapeGuard';
 import { OfflineIndicator } from './components/PWAInstallButton';
 
 export default function App() {
@@ -179,45 +178,9 @@ export default function App() {
     });
   }, []);
 
-  // Always keep the game in immersive fullscreen mode (auto-enter + reliable gesture re-entry)
+  // Silently request landscape orientation once (no requestFullscreen toast popup!)
   useEffect(() => {
-    let inFlight = false;
-    const triggerFullscreen = () => {
-      if (inFlight || isFullscreenActive()) return;
-      inFlight = true;
-      void requestLandscapeFullscreen().finally(() => {
-        inFlight = false;
-      });
-    };
-
-    triggerFullscreen();
-
-    const ensureFullscreen = (ev: Event) => {
-      if (isFullscreenActive()) return;
-      const target = ev.target as HTMLElement | null;
-      if (target && target.tagName === 'INPUT' && (target as HTMLInputElement).type === 'file') {
-        return;
-      }
-      triggerFullscreen();
-    };
-
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        triggerFullscreen();
-      }
-    };
-
-    // Android Chrome / ColorOS grant transient activation on click, touchend, and pointerup
-    window.addEventListener('pointerup', ensureFullscreen, { capture: true });
-    window.addEventListener('touchend', ensureFullscreen, { capture: true });
-    window.addEventListener('click', ensureFullscreen, { capture: true });
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      window.removeEventListener('pointerup', ensureFullscreen, { capture: true });
-      window.removeEventListener('touchend', ensureFullscreen, { capture: true });
-      window.removeEventListener('click', ensureFullscreen, { capture: true });
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
+    void requestLandscapeFullscreen();
   }, []);
 
   // Refresh recovery: restore active shared match or lobby without restarting the match
@@ -457,7 +420,6 @@ export default function App() {
 
   return (
     <div className="min-h-dvh w-full bg-[#08090F] text-[#F4F5F8]">
-      <LandscapeGuard />
       <OfflineIndicator />
       {screen === AppScreen.Splash && (
         <SplashScreen

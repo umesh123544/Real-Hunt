@@ -813,6 +813,56 @@
   animation: fireballSpin 460ms linear infinite;
 }
 
+@keyframes fireballSpinReverse {
+  0% {
+    transform: rotate(360deg) scale(1.03);
+  }
+  50% {
+    transform: rotate(180deg) scale(0.95);
+  }
+  100% {
+    transform: rotate(0deg) scale(1.03);
+  }
+}
+
+.animate-fireball-spin-reverse {
+  animation: fireballSpinReverse 340ms linear infinite;
+}
+
+@keyframes dragonPlumeFlicker {
+  0%, 100% {
+    opacity: 0.9;
+    filter: brightness(1);
+  }
+  30% {
+    opacity: 1;
+    filter: brightness(1.18);
+  }
+  65% {
+    opacity: 0.84;
+    filter: brightness(0.94);
+  }
+}
+
+.animate-dragon-plume {
+  animation: dragonPlumeFlicker 140ms ease-in-out infinite;
+}
+
+@keyframes emberStreak {
+  0% {
+    opacity: 0.95;
+    transform: rotate(var(--ang, 0deg)) translateY(0px) scaleY(1);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--ang, 0deg)) translateY(var(--dist, -46px)) scaleY(0.45);
+  }
+}
+
+.animate-ember-streak {
+  animation: emberStreak 420ms ease-out infinite;
+}
+
 @keyframes burnFlash {
   0% {
     opacity: 0;
@@ -884,6 +934,9 @@
   .animate-smoke-drift,
   .animate-fireball-flicker,
   .animate-fireball-spin,
+  .animate-fireball-spin-reverse,
+  .animate-dragon-plume,
+  .animate-ember-streak,
   .animate-burn-flash,
   .animate-dodge-whoosh {
     animation-duration: 1ms !important;
