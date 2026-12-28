@@ -834,47 +834,47 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
 
   return (
     <div
-      className="pointer-events-auto fixed inset-0 z-[70] flex h-dvh items-center justify-center bg-[#070910]/94 p-1.5 pt-safe pb-safe px-safe sm:p-2.5"
+      className="pointer-events-auto fixed inset-0 z-[70] flex h-dvh items-center justify-center bg-[#070910]/94 p-1 pt-safe pb-safe px-safe sm:p-2"
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div className="flex h-full max-h-[540px] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0D111D] shadow-2xl sm:rounded-3xl">
-        {/* Compact single-row header */}
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 px-3 py-1.5 sm:px-4">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <h2 className="shrink-0 font-display text-xs font-extrabold uppercase tracking-wider text-white sm:text-sm">
+        {/* Ultra-compact single-row header */}
+        <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-white/10 px-2.5 sm:h-10 sm:px-4">
+          <div className="flex min-w-0 items-center gap-2">
+            <h2 className="shrink-0 font-display text-[11px] font-extrabold uppercase tracking-wider text-white sm:text-sm">
               Gun Shop
             </h2>
-            <p className="truncate text-[10px] text-[#9CA6C2] sm:text-[11px]">
+            <p className="truncate text-[9.5px] text-[#9CA6C2] sm:text-[11px]">
               {notice ? (
                 <span className={notice.tone === 'ok' ? 'font-semibold text-[#6EE7B7]' : 'font-semibold text-[#FCD34D]'}>
                   {notice.text}
                 </span>
               ) : (
-                'Drag 3D gun to inspect · Tap card to switch'
+                'Drag 3D gun · Tap card to assign slot'
               )}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            <div className="inline-flex h-7 items-center gap-1 rounded-xl border border-[#F5B942]/45 bg-[#F5B942]/12 px-2 font-mono text-[11px] font-extrabold text-[#FFD066] tabular-nums sm:h-8 sm:px-2.5 sm:text-xs">
-              <Coins className="h-3.5 w-3.5" />
+            <div className="inline-flex h-6 items-center gap-1 rounded-lg border border-[#F5B942]/45 bg-[#F5B942]/12 px-2 font-mono text-[10px] font-extrabold text-[#FFD066] tabular-nums sm:h-7 sm:rounded-xl sm:px-2.5 sm:text-xs">
+              <Coins className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
               <span>{coins.toLocaleString()}</span>
             </div>
             <button
               type="button"
               onClick={onClose}
               aria-label="Close gun shop"
-              className="flex h-7 w-7 shrink-0 touch-manipulation items-center justify-center rounded-xl border border-white/15 bg-[#161B2D] text-white active:scale-95 sm:h-8 sm:w-8"
+              className="flex h-6 w-6 shrink-0 touch-manipulation items-center justify-center rounded-lg border border-white/15 bg-[#161B2D] text-white active:scale-95 sm:h-7 sm:w-7 sm:rounded-xl"
             >
-              <X className="h-4 w-4" />
+              <X className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             </button>
           </div>
         </div>
 
-        {/* Fit-to-screen 2-column landscape body */}
-        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden p-2 sm:flex-row sm:p-2.5 landscape:flex-row">
+        {/* Strictly fit-to-screen 2-column body (ZERO scroll on landscape & portrait phones!) */}
+        <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-hidden p-1.5 sm:flex-row sm:p-2 landscape:flex-row">
           {/* LEFT: Real-time interactive 3D weapon bay */}
           <div
             style={{
@@ -882,7 +882,7 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
                 ? 'radial-gradient(ellipse at 50% 52%, rgba(245,185,66,0.18) 0%, rgba(18,24,42,0.95) 58%, rgba(8,10,18,1) 100%)'
                 : 'radial-gradient(ellipse at 50% 52%, rgba(56,189,248,0.14) 0%, rgba(16,22,38,0.96) 58%, rgba(8,10,18,1) 100%)',
             }}
-            className={`relative flex min-h-[140px] flex-1 flex-col overflow-hidden rounded-2xl border ${
+            className={`relative flex min-h-0 h-[38%] shrink-0 flex-col overflow-hidden rounded-xl border sm:h-auto sm:flex-1 sm:shrink sm:rounded-2xl landscape:h-auto landscape:flex-1 landscape:shrink ${
               active ? 'border-[#FFD066]/45 shadow-[inset_0_0_40px_rgba(245,185,66,0.08)]' : 'border-white/12'
             }`}
           >
@@ -898,14 +898,14 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
             />
 
             {/* Top HUD inside 3D showcase */}
-            <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-2 px-2.5 pt-2">
+            <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-2 px-2 pt-1.5 sm:px-2.5 sm:pt-2">
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[8px] font-bold uppercase tracking-widest text-[#9CA6C2] sm:text-[9px]">
+                  <span className="truncate text-[7.5px] font-bold uppercase tracking-widest text-[#9CA6C2] sm:text-[9px]">
                     {w.category} · <span className="text-[#E2E8F0]">{w.caliber}</span>
                   </span>
                   <span
-                    className={`rounded px-1.5 py-[1px] text-[7.5px] font-extrabold uppercase sm:text-[8px] ${
+                    className={`shrink-0 rounded px-1 py-[0.5px] text-[7px] font-extrabold uppercase sm:px-1.5 sm:text-[8px] ${
                       active
                         ? 'bg-[#FFD066] text-[#08090F]'
                         : w.auto
@@ -916,7 +916,7 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
                     {active ? 'ACTIVE' : w.auto ? 'AUTO' : 'SEMI'}
                   </span>
                 </div>
-                <h3 className="truncate font-display text-sm font-extrabold leading-tight text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)] sm:text-base">
+                <h3 className="truncate font-display text-xs font-extrabold leading-tight text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)] sm:text-base">
                   {w.name}
                 </h3>
               </div>
@@ -930,7 +930,7 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
                   showNotice(`Playing ${w.shortName} sound`, 'ok');
                 }}
                 aria-label={`Test ${w.shortName} sound`}
-                className="pointer-events-auto inline-flex h-7 shrink-0 touch-manipulation items-center gap-1 rounded-lg border border-white/18 bg-[#0E1424]/92 px-2 text-[9px] font-bold text-[#FFD066] active:scale-95"
+                className="pointer-events-auto inline-flex h-6 shrink-0 touch-manipulation items-center gap-1 rounded-lg border border-white/18 bg-[#0E1424]/92 px-1.5 text-[8.5px] font-bold text-[#FFD066] active:scale-95 sm:h-7 sm:px-2 sm:text-[9px]"
               >
                 <Volume2 className="h-3 w-3" />
                 <span>Sound</span>
@@ -941,11 +941,11 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
             <ShopGunPreview3D weaponId={inspectedId} className="relative z-[2] h-full w-full flex-1" />
 
             {/* Bottom HUD inside 3D showcase */}
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-center justify-between gap-2 px-2.5 pb-1.5">
-              <span className="rounded-md bg-[#070A12]/82 px-1.5 py-0.5 text-[7.5px] font-semibold uppercase tracking-wider text-[#9CA6C2] sm:text-[8px]">
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-center justify-between gap-1.5 px-2 pb-1 sm:px-2.5 sm:pb-1.5">
+              <span className="truncate rounded-md bg-[#070A12]/82 px-1.5 py-0.5 text-[7px] font-semibold uppercase tracking-wider text-[#9CA6C2] sm:text-[8px]">
                 Drag 360° · Double-tap zoom
               </span>
-              <span className="inline-flex items-center gap-1 rounded-md border border-[#38BDF8]/35 bg-[#070A12]/85 px-1.5 py-0.5 text-[7.5px] font-bold text-[#7DD3FC] sm:text-[8px]">
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#38BDF8]/35 bg-[#070A12]/85 px-1.5 py-0.5 text-[7px] font-bold text-[#7DD3FC] sm:text-[8px]">
                 <Crosshair className="h-2.5 w-2.5" />
                 {w.builtInScope
                   ? `${w.scopeLabel} Built-in`
@@ -956,10 +956,10 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
             </div>
           </div>
 
-          {/* RIGHT: Balanced 4×2 7-gun selector grid + compact specs + pinned actions (zero overlap!) */}
-          <div className="no-scrollbar flex min-h-0 w-full shrink-0 flex-col justify-between gap-1.5 overflow-y-auto sm:w-[46%] sm:max-w-[445px] landscape:w-[46%] landscape:max-w-[445px]">
-            {/* 7-gun compact 4×2 selector grid */}
-            <div className="grid shrink-0 grid-cols-4 gap-1 sm:gap-1.5">
+          {/* RIGHT: Zero-scroll proportional 4×2 7-gun selector + compact specs + pinned actions */}
+          <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden sm:w-[47%] sm:max-w-[455px] sm:flex-none sm:shrink-0 sm:gap-1.5 landscape:w-[47%] landscape:max-w-[455px] landscape:flex-none landscape:shrink-0">
+            {/* 7-gun + Audio Test proportional 4×2 grid (auto-fits exact screen height!) */}
+            <div className="grid min-h-0 flex-1 grid-cols-4 grid-rows-2 gap-1 sm:gap-1.5">
               {PVP_WEAPON_ORDER.map((id) => {
                 const gun = PVP_WEAPONS[id];
                 const isOwned = unlockedSet.has(id);
@@ -974,7 +974,7 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
                     key={id}
                     type="button"
                     onClick={() => handleCardTap(id)}
-                    className={`relative flex min-w-0 touch-manipulation flex-col items-center justify-between rounded-lg border px-1 py-1 transition-all active:scale-95 sm:rounded-xl sm:px-1.5 sm:py-1.5 ${
+                    className={`relative flex h-full min-h-0 min-w-0 touch-manipulation flex-col items-center justify-between overflow-hidden rounded-lg border px-1 py-0.5 transition-all active:scale-95 sm:rounded-xl sm:px-1.5 sm:py-1 ${
                       isSelected
                         ? isEquipped
                           ? 'border-[#FFD066] bg-[#222B46] ring-1 ring-[#FFD066]/45'
@@ -984,14 +984,14 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
                         : 'border-white/10 bg-[#0A0D16] hover:border-white/25'
                     }`}
                   >
-                    <div className="flex w-full items-center justify-between gap-0.5 text-[6.5px] font-extrabold uppercase leading-none sm:text-[7px]">
+                    <div className="flex w-full shrink-0 items-center justify-between gap-0.5 text-[6px] font-extrabold uppercase leading-none sm:text-[7px]">
                       <span className="truncate text-[#7E87A3]">{gun.caliber.split(' ')[0]}</span>
                       {loadout && (isSlot1 || isSlot2) ? (
-                        <span className={`shrink-0 rounded px-1 py-[1px] text-[#08090F] ${isSlot1 ? 'bg-[#FFD066]' : 'bg-[#38BDF8]'}`}>
+                        <span className={`shrink-0 rounded px-1 py-[0.5px] text-[#08090F] ${isSlot1 ? 'bg-[#FFD066]' : 'bg-[#38BDF8]'}`}>
                           {isSlot1 && isSlot2 ? '1·2' : isSlot1 ? 'S1' : 'S2'}
                         </span>
                       ) : isEquipped ? (
-                        <span className="shrink-0 rounded bg-[#FFD066] px-1 py-[1px] text-[#08090F]">ON</span>
+                        <span className="shrink-0 rounded bg-[#FFD066] px-1 py-[0.5px] text-[#08090F]">ON</span>
                       ) : isOwned ? (
                         <span className="shrink-0 text-[#6EE7B7]">OWN</span>
                       ) : (
@@ -1004,9 +1004,9 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
                     <WeaponIconSvg
                       weaponId={id}
                       showScope={gunScope}
-                      className="my-0.5 h-6 w-full drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)] sm:h-7"
+                      className="min-h-0 w-full flex-1 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]"
                     />
-                    <span className="w-full truncate text-center font-display text-[8.5px] font-bold leading-tight text-white sm:text-[9.5px]">
+                    <span className="w-full shrink-0 truncate text-center font-display text-[8px] font-bold leading-tight text-white sm:text-[9px]">
                       {gun.shortName}
                     </span>
                   </button>
@@ -1022,47 +1022,47 @@ export const WeaponArmoryModal: React.FC<WeaponArmoryModalProps> = ({
                   showNotice(`Playing ${w.shortName} sound`, 'ok');
                 }}
                 aria-label={`Preview ${w.shortName} firing sound`}
-                className="flex min-w-0 touch-manipulation flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed border-[#FFD066]/35 bg-[#121728]/80 px-1 py-1 text-[#FFD066] transition-colors hover:border-[#FFD066]/70 active:scale-95 sm:rounded-xl sm:py-1.5"
+                className="flex h-full min-h-0 min-w-0 touch-manipulation flex-col items-center justify-center gap-0.5 overflow-hidden rounded-lg border border-dashed border-[#FFD066]/35 bg-[#121728]/80 px-1 py-0.5 text-[#FFD066] transition-colors hover:border-[#FFD066]/70 active:scale-95 sm:rounded-xl sm:py-1"
               >
-                <Volume2 className="h-4 w-4 shrink-0" />
-                <span className="text-[7px] font-extrabold uppercase tracking-wider text-[#9CA6C2]">
+                <Volume2 className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
+                <span className="text-[6.5px] font-extrabold uppercase tracking-wider text-[#9CA6C2] sm:text-[7px]">
                   Audio Test
                 </span>
-                <span className="w-full truncate text-center font-mono text-[8px] font-bold text-[#FFD066]">
+                <span className="w-full truncate text-center font-mono text-[7.5px] font-bold text-[#FFD066] sm:text-[8px]">
                   {w.shortName}
                 </span>
               </button>
             </div>
 
-            {/* Selected gun compact specs (never shrinks over cards or clips buttons) */}
-            <div className="flex shrink-0 flex-col gap-1 rounded-xl border border-white/10 bg-[#0B0F1B] px-2 py-1.5 sm:gap-1.5 sm:px-2.5">
-              <div className="grid grid-cols-4 gap-1 rounded-lg bg-white/[0.045] px-1 py-1 text-center font-mono text-[9px] leading-tight">
+            {/* Selected gun ultra-compact specs (never clips or causes scroll) */}
+            <div className="flex shrink-0 flex-col gap-1 rounded-xl border border-white/10 bg-[#0B0F1B] px-2 py-1 sm:px-2.5 sm:py-1.5">
+              <div className="grid grid-cols-4 gap-1 rounded-lg bg-white/[0.045] px-1 py-0.5 text-center font-mono text-[8.5px] leading-tight sm:py-1 sm:text-[9px]">
                 <div>
-                  <span className="block text-[6.5px] uppercase text-[#7E87A3]">Body</span>
+                  <span className="block text-[6px] uppercase text-[#7E87A3] sm:text-[6.5px]">Body</span>
                   <span className="font-extrabold text-white">{w.damage}</span>
                 </div>
                 <div className="border-l border-white/10">
-                  <span className="block text-[6.5px] uppercase text-[#7E87A3]">Head</span>
+                  <span className="block text-[6px] uppercase text-[#7E87A3] sm:text-[6.5px]">Head</span>
                   <span className="font-extrabold text-[#FFD066]">{w.critDamage}</span>
                 </div>
                 <div className="border-l border-white/10">
-                  <span className="block text-[6.5px] uppercase text-[#7E87A3]">Mag</span>
+                  <span className="block text-[6px] uppercase text-[#7E87A3] sm:text-[6.5px]">Mag</span>
                   <span className="font-extrabold text-white">{w.magSize}</span>
                 </div>
                 <div className="border-l border-white/10">
-                  <span className="block text-[6.5px] uppercase text-[#7E87A3]">Rld</span>
+                  <span className="block text-[6px] uppercase text-[#7E87A3] sm:text-[6.5px]">Rld</span>
                   <span className="font-extrabold text-[#7DD3FC]">{(w.reloadMs / 1000).toFixed(1)}s</span>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-x-2.5 gap-y-1">
+              <div className="grid grid-cols-2 gap-x-2.5 gap-y-0.5 sm:gap-y-1">
                 <StatBar label="DMG" value={w.statDamage} color="#EF4444" />
                 <StatBar label="RATE" value={w.statFireRate} color="#F5B942" />
                 <StatBar label="ACC" value={w.statAccuracy} color="#38BDF8" />
                 <StatBar label="RNG" value={w.statRange} color="#34D399" />
               </div>
 
-              <p className="truncate text-[8.5px] leading-snug text-[#9CA6C2] sm:text-[9px]">
+              <p className="hidden truncate text-[8.5px] leading-snug text-[#9CA6C2] [@media(min-height:460px)]:block">
                 {w.description}
               </p>
             </div>

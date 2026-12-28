@@ -187,6 +187,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   const [scopeActive, setScopeActive] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [zoomDragging, setZoomDragging] = useState(false);
+  const [isAimDragging, setIsAimDragging] = useState(false);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const zoomRef = useRef(1);
   const scopeActiveRef = useRef(false);
@@ -424,8 +425,8 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         color: w.tracerColor,
         glow: w.tracerGlow,
         widthPx: w.tracerWidthPx,
-        fromXPct: scopeActiveRef.current ? 50 : 62,
-        fromYPct: scopeActiveRef.current ? 92 : 76,
+        fromXPct: scopeActiveRef.current ? xPct : 62,
+        fromYPct: scopeActiveRef.current ? Math.min(96, yPct + 38) : 76,
         toXPct: xPct,
         toYPct: yPct,
         weaponId: w.id,
@@ -986,22 +987,10 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       // Smoothly reduce aim speed when zoomed in so sniper shots stay rock-steady
       const zoomDamp = 1 / Math.min(3.2, 0.72 + zoomRef.current * 0.35);
       if (Math.abs(deltaX) > 0.08 || Math.abs(deltaY) > 0.08) {
-        if (scopeActiveRef.current && zoomRef.current > 1.05) {
-          const vwNow = window.innerWidth;
-          const vhNow = window.innerHeight;
-          const curDigital = Math.max(1, zoomRef.current);
-          const maxPanX = ((curDigital - 1) * vwNow) / 2;
-          const maxPanY = ((curDigital - 1) * vhNow) / 2;
-          const nx = Math.max(-maxPanX, Math.min(maxPanX, panRef.current.x - deltaX * (vwNow / 100) * zoomDamp));
-          const ny = Math.max(-maxPanY, Math.min(maxPanY, panRef.current.y - deltaY * (vhNow / 100) * zoomDamp));
-          panRef.current = { x: nx, y: ny };
-          setPan({ x: nx, y: ny });
-        } else {
-          updateAim({
-            xPct: aimPosRef.current.xPct + deltaX * zoomDamp,
-            yPct: aimPosRef.current.yPct + deltaY * zoomDamp,
-          });
-        }
+        updateAim({
+          xPct: aimPosRef.current.xPct + deltaX * zoomDamp,
+          yPct: aimPosRef.current.yPct + deltaY * zoomDamp,
+        });
       }
     };
 
@@ -1575,6 +1564,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     if (gestureRef.current.pointerId !== null) return;
     soundEngine.unlock();
     e.currentTarget.setPointerCapture(e.pointerId);
+    setIsAimDragging(true);
     gestureRef.current = {
       pointerId: e.pointerId,
       startX: e.clientX,
@@ -1598,11 +1588,20 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     }
     const w = Math.max(1, window.innerWidth);
     const h = Math.max(1, window.innerHeight);
-    const zoomDamp = 1 / Math.min(3.2, 0.72 + zoomRef.current * 0.35);
 
-    if (scopeActiveRef.current && digitalScale > 1.04) {
-      clampAndSetPan(panRef.current.x + dx * 0.95, panRef.current.y + dy * 0.95);
+    if (scopeActiveRef.current) {
+      // Directly drag the floating PUBG scope across the screen with crisp finger control
+      const scopeSens = autoFiringRef.current ? 0.88 : 1.02;
+      updateAim({
+        xPct: Math.max(10, Math.min(90, aimPosRef.current.xPct + (dx / w) * 100 * scopeSens)),
+        yPct: Math.max(16, Math.min(84, aimPosRef.current.yPct + (dy / h) * 100 * scopeSens)),
+      });
+      // Subtle counter-pan when digitally zoomed so sweeping toward an edge reveals more world
+      if (digitalScale > 1.04) {
+        clampAndSetPan(panRef.current.x - dx * 0.28, panRef.current.y - dy * 0.28);
+      }
     } else {
+      const zoomDamp = 1 / Math.min(3.2, 0.72 + zoomRef.current * 0.35);
       const sens = (autoFiringRef.current ? 1.05 : 1.32) * zoomDamp;
       updateAim({
         xPct: aimPosRef.current.xPct + (dx / w) * 100 * sens,
@@ -1619,12 +1618,14 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     if (g.pointerId !== e.pointerId) return;
     g.pointerId = null;
     g.moved = false;
+    setIsAimDragging(false);
   };
 
   const handleArenaPointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
     if (gestureRef.current.pointerId === e.pointerId) {
       gestureRef.current.pointerId = null;
       gestureRef.current.moved = false;
+      setIsAimDragging(false);
     }
   };
 
@@ -1902,7 +1903,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         style={{
           transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${digitalScale})`,
           transformOrigin: 'center center',
-          transition: zoomDragging ? 'none' : 'transform 110ms cubic-bezier(0.22, 1, 0.36, 1)',
+          transition: zoomDragging || isAimDragging ? 'none' : 'transform 110ms cubic-bezier(0.22, 1, 0.36, 1)',
         }}
         className="pointer-events-none absolute inset-0 overflow-hidden will-change-transform"
       >
@@ -2059,6 +2060,9 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         <SniperScopeOverlay
           zoom={zoom}
           maxZoom={weaponScopeMaxZoom || activeWeapon.scopeMaxZoom}
+          aimXPct={aimPos.xPct}
+          aimYPct={aimPos.yPct}
+          isDragging={isAimDragging}
           personLocked={personLocked}
           headLocked={headLocked}
           weaponLabel={activeWeapon.shortName}

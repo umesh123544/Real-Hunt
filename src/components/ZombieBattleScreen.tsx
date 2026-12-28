@@ -392,6 +392,7 @@ export function ZombieBattleScreen({
   const [scopeActive, setScopeActive] = useState(false);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isZoomDragging, setIsZoomDragging] = useState(false);
+  const [isAimDragging, setIsAimDragging] = useState(false);
   const [lockedTarget, setLockedTarget] = useState<{ id: number; zone: 'head' | 'body' } | null>(null);
 
   const zoomRef = useRef(1);
@@ -720,8 +721,8 @@ export function ZombieBattleScreen({
         color: w.tracerColor,
         glow: w.tracerGlow,
         widthPx: w.tracerWidthPx,
-        fromXPct: scopeActiveRef.current ? 50 : 62,
-        fromYPct: scopeActiveRef.current ? 92 : 76,
+        fromXPct: scopeActiveRef.current ? toXPct : 62,
+        fromYPct: scopeActiveRef.current ? Math.min(96, toYPct + 38) : 76,
         toXPct,
         toYPct,
         weaponId: w.id,
@@ -1617,6 +1618,7 @@ export function ZombieBattleScreen({
     if (gestureRef.current.pointerId !== null) return;
     soundEngine.unlock();
     e.currentTarget.setPointerCapture(e.pointerId);
+    setIsAimDragging(true);
     gestureRef.current = {
       pointerId: e.pointerId,
       startX: e.clientX,
@@ -1640,10 +1642,19 @@ export function ZombieBattleScreen({
     }
     const w = Math.max(1, window.innerWidth);
     const h = Math.max(1, window.innerHeight);
-    const zoomDamp = 1 / Math.min(3.2, 0.72 + zoomRef.current * 0.35);
-    if (scopeActiveRef.current && digitalScale > 1.04) {
-      clampAndSetPan(panRef.current.x + dx * 0.95, panRef.current.y + dy * 0.95);
+    if (scopeActiveRef.current) {
+      // Directly drag the floating PUBG scope across the screen with crisp finger control
+      const scopeSens = autoFiringRef.current ? 0.88 : 1.02;
+      updateAim({
+        xPct: Math.max(10, Math.min(90, aimPosRef.current.xPct + (dx / w) * 100 * scopeSens)),
+        yPct: Math.max(16, Math.min(84, aimPosRef.current.yPct + (dy / h) * 100 * scopeSens)),
+      });
+      // Subtle counter-pan when digitally zoomed so sweeping toward an edge reveals more world
+      if (digitalScale > 1.04) {
+        clampAndSetPan(panRef.current.x - dx * 0.28, panRef.current.y - dy * 0.28);
+      }
     } else {
+      const zoomDamp = 1 / Math.min(3.2, 0.72 + zoomRef.current * 0.35);
       const sens = (autoFiringRef.current ? 1.05 : 1.32) * zoomDamp;
       updateAim({
         xPct: aimPosRef.current.xPct + (dx / w) * 100 * sens,
@@ -1659,6 +1670,7 @@ export function ZombieBattleScreen({
     if (g.pointerId !== e.pointerId) return;
     g.pointerId = null;
     g.moved = false;
+    setIsAimDragging(false);
   };
 
   const vw = typeof window !== 'undefined' ? window.innerWidth : 800;
@@ -1706,7 +1718,7 @@ export function ZombieBattleScreen({
           transformOrigin: 'center center',
         }}
         className={`pointer-events-none absolute inset-0 h-full w-full object-cover will-change-transform ${
-          isZoomDragging ? '' : 'transition-transform duration-150 ease-out'
+          isZoomDragging || isAimDragging ? '' : 'transition-transform duration-150 ease-out'
         }`}
       />
 
@@ -1917,6 +1929,9 @@ export function ZombieBattleScreen({
         <SniperScopeOverlay
           zoom={zoom}
           maxZoom={weaponScopeMaxZoom || activeWeapon.scopeMaxZoom}
+          aimXPct={aimPos.xPct}
+          aimYPct={aimPos.yPct}
+          isDragging={isAimDragging}
           personLocked={reticleLocked}
           headLocked={reticleHeadLocked}
           weaponLabel={activeWeapon.shortName}
