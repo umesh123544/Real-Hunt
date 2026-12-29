@@ -522,7 +522,7 @@ function buildFingerAlongPoints(
       dipCrease2.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), skinDir);
       g.add(dipCrease2);
 
-      // Glossy sculpted human fingernail (pink bed + pale lunula + cuticle crescent + clearcoat shine!)
+      // Glossy sculpted CURVED human fingernail (convex keratin plate + pale lunula + curved cuticle fold + side nail walls!)
       const nailNormal = options?.nailDir
         ? options.nailDir.clone().normalize()
         : new THREE.Vector3(0, 1, 0).cross(skinDir).lengthSq() > 0.01
@@ -534,34 +534,71 @@ function buildFingerAlongPoints(
         .addScaledVector(skinDir, -nailNormal.dot(skinDir))
         .normalize();
       if (orthoNail.lengthSq() > 0.1) {
-        const nail = new THREE.Mesh(
-          new THREE.BoxGeometry(radiusEnd * 0.92, radiusEnd * 0.24, radiusEnd * 1.18),
-          mats.nail
-        );
         const nailBasisX = new THREE.Vector3().crossVectors(orthoNail, skinDir).normalize();
         const nailMat4 = new THREE.Matrix4().makeBasis(nailBasisX, orthoNail, skinDir);
+
+        // Convex arched fingernail plate (curved cylinder shell instead of flat box!)
+        const nailGeo = new THREE.CylinderGeometry(
+          radiusEnd * 0.62,
+          radiusEnd * 0.64,
+          radiusEnd * 1.24,
+          12,
+          1,
+          false,
+          -Math.PI * 0.34,
+          Math.PI * 0.68
+        );
+        nailGeo.rotateX(Math.PI / 2);
+        const nail = new THREE.Mesh(nailGeo, mats.nail);
+        nail.scale.set(0.9, 0.56, 1.0);
         nail.quaternion.setFromRotationMatrix(nailMat4);
         nail.position
           .copy(last)
-          .addScaledVector(skinDir, -radiusEnd * 0.56)
-          .addScaledVector(orthoNail, radiusEnd * 0.78);
+          .addScaledVector(skinDir, -radiusEnd * 0.54)
+          .addScaledVector(orthoNail, radiusEnd * 0.54);
         g.add(nail);
 
-        // Raised anatomical cuticle skin ridge hugging rear base of fingernail
-        const cuticle = rbox(radiusEnd * 0.96, radiusEnd * 0.22, radiusEnd * 0.26, mats.skin, 0, 0, 0, radiusEnd * 0.08, 1);
+        // Thin curved translucent ivory free-edge tip lip
+        const tipEdge = new THREE.Mesh(
+          new THREE.BoxGeometry(radiusEnd * 0.72, radiusEnd * 0.08, radiusEnd * 0.18),
+          mats.nail
+        );
+        tipEdge.quaternion.setFromRotationMatrix(nailMat4);
+        tipEdge.position
+          .copy(last)
+          .addScaledVector(skinDir, radiusEnd * 0.04)
+          .addScaledVector(orthoNail, radiusEnd * 0.8);
+        g.add(tipEdge);
+
+        // Arched anatomical cuticle crescent + left/right soft skin nail-fold ridges hugging nail plate
+        const cuticle = new THREE.Mesh(
+          new THREE.TorusGeometry(radiusEnd * 0.42, radiusEnd * 0.1, 8, 12, Math.PI),
+          mats.skin
+        );
         cuticle.quaternion.setFromRotationMatrix(nailMat4);
+        cuticle.rotateZ(0);
         cuticle.position
           .copy(last)
-          .addScaledVector(skinDir, -radiusEnd * 1.08)
-          .addScaledVector(orthoNail, radiusEnd * 0.74);
+          .addScaledVector(skinDir, -radiusEnd * 1.1)
+          .addScaledVector(orthoNail, radiusEnd * 0.62);
         g.add(cuticle);
+        [-1, 1].forEach((ns) => {
+          const wall = rbox(radiusEnd * 0.16, radiusEnd * 0.24, radiusEnd * 0.92, mats.skin, 0, 0, 0, radiusEnd * 0.06, 1);
+          wall.quaternion.setFromRotationMatrix(nailMat4);
+          wall.position
+            .copy(last)
+            .addScaledVector(skinDir, -radiusEnd * 0.58)
+            .addScaledVector(orthoNail, radiusEnd * 0.68)
+            .addScaledVector(nailBasisX, ns * radiusEnd * 0.46);
+          g.add(wall);
+        });
       }
 
-      // Soft palmar fingerprint pad swell at tip contact side
+      // Soft palmar fingerprint pad swell at tip contact side + tiny distal tip roundness
       const padDir = options?.nailDir ? options.nailDir.clone().negate().normalize() : new THREE.Vector3(0, -1, 0);
-      const pad = sphere(radiusEnd * 0.76, mats.skin, 0, 0, 0, 10);
-      pad.scale.set(0.92, 0.74, 1.08);
-      pad.position.copy(last).addScaledVector(tipDir, -0.004).addScaledVector(padDir, radiusEnd * 0.28);
+      const pad = sphere(radiusEnd * 0.78, mats.skin, 0, 0, 0, 10);
+      pad.scale.set(0.94, 0.76, 1.1);
+      pad.position.copy(last).addScaledVector(tipDir, -0.004).addScaledVector(padDir, radiusEnd * 0.26);
       g.add(pad);
     } else {
       // Enclosed full-finger leather tip for inner/hidden finger wraps
@@ -586,25 +623,51 @@ function buildFingerAlongPoints(
     g.add(sphere(radiusEnd * 0.94, useBareTip ? mats.skin : gloveMat, last.x, last.y, last.z, 12));
   }
 
-  // Smooth molded leather-trimmed carbon knuckle guard on proximal phalanx
+  // Smooth molded leather-trimmed carbon knuckle guard + twin micro vent slits on proximal phalanx
   if (options?.armorOnFirst !== false && points.length >= 2) {
     const mid1 = new THREE.Vector3().lerpVectors(points[0], points[1], 0.46);
     const d1 = new THREE.Vector3().subVectors(points[1], points[0]).normalize();
     const pod = sphere(radiusStart * 0.96, mats.carbonFiber, 0, 0, 0, 12);
-    pod.scale.set(0.96, 0.64, 1.3);
+    pod.scale.set(0.98, 0.66, 1.34);
     pod.position.copy(mid1);
     pod.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), d1);
     g.add(pod);
+    const trimBand = rbox(radiusStart * 1.12, radiusStart * 0.14, radiusStart * 0.26, mats.steelWorn, 0, 0, 0, radiusStart * 0.04, 1);
+    trimBand.position.copy(mid1).add(new THREE.Vector3(0, radiusStart * 0.54, 0));
+    trimBand.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), d1);
+    g.add(trimBand);
   }
 
-  // Perforated leather flex pad + brass micro vent ring over middle (PIP) knuckle bend
+  // Oriented perforated leather flex pad + molded impact ribs + gunmetal micro vent ring over middle (PIP) bend
   if (options?.accordionOnMid !== false) {
     const pipPos = curve.getPointAt(0.37);
-    const pipCap = sphere(radiusStart * 0.93, mats.leatherPerf, pipPos.x, pipPos.y, pipPos.z, 10);
-    pipCap.scale.set(1.06, 0.96, 1.14);
+    const pipTan = curve.getTangentAt(0.37).normalize();
+    const pipCap = sphere(radiusStart * 0.92, mats.leatherPerf, pipPos.x, pipPos.y, pipPos.z, 12);
+    pipCap.scale.set(1.04, 0.92, 1.24);
+    pipCap.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), pipTan);
     g.add(pipCap);
-    const ventRing = torus(radiusStart * 0.24, 0.001, mats.steelWorn, pipPos.x, pipPos.y + radiusStart * 0.62, pipPos.z, Math.PI / 2, 0);
+    // Low-profile twin tactical TPR impact ribs aligned along the phalanx bend
+    [-0.0042, 0.0042].forEach((off) => {
+      const ribPos = pipPos.clone().addScaledVector(pipTan, off);
+      const rib = torus(radiusStart * 0.91, 0.0014, mats.rubber, ribPos.x, ribPos.y, ribPos.z, 0, 0);
+      rib.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), pipTan);
+      g.add(rib);
+    });
+    const ventRing = torus(radiusStart * 0.22, 0.001, mats.steelWorn, pipPos.x, pipPos.y + radiusStart * 0.62, pipPos.z, Math.PI / 2, 0);
     g.add(ventRing);
+  }
+
+  // Subtle sculpted glove side seam welt running down proximal leather panel
+  if (points.length >= 2) {
+    const sPt = curve.getPointAt(0.24);
+    const sTan = curve.getTangentAt(0.24).normalize();
+    const sideDot = rbox(radiusStart * 0.14, radiusStart * 0.14, radiusStart * 1.15, mats.stitching, 0, 0, 0, radiusStart * 0.04, 1);
+    const sideNormal = new THREE.Vector3(1, 0, 0).cross(sTan).lengthSq() > 0.01
+      ? new THREE.Vector3(1, 0, 0)
+      : new THREE.Vector3(0, 0, 1);
+    sideDot.position.copy(sPt).addScaledVector(sideNormal, radiusStart * 0.94);
+    sideDot.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), sTan);
+    g.add(sideDot);
   }
 
   void options?.stitchRings;
@@ -650,47 +713,46 @@ function attachForearmToWrist(
   xSt2.rotation.y = -0.65;
   cuffGroup.add(xSt1, xSt2);
   cuffGroup.add(rbox(0.03, 0.017, 0.036, mats.steelWorn, side === 'left' ? -0.035 : 0.035, 0.061, 0.018, 0.003, 2));
-  // Hanging metal carabiner D-ring loop off outer cuff edge
+  // Hanging metal carabiner D-ring loop + molded TPR pull-tab off outer cuff edge
   cuffGroup.add(torus(0.0115, 0.0028, mats.steelDark, side === 'left' ? -0.068 : 0.068, -0.017, 0.028, 0.2, Math.PI / 2));
+  cuffGroup.add(rbox(0.018, 0.026, 0.008, mats.rubber, side === 'left' ? -0.072 : 0.072, -0.036, 0.032, 0.002, 1));
+  // Double-row saddle stitching & machined metal eyelet grommets on gauntlet collar
   cuffGroup.add(torus(0.0645, 0.0028, mats.stitching, 0, 0, -0.016, 0, 0));
+  cuffGroup.add(torus(0.0652, 0.0018, mats.stitching, 0, 0, -0.022, 0, 0));
   cuffGroup.add(torus(0.0675, 0.0025, mats.stitching, 0, 0, 0.045, 0, 0));
+  cuffGroup.add(torus(0.0046, 0.0012, mats.chrome, side === 'left' ? -0.056 : 0.056, 0.032, 0.032, 0, Math.PI / 2));
+  cuffGroup.add(torus(0.0046, 0.0012, mats.chrome, side === 'left' ? -0.056 : 0.056, 0.01, 0.032, 0, Math.PI / 2));
   armGroup.add(cuffGroup);
 
-  // Realistic thicker muscular bare human wrist section (veins, pores, fine hairs!) between glove cuff & rolled sleeve!
-  const cuffStart = wristPos.clone().addScaledVector(outDir, 0.028);
-  const sleeveStart = wristPos.clone().addScaledVector(blended, 0.136);
+  // Realistic thicker muscular bare human wrist section (veins, pores, fine hairs!) extending safely inside BOTH glove & sleeve cuffs
+  const cuffStart = wristPos.clone().addScaledVector(outDir, 0.014);
+  const sleeveStart = wristPos.clone().addScaledVector(blended, 0.128);
   const cuffMid = cuffStart.clone().lerp(sleeveStart, 0.5);
   const cuffAxis = new THREE.Vector3().subVectors(sleeveStart, cuffStart).normalize();
-  const cuffLen = cuffStart.distanceTo(sleeveStart) + 0.048;
+  const cuffLen = cuffStart.distanceTo(sleeveStart) + 0.088;
   const bareWrist = new THREE.Mesh(
     new THREE.CylinderGeometry(0.059, 0.064, cuffLen, 26),
     mats.skin
   );
-  bareWrist.scale.set(1.1, 1.0, 0.94);
+  bareWrist.scale.set(1.08, 1.0, 0.94);
   bareWrist.position.copy(cuffMid);
   bareWrist.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), cuffAxis);
   armGroup.add(bareWrist);
 
-  // Sculpted flexor tendon ridges + subtle ulna wrist bone bump under realistic skin
+  // Subtle sculpted flexor tendon cords along bare wrist (no protruding sphere ball or floating wrist ring!)
   const wristBasis = new THREE.Group();
   wristBasis.position.copy(cuffMid);
   wristBasis.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), cuffAxis);
-  const ulna = sphere(0.015, mats.skin, side === 'left' ? -0.051 : 0.051, -cuffLen * 0.22, 0.012, 10);
-  ulna.scale.set(0.88, 1.32, 1.12);
-  wristBasis.add(ulna);
-  // Twin slight anatomical forearm tendon cords visible above the watch/bracelet
   [-0.015, 0.015].forEach((tx) => {
-    const tendon = cyl(0.0072, 0.006, cuffLen * 0.78, mats.skin, 10, 0, tx, 0, 0.047);
+    const tendon = cyl(0.0055, 0.0046, cuffLen * 0.68, mats.skin, 10, 0, tx, 0, 0.049);
     wristBasis.add(tendon);
   });
-  const stitchRing = torus(0.064, 0.0028, mats.stitching, 0, -cuffLen * 0.34, 0, Math.PI / 2, 0);
-  wristBasis.add(stitchRing);
   armGroup.add(wristBasis);
 
   // Left wrist = luminous TAC-OPS 300M tactical field watch; Right wrist = braided paracord bracelet!
   if (showWatch) {
     const { group: watch, secondHand } = buildTacticalWatch(mats);
-    const wPos = cuffStart.clone().lerp(sleeveStart, 0.54);
+    const wPos = cuffStart.clone().lerp(sleeveStart, 0.5);
     watch.position.copy(wPos);
     const wQuat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), cuffAxis);
     watch.quaternion.copy(wQuat);
@@ -699,18 +761,13 @@ function attachForearmToWrist(
     watchSecondHand = secondHand;
   } else {
     const paracord = buildParacordBracelet(mats);
-    const bPos = cuffStart.clone().lerp(sleeveStart, 0.54);
+    const bPos = cuffStart.clone().lerp(sleeveStart, 0.5);
     paracord.position.copy(bPos);
     paracord.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), cuffAxis);
     paracord.rotateZ(0.35);
     armGroup.add(paracord);
   }
 
-  // Deep AO shadow ring inside the rolled sleeve cuff opening
-  const cuffAO = torus(0.069, 0.0072, mats.darkBore, 0, 0, 0, 0, 0);
-  cuffAO.position.copy(sleeveStart);
-  cuffAO.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), cuffAxis);
-  armGroup.add(cuffAO);
   const skinAxis = cuffAxis;
 
   // Full muscular tapered ripstop tactical jacket sleeve curving smoothly back to deep shoulder anchor
@@ -719,27 +776,70 @@ function attachForearmToWrist(
     .lerp(shoulderPos, 0.42)
     .add(new THREE.Vector3(side === 'left' ? -0.065 : 0.065, -0.045, 0.02));
   const sleeveCurve = new THREE.CatmullRomCurve3([shoulderPos.clone(), elbowMid, sleeveStart]);
-  armGroup.add(buildTaperedForearmMesh(sleeveCurve, 0.128, 0.078, mats.sleeve, 26, 20));
+  armGroup.add(buildTaperedForearmMesh(sleeveCurve, 0.132, 0.08, mats.sleeve, 28, 22));
 
-  // Rolled double-hem jacket cuff rim + stitched button flap + subdued tactical Velcro patch + utility pen pocket seam!
+  // SEALED double-rolled combat-shirt cuff hem — 100% covers wrist entry so inside of sleeve NEVER shows!
   const hemGrp = new THREE.Group();
   hemGrp.position.copy(sleeveStart);
   hemGrp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), skinAxis);
-  hemGrp.add(cyl(0.084, 0.08, 0.038, mats.sleeve, 20, 0, 0, 0, 0));
-  hemGrp.add(torus(0.082, 0.0036, mats.stitching, 0, -0.015, 0, Math.PI / 2, 0));
-  hemGrp.add(torus(0.085, 0.0028, mats.stitching, 0, 0.014, 0, Math.PI / 2, 0));
-  // Gunmetal snap button on rolled sleeve cuff flap
-  hemGrp.add(cyl(0.0078, 0.0078, 0.008, mats.steelDark, 10, 0, side === 'left' ? -0.083 : 0.083, 0.002, 0.015));
-  hemGrp.children[hemGrp.children.length - 1].rotation.z = Math.PI / 2;
-  // Subtle pen/glowstick utility pocket flap seam on outer sleeve
   const pocketSign = side === 'left' ? -1 : 1;
-  hemGrp.add(rbox(0.01, 0.078, 0.042, mats.sleeve, pocketSign * 0.083, 0.068, -0.026, 0.0035, 1));
-  hemGrp.add(rbox(0.011, 0.0075, 0.046, mats.stitching, pocketSign * 0.084, 0.106, -0.026, 0.0012, 1));
-  // Subtle subdued chevron morale patch tucked onto outer upper sleeve face
-  const patch = new THREE.Mesh(new THREE.PlaneGeometry(0.068, 0.042), mats.patchFlag);
-  patch.position.set(pocketSign * 0.086, 0.145, 0.0);
+
+  // Closed inner cloth seal disc/liner hugging tightly around the bare wrist so no hollow tube gap exists
+  const innerSeal = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.08, 0.082, 0.028, 24, 1, false),
+    mats.sleeve
+  );
+  innerSeal.position.set(0, 0.008, 0);
+  hemGrp.add(innerSeal);
+
+  // Soft dark ribbed fabric inner cuff liner sealing right onto the skin
+  hemGrp.add(cyl(0.068, 0.072, 0.026, mats.rubber, 24, 0, 0, -0.012, 0));
+
+  // Thick folded double-roll ripstop outer fabric cuff + crisp twin coyote-tan top-stitching seams
+  hemGrp.add(cyl(0.088, 0.082, 0.048, mats.sleeve, 24, 0, 0, 0.008, 0));
+  hemGrp.add(cyl(0.092, 0.088, 0.022, mats.sleeve, 24, 0, 0, 0.026, 0));
+  hemGrp.add(torus(0.0835, 0.0022, mats.stitching, 0, -0.012, 0, Math.PI / 2, 0));
+  hemGrp.add(torus(0.0875, 0.0022, mats.stitching, 0, 0.016, 0, Math.PI / 2, 0));
+  hemGrp.add(torus(0.091, 0.002, mats.stitching, 0, 0.036, 0, Math.PI / 2, 0));
+
+  // Fabric adjustable Velcro cuff closure tab with bar-tack stitching & gunmetal snap button
+  const cuffTab = rbox(0.016, 0.036, 0.056, mats.sleeve, pocketSign * 0.084, 0.006, 0.018, 0.004, 2);
+  hemGrp.add(cuffTab);
+  hemGrp.add(rbox(0.018, 0.004, 0.052, mats.stitching, pocketSign * 0.085, 0.022, 0.018, 0.001, 1));
+  hemGrp.add(rbox(0.018, 0.004, 0.052, mats.stitching, pocketSign * 0.085, -0.01, 0.018, 0.001, 1));
+  hemGrp.add(cyl(0.0078, 0.0078, 0.008, mats.steelDark, 12, 0, pocketSign * 0.092, 0.006, 0.006));
+  hemGrp.children[hemGrp.children.length - 1].rotation.z = Math.PI / 2;
+
+  // Tailored reinforced Cordura seam strip running up outer sleeve
+  hemGrp.add(rbox(0.008, 0.24, 0.058, mats.olivePolymer, pocketSign * 0.084, 0.145, 0.022, 0.003, 1));
+  hemGrp.add(rbox(0.009, 0.236, 0.004, mats.stitching, pocketSign * 0.087, 0.145, 0.05, 0.001, 1));
+  hemGrp.add(rbox(0.009, 0.236, 0.004, mats.stitching, pocketSign * 0.087, 0.145, -0.006, 0.001, 1));
+
+  // Utility pen / chemlight sleeve pocket with stitched flap, zipper seam & matte black tactical pen clip
+  hemGrp.add(rbox(0.013, 0.092, 0.048, mats.sleeve, pocketSign * 0.088, 0.094, -0.032, 0.004, 2));
+  hemGrp.add(rbox(0.014, 0.018, 0.052, mats.sleeve, pocketSign * 0.09, 0.132, -0.032, 0.0035, 1));
+  hemGrp.add(rbox(0.015, 0.004, 0.052, mats.stitching, pocketSign * 0.091, 0.141, -0.032, 0.001, 1));
+  hemGrp.add(rbox(0.015, 0.004, 0.048, mats.stitching, pocketSign * 0.09, 0.051, -0.032, 0.001, 1));
+  hemGrp.add(cyl(0.0045, 0.0045, 0.05, mats.steelDark, 8, 0, pocketSign * 0.095, 0.126, -0.02));
+  // Tiny anodized pocket zipper track + hanging cord pull-tab
+  hemGrp.add(rbox(0.005, 0.072, 0.006, mats.steelDark, pocketSign * 0.094, 0.094, -0.054, 0.0015, 1));
+  hemGrp.add(rbox(0.006, 0.016, 0.008, mats.chrome, pocketSign * 0.097, 0.118, -0.055, 0.0015, 1));
+  // Subtle articulated sleeve drapery pleat folds tapering up upper forearm
+  [0.18, 0.255, 0.325].forEach((py, idx) => {
+    const pleat = torus(0.089 + idx * 0.007, 0.0045, mats.sleeve, 0, py, 0, Math.PI / 2, idx % 2 === 0 ? 0.08 : -0.06);
+    hemGrp.add(pleat);
+  });
+
+  // Crisp subdued tactical Velcro morale patch with stitched border tucked onto outer upper sleeve
+  const patchBack = rbox(0.008, 0.052, 0.078, mats.rubber, pocketSign * 0.09, 0.215, 0.0, 0.002, 1);
+  hemGrp.add(patchBack);
+  hemGrp.add(rbox(0.009, 0.055, 0.003, mats.stitching, pocketSign * 0.092, 0.215, 0.039, 0.0008, 1));
+  hemGrp.add(rbox(0.009, 0.055, 0.003, mats.stitching, pocketSign * 0.092, 0.215, -0.039, 0.0008, 1));
+  const patch = new THREE.Mesh(new THREE.PlaneGeometry(0.068, 0.044), mats.patchFlag);
+  patch.position.set(pocketSign * 0.095, 0.215, 0.0);
   patch.rotation.y = side === 'left' ? -Math.PI / 2 : Math.PI / 2;
   hemGrp.add(patch);
+
   armGroup.add(hemGrp);
 
   return watchSecondHand;
@@ -783,10 +883,20 @@ function addDorsalArmorDetail(
     parent.add(trim);
   });
 
-  // Main contoured carbon knuckle bridge + subtle brushed steel reinforcement strip + stitched seams
+  // Main contoured carbon knuckle bridge + cooling vent slots + brushed steel armor strip + 4 micro hex rivets + stitched seams
   parent.add(rbox(0.013, 0.116, 0.034, mats.carbonFiber, xSurface - sideSign * 0.001, yCenter, zKnuckle, 0.0058, 2));
   parent.add(rbox(0.005, 0.094, 0.008, mats.steelWorn, xSurface + sideSign * 0.0065, yCenter, zKnuckle + 0.003, 0.002, 1));
+  [-0.038, -0.012, 0.014, 0.04].forEach((vy) => {
+    parent.add(rbox(0.005, 0.008, 0.012, mats.darkBore, xSurface + sideSign * 0.0072, yCenter + vy, zKnuckle + 0.004, 0.0015, 1));
+  });
+  addHexScrew(parent, xSurface + sideSign * 0.008, yCenter + 0.048, zKnuckle + 0.003, mats, 'x', 0.0026);
+  addHexScrew(parent, xSurface + sideSign * 0.008, yCenter - 0.048, zKnuckle + 0.003, mats, 'x', 0.0026);
+  // Leather expansion gusset ribs just behind knuckle shell tapering toward wrist cuff
+  [0.018, 0.032, 0.046].forEach((dz) => {
+    parent.add(rbox(0.007, 0.102, 0.006, mats.rubber, xSurface + sideSign * 0.0025, yCenter, zKnuckle + dz, 0.002, 1));
+  });
   parent.add(rbox(0.0045, 0.106, 0.004, mats.stitching, xSurface + sideSign * 0.0055, yCenter, zWrist - 0.016, 0.0012, 1));
+  parent.add(rbox(0.0045, 0.106, 0.004, mats.stitching, xSurface + sideSign * 0.0055, yCenter, zWrist - 0.024, 0.0012, 1));
 }
 
 /**
@@ -1326,9 +1436,12 @@ function addHollowMuzzle(
   y: number,
   z: number
 ) {
-  parent.add(cyl(outerR, outerR, len, metalMat, 22, Math.PI / 2, x, y, z));
-  parent.add(cyl(innerR, innerR, 0.016, boreMat, 16, Math.PI / 2, x, y, z - len * 0.5 + 0.004));
+  parent.add(cyl(outerR, outerR, len, metalMat, 24, Math.PI / 2, x, y, z));
+  parent.add(cyl(innerR, innerR, 0.022, boreMat, 18, Math.PI / 2, x, y, z - len * 0.5 + 0.006));
+  // Recessed crown lip + stepped precision muzzle bevel + thread collar band
   parent.add(torus((outerR + innerR) * 0.5, (outerR - innerR) * 0.45, metalMat, x, y, z - len * 0.5, 0, 0));
+  parent.add(torus(innerR * 1.12, (outerR - innerR) * 0.14, boreMat, x, y, z - len * 0.5 + 0.002, 0, 0));
+  parent.add(torus(outerR * 1.04, 0.0022, metalMat, x, y, z - len * 0.28, 0, 0));
   parent.add(torus(outerR * 1.03, 0.0032, boreMat, x, y, z + len * 0.48, 0, 0));
 }
 
@@ -1519,6 +1632,16 @@ export function buildWeaponRig3D(weaponId: PvpWeaponId, mats: GunMaterialLib): W
     }
     gunBody.add(cyl(0.0068, 0.0068, 0.014, mats.gripCheckered, 12, Math.PI / 2, -0.033, -0.048, -0.032));
     gunBody.add(rbox(0.006, 0.008, 0.024, mats.chrome, -0.034, -0.012, -0.062, 0.0015, 1));
+    // Machined pistol trigger safety blade, fiber-optic front sight glow rod, rear anti-glare serrations,
+    // magwell bevel screws, recoil guide-rod bushing & ambidextrous slide wing ribs
+    slide.add(rbox(0.005, 0.005, 0.018, mats.fiberAmber, 0, 0.111, -0.3, 0.001, 1));
+    [-0.018, 0.018].forEach((rx) => {
+      slide.add(rbox(0.012, 0.004, 0.004, mats.chrome, rx, 0.106, 0.028, 0.001, 1));
+    });
+    slide.add(torus(0.0115, 0.0022, mats.chrome, 0, 0.024, -0.33, 0, 0));
+    gunBody.add(cyl(0.004, 0.004, 0.072, mats.steelWorn, 8, Math.PI / 2, 0, -0.032, -0.068));
+    addHexScrew(gunBody, -0.034, -0.178, 0.046, mats, 'x', 0.0032);
+    addHexScrew(gunBody, 0.034, -0.178, 0.046, mats, 'x', 0.0032);
 
     gunBody.add(slide);
     slideOrBolt = slide;
@@ -1691,6 +1814,19 @@ export function buildWeaponRig3D(weaponId: PvpWeaponId, mats: GunMaterialLib): W
       gunBody.add(torus(0.0256, 0.0018, mats.steelDark, 0, 0.032, -0.46 - i * 0.032, 0, 0));
     }
     gunBody.add(rbox(0.014, 0.026, 0.024, mats.steelWorn, -0.052, 0.024, -0.3, 0.003, 1));
+    // MP5 handguard finger-stop nub, symmetric right-side pictographic selector dots, steel takedown push-pins & endcap rivets
+    gunBody.add(rbox(0.026, 0.022, 0.024, mats.polymer, 0, -0.038, -0.428, 0.004, 1));
+    gunBody.add(sphere(0.0048, mats.safetyRed, 0.036, -0.012, -0.032, 8));
+    gunBody.add(sphere(0.0048, mats.whiteDot, 0.036, -0.012, -0.012, 8));
+    gunBody.add(cyl(0.0068, 0.0068, 0.1, mats.chrome, 10, Math.PI / 2, 0, -0.034, -0.118));
+    gunBody.add(cyl(0.0068, 0.0068, 0.1, mats.chrome, 10, Math.PI / 2, 0, -0.022, 0.072));
+    // Triple-lug quick-detach suppressor lugs around muzzle collar
+    for (let i = 0; i < 3; i++) {
+      const la = (i / 3) * Math.PI * 2;
+      gunBody.add(
+        rbox(0.008, 0.008, 0.014, mats.steelWorn, Math.cos(la) * 0.024, 0.032 + Math.sin(la) * 0.024, -0.605, 0.002, 1)
+      );
+    }
 
     muzzleTip.position.set(0, 0.032, -0.68);
     ejectionPort.position.set(0.06, 0.042, -0.14);
@@ -1858,6 +1994,18 @@ export function buildWeaponRig3D(weaponId: PvpWeaponId, mats: GunMaterialLib): W
     for (let i = 0; i < 4; i++) {
       gunBody.add(rbox(0.03, 0.002, 0.003, mats.chrome, 0, 0.121, -0.305 - i * 0.015, 0.0005, 1));
     }
+    // Signature AKM angled slant muzzle brake lip + front sight detent pin + dust-cover recoil guide button + side-rail lightening cuts
+    const slantLip = rbox(0.044, 0.008, 0.024, mats.steelHeatBlued, 0, 0.006, -1.002, 0.002, 1);
+    slantLip.rotation.x = 0.52;
+    gunBody.add(slantLip);
+    gunBody.add(cyl(0.0042, 0.0042, 0.022, mats.chrome, 8, Math.PI / 2, 0, 0.038, -0.892));
+    gunBody.add(rbox(0.018, 0.014, 0.022, mats.steelWorn, 0, 0.056, 0.122, 0.003, 1));
+    [-0.046, 0.01].forEach((dz) => {
+      gunBody.add(rbox(0.006, 0.018, 0.032, mats.darkBore, -0.049, 0.0, dz, 0.001, 1));
+    });
+    // Laminated lower handguard brass/steel retainer ferrule band & grip checkering strip
+    gunBody.add(rbox(0.082, 0.016, 0.012, mats.steelWorn, 0, -0.01, -0.34, 0.002, 1));
+    gunBody.add(rbox(0.055, 0.088, 0.042, mats.gripCheckered, 0, -0.118, 0.044, 0.004, 1));
 
     muzzleTip.position.set(0, 0.018, -1.015);
     ejectionPort.position.set(0.056, 0.052, -0.16);
@@ -1978,6 +2126,18 @@ export function buildWeaponRig3D(weaponId: PvpWeaponId, mats: GunMaterialLib): W
     for (let i = 0; i < 4; i++) {
       gunBody.add(rbox(0.068, 0.006, 0.008, mats.darkBore, 0, -0.08 - i * 0.026, 0.514, 0.001, 1));
     }
+    // Wrap-around heat-shield clamp bands + twin chrome clamp screws + anodized shell-carrier retention rail + brass bead backup sight
+    [-0.36, -0.66].forEach((cz) => {
+      gunBody.add(torus(0.0345, 0.0034, mats.steelDark, 0, 0.06, cz, 0, 0));
+      addHexScrew(gunBody, -0.038, 0.06, cz, mats, 'x', 0.0032);
+      addHexScrew(gunBody, 0.038, 0.06, cz, mats, 'x', 0.0032);
+    });
+    gunBody.add(rbox(0.012, 0.01, 0.282, mats.steelWorn, -0.059, 0.004, -0.148, 0.002, 1));
+    gunBody.add(rbox(0.012, 0.01, 0.282, mats.steelWorn, -0.059, 0.028, -0.148, 0.002, 1));
+    gunBody.add(sphere(0.0048, mats.brass, 0, 0.098, -0.945, 8));
+    // Mag tube sling swivel stud & action bar cross-release button
+    gunBody.add(cyl(0.0055, 0.0055, 0.018, mats.steelWorn, 8, 0, 0, -0.044, -0.845));
+    gunBody.add(cyl(0.0065, 0.0065, 0.012, mats.chrome, 10, Math.PI / 2, -0.046, -0.042, 0.045));
     pumpForend = pump;
     slideOrBolt = pump;
     slideKickDist = 0.115;
@@ -2125,6 +2285,24 @@ export function buildWeaponRig3D(weaponId: PvpWeaponId, mats: GunMaterialLib): W
     addHexScrew(gunBody, -0.068, -0.022, -0.24, mats, 'x', 0.0048);
     // Flip-up shoulder strap plate + rear hinge latch frame
     gunBody.add(rbox(0.076, 0.016, 0.145, mats.steelWorn, 0, 0.058, 0.36, 0.003, 1));
+    // Visible chrome gas piston cylinder, multi-position gas regulator knob, slotted birdcage flash hider, rear windage sight wings & buttstock buffer collar
+    gunBody.add(cyl(0.014, 0.014, 0.28, mats.chrome, 12, Math.PI / 2, 0, -0.028, -0.58));
+    gunBody.add(cyl(0.02, 0.02, 0.036, mats.gripCheckered, 14, Math.PI / 2, 0, -0.028, -0.74));
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      gunBody.add(
+        rbox(0.006, 0.006, 0.044, mats.darkBore, Math.cos(a) * 0.026, 0.03 + Math.sin(a) * 0.026, -0.975, 0.001, 1)
+      );
+    }
+    gunBody.add(rbox(0.01, 0.042, 0.032, mats.steelDark, -0.032, 0.128, 0.068, 0.002, 1));
+    gunBody.add(rbox(0.01, 0.042, 0.032, mats.steelDark, 0.032, 0.128, 0.068, 0.002, 1));
+    gunBody.add(cyl(0.014, 0.014, 0.022, mats.turretDial, 14, Math.PI / 2, 0.042, 0.122, 0.068));
+    gunBody.add(cyl(0.028, 0.032, 0.046, mats.steelWorn, 14, Math.PI / 2, 0, 0.012, 0.118));
+    // Bipod leg notch detent rings
+    [-0.58, -0.64, -0.7].forEach((bz) => {
+      gunBody.add(torus(0.0125, 0.0018, mats.darkBore, -0.044, -0.056, bz, 0, 0));
+      gunBody.add(torus(0.0125, 0.0018, mats.darkBore, 0.044, -0.056, bz, 0, 0));
+    });
 
     muzzleTip.position.set(0, 0.03, -1.015);
     ejectionPort.position.set(0.076, 0.035, -0.18);
@@ -2284,10 +2462,21 @@ export function buildWeaponRig3D(weaponId: PvpWeaponId, mats: GunMaterialLib): W
     const parallax = cyl(0.02, 0.02, 0.032, mats.turretDial, 22, Math.PI / 2, -0.058, 0.155, -0.12);
     parallax.rotation.z = Math.PI / 2;
     scopeGroup.add(parallax);
-    // Knurled objective sunshade extension ring, honeycomb flash-kill rim & zero-stop steel collar
+    // Knurled objective sunshade extension ring, honeycomb flash-kill rim, twin 4-screw scope ring clamps & zero-stop steel collar
     scopeGroup.add(torus(0.0615, 0.0045, mats.gripCheckered, 0, 0.155, -0.398, 0, 0));
     scopeGroup.add(torus(0.056, 0.0022, mats.steelDark, 0, 0.155, -0.402, 0, 0));
     scopeGroup.add(torus(0.0228, 0.0032, mats.chrome, 0, 0.204, -0.12, Math.PI / 2, 0));
+    [-0.24, -0.08].forEach((rz) => {
+      [-0.032, 0.032].forEach((sx) => {
+        addHexScrew(scopeGroup, sx, 0.198, rz - 0.009, mats, 'y', 0.0032);
+        addHexScrew(scopeGroup, sx, 0.198, rz + 0.009, mats, 'y', 0.0032);
+      });
+    });
+    // Machined front-objective glare honeycomb grid ribs
+    for (let g = -2; g <= 2; g++) {
+      scopeGroup.add(rbox(0.098, 0.002, 0.004, mats.darkBore, 0, 0.155 + g * 0.018, -0.399, 0.0005, 1));
+      scopeGroup.add(rbox(0.002, 0.098, 0.004, mats.darkBore, g * 0.018, 0.155, -0.399, 0.0005, 1));
+    }
     gunBody.add(scopeGroup);
 
     // Fluted chrome bolt body + PIVOTING bolt handle (lifts up 62° → pulls back → pushes forward → locks down!)
@@ -2300,7 +2489,9 @@ export function buildWeaponRig3D(weaponId: PvpWeaponId, mats: GunMaterialLib): W
       const fa = (i / 4) * Math.PI * 2;
       bPivot.add(cyl(0.0028, 0.0028, 0.09, mats.darkBore, 6, Math.PI / 2, Math.cos(fa) * 0.0185, Math.sin(fa) * 0.0185, 0));
     }
-    bPivot.add(sphere(0.0052, mats.safetyRed, 0, 0.004, 0.058, 8));
+    // Bolt shroud collar + glowing red cocked-indicator firing pin protruding aft
+    bPivot.add(cyl(0.021, 0.021, 0.022, mats.steelDark, 14, Math.PI / 2, 0, 0, 0.056));
+    bPivot.add(sphere(0.0056, mats.safetyRed, 0, 0.004, 0.068, 8));
     const boltShaft = cyl(0.0095, 0.0095, 0.082, mats.chrome, 12, 0, 0.044, -0.006, 0.04);
     boltShaft.rotation.z = -1.12;
     bPivot.add(boltShaft);
@@ -2326,8 +2517,17 @@ export function buildWeaponRig3D(weaponId: PvpWeaponId, mats: GunMaterialLib): W
     snTip.position.set(0, -0.035, -0.238);
     mag.add(markRound(snTip));
     mag.add(rbox(0.068, 0.02, 0.132, mats.rubber, 0, -0.2, -0.22, 0.004, 2));
+    // Machined floorplate release latch & stamped side stiffening ribs on precision box mag
+    mag.add(rbox(0.066, 0.012, 0.02, mats.steelWorn, 0, -0.105, -0.22, 0.002, 1));
+    mag.add(rbox(0.066, 0.012, 0.02, mats.steelWorn, 0, -0.155, -0.22, 0.002, 1));
     gunBody.add(mag);
     magazine = mag;
+
+    // Symmetric left cheekpiece thumbwheels & heavy barrel nut recoil lug flange
+    gunBody.add(cyl(0.014, 0.014, 0.022, mats.gripCheckered, 12, Math.PI / 2, -0.052, 0.02, 0.18));
+    gunBody.add(cyl(0.014, 0.014, 0.022, mats.gripCheckered, 12, Math.PI / 2, -0.052, 0.02, 0.28));
+    gunBody.add(cyl(0.032, 0.032, 0.024, mats.steelWorn, 18, Math.PI / 2, 0, 0.022, -0.49));
+    gunBody.add(rbox(0.026, 0.018, 0.016, mats.chrome, 0, -0.088, -0.154, 0.002, 1));
 
     muzzleTip.position.set(0, 0.022, -1.16);
     ejectionPort.position.set(0.064, 0.036, -0.12);
