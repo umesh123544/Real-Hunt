@@ -27,8 +27,6 @@ import {
 } from '../lib/storage';
 import { soundEngine } from '../lib/audio';
 import {
-  BloodBurst,
-  BloodSplatterLayer,
   BulletTracersLayer,
   SelfBloodOverlay,
   ShellEject,
@@ -36,9 +34,9 @@ import {
   WeaponArmoryModal,
 } from './PvpCombatVfx';
 import { SideZoomSlider, SniperScopeOverlay } from './PvpScopeOverlay';
-import { FirstPersonGunHand } from './FirstPersonGunHand';
+import { ActiveThrowHandAnim, FirstPersonGunHand } from './FirstPersonGunHand';
 import { MatchOutcomeBanner, MatchOutcomeOverlay } from './MatchOutcomeBanner';
-import { Zombie3dLayer } from './Zombie3dLayer';
+import { Zombie3dLayer, ZombieBloodImpact, ZombieScreenBox } from './Zombie3dLayer';
 import {
   ActiveFragExplosion,
   ActiveSmokeCloud,
@@ -50,8 +48,11 @@ import {
   SMOKE_CLOUD_DURATION_MS,
   SMOKE_FLIGHT_MS,
   THROW_COOLDOWN_MS,
+  ThrowAimPreview,
   ThrowableButtons,
+  ThrowableKind,
   ThrowablesVfxLayer,
+  projectWorldPctToScreenPct,
 } from './ThrowablesLayer';
 import {
   BossDefinition,
@@ -195,6 +196,44 @@ function makeBossZombie(id: number, boss: BossDefinition): ZombieEntity {
   };
 }
 
+function zombieDepthCurve(z: number): number {
+  const cz = Math.max(0.05, Math.min(1.0, z));
+  return Math.pow(cz, 1.9) * 0.72 + cz * 0.28;
+}
+
+function getGroundYPctForZ(depthZ: number, vh: number): number {
+  const dc = zombieDepthCurve(depthZ);
+  const ds = 0.045 + dc * 1.54;
+  // Matches standing zombie yBasePct (~47%) + perspective drop + feet offset
+  const centerYPct = 47 + dc * 14;
+  const feetOffsetPct = ((100 * ds) / Math.max(280, vh)) * 100;
+  return Math.max(49, Math.min(77, centerYPct + feetOffsetPct));
+}
+
+function getWorldVisualScaleForZ(depthZ: number, minScale = 0.36, maxScale = 1.02): number {
+  const dc = zombieDepthCurve(depthZ);
+  const ds = 0.045 + dc * 1.54;
+  return Math.max(minScale, Math.min(maxScale, 0.22 + ds * 0.9));
+}
+
+function screenPctToWorldPct(
+  screenXPct: number,
+  screenYPct: number,
+  vw: number,
+  vh: number,
+  digitalScale: number,
+  panX: number,
+  panY: number
+): { xPct: number; yPct: number } {
+  const safeVw = Math.max(1, vw);
+  const safeVh = Math.max(1, vh);
+  const sx = (screenXPct / 100) * safeVw;
+  const sy = (screenYPct / 100) * safeVh;
+  const wx = (sx - panX - safeVw / 2) / Math.max(0.5, digitalScale) + safeVw / 2;
+  const wy = (sy - panY - safeVh / 2) / Math.max(0.5, digitalScale) + safeVh / 2;
+  return { xPct: (wx / safeVw) * 100, yPct: (wy / safeVh) * 100 };
+}
+
 function getZombieScreenBox(
   zombie: ZombieEntity,
   nowMs: number,
@@ -204,9 +243,13 @@ function getZombieScreenBox(
   panX: number,
   panY: number
 ) {
+  const runRaw = Math.max(0, Math.min(1, (zombie.z - 0.28) / 0.34));
+  const runBlend = runRaw * runRaw * (3 - 2 * runRaw);
+  const swayRate = (zombie.kind === 'runner' ? 1.8 : zombie.kind === 'crawler' ? 1.25 : zombie.isBoss ? 0.85 : 1) * (0.72 + runBlend * 0.72);
   const sway =
-    Math.sin(nowMs * 0.0028 * (zombie.kind === 'runner' ? 1.8 : zombie.kind === 'crawler' ? 1.25 : zombie.isBoss ? 0.85 : 1) + zombie.swayPhase) *
-    zombie.swayAmp;
+    Math.sin(nowMs * 0.0028 * swayRate + zombie.swayPhase) *
+    zombie.swayAmp *
+    (0.85 + runBlend * 0.35);
   // Steep perspective growth curve so zombies start tiny far on the horizon and loom huge up close
   const depthCurve = Math.pow(Math.max(0, zombie.z), 1.9) * 0.72 + zombie.z * 0.28;
   const depthScale = 0.045 + depthCurve * 1.54;
@@ -380,8 +423,25 @@ export function ZombieBattleScreen({
   const [flights, setFlights] = useState<ActiveThrowableFlight[]>([]);
   const [explosions, setExplosions] = useState<ActiveFragExplosion[]>([]);
   const [smokes, setSmokes] = useState<ActiveSmokeCloud[]>([]);
+  const [activeThrow, setActiveThrow] = useState<ActiveThrowHandAnim | null>(null);
+  const [throwPreview, setThrowPreview] = useState<ThrowAimPreview | null>(null);
+  const [holdingThrow, setHoldingThrow] = useState<ThrowableKind | null>(null);
+  const activeThrowRef = useRef<ActiveThrowHandAnim | null>(null);
+  const holdingThrowRef = useRef<ThrowableKind | null>(null);
+  const throwPreviewRef = useRef<ThrowAimPreview | null>(null);
+  const throwTargetRef = useRef<{
+    kind: ThrowableKind;
+    handFromX: number;
+    handFromY: number;
+    landX: number;
+    landY: number;
+    visualScale: number;
+    arcPeakPct: number;
+    bounceX: number;
+    bounceY: number;
+  } | null>(null);
 
-  const [bloodBursts, setBloodBursts] = useState<BloodBurst[]>([]);
+  const bloodImpactsRef = useRef<ZombieBloodImpact[]>([]);
   const [tracers, setTracers] = useState<TracerBurst[]>([]);
   const [shells, setShells] = useState<ShellEject[]>([]);
   const [pops, setPops] = useState<FloatingPop[]>([]);
@@ -670,32 +730,27 @@ export function ZombieBattleScreen({
     }, 780);
   }, []);
 
-  const spawnBloodBurst = useCallback(
+  const spawnZombieBlood = useCallback(
     (
-      xPct: number,
-      yPct: number,
-      crit: boolean,
-      weaponId: PvpWeaponId,
-      tone: 'crimson' | 'toxic' = 'crimson',
-      chunks = false
+      zombieId: number,
+      localX: number,
+      localY: number,
+      isHead: boolean,
+      isKill: boolean,
+      isBoss: boolean,
+      power: number,
+      tone: 'crimson' | 'toxic' = 'crimson'
     ) => {
-      const id = vfxIdRef.current++;
-      const burst: BloodBurst = {
-        id,
-        xPct,
-        yPct,
-        crit,
-        scale: crit ? 1.24 : chunks ? 1.12 : 0.96 + Math.random() * 0.22,
-        rotation: Math.random() * 360,
-        weaponId,
+      bloodImpactsRef.current.push({
+        zombieId,
+        localX,
+        localY,
+        isHead,
+        isKill,
+        isBoss,
         tone,
-        chunks,
-      };
-      setBloodBursts((prev) => [...prev.slice(-10), burst]);
-      const lifeMs = weaponId === 'sniper' || weaponId === 'm24' || weaponId === 'shotgun' || chunks ? 2000 : 1320;
-      window.setTimeout(() => {
-        setBloodBursts((prev) => prev.filter((b) => b.id !== id));
-      }, lifeMs);
+        power,
+      });
     },
     []
   );
@@ -774,6 +829,13 @@ export function ZombieBattleScreen({
       setFlights([]);
       setExplosions([]);
       setSmokes([]);
+      setActiveThrow(null);
+      setThrowPreview(null);
+      setHoldingThrow(null);
+      activeThrowRef.current = null;
+      holdingThrowRef.current = null;
+      throwPreviewRef.current = null;
+      throwTargetRef.current = null;
       smokesRef.current = [];
       if (!keepHp) {
         worldPanRef.current = { x: 0, y: 0 };
@@ -926,14 +988,49 @@ export function ZombieBattleScreen({
             const zxPct = (box.centerX / vwNow) * 100;
             const zyPct = ((box.top + box.height * 0.5) / vhNow) * 100;
             for (const s of activeSmokes) {
-              if (Math.hypot(zxPct - s.xPct, zyPct - s.yPct) <= s.radiusPct) {
+              const sProj = s.worldAnchored
+                ? projectWorldPctToScreenPct(
+                    s.xPct,
+                    s.yPct,
+                    vwNow,
+                    vhNow,
+                    digitalScaleRef.current,
+                    worldPanRef.current.x,
+                    worldPanRef.current.y
+                  )
+                : { xPct: s.xPct, yPct: s.yPct };
+              if (Math.hypot(zxPct - sProj.xPct, zyPct - sProj.yPct) <= s.radiusPct) {
                 inSmoke = true;
                 break;
               }
             }
           }
 
-          z.z = Math.min(1, z.z + z.speed * (inSmoke ? 0.28 : 1) * dtSec);
+          // Zombies walk slowly from afar first, then accelerate into a fast sprint as they close in!
+          const runRaw = Math.max(0, Math.min(1, (z.z - 0.28) / 0.34));
+          const runBlend = runRaw * runRaw * (3 - 2 * runRaw);
+          const walkMult =
+            z.kind === 'runner'
+              ? 0.56
+              : z.kind === 'crawler'
+              ? 0.5
+              : z.kind === 'bloater' || z.kind === 'brute'
+              ? 0.48
+              : 0.44;
+          const sprintMult =
+            z.kind === 'runner'
+              ? 2.48
+              : z.kind === 'crawler'
+              ? 1.98
+              : z.kind === 'bloater'
+              ? 1.56
+              : z.kind === 'brute'
+              ? 1.72
+              : z.isBoss
+              ? 1.65
+              : 2.22;
+          const paceMult = walkMult + (sprintMult - walkMult) * runBlend;
+          z.z = Math.min(1, z.z + z.speed * paceMult * (inSmoke ? 0.28 : 1) * dtSec);
           if (!inSmoke && z.z >= 0.96 && nowMs - z.lastAttackMs >= z.attackCooldownMs) {
             z.lastAttackMs = nowMs;
             dmgTaken += z.attackDmg;
@@ -1185,7 +1282,7 @@ export function ZombieBattleScreen({
 
   const handleFire = useCallback(() => {
     if (cameraState !== 'live' || runPhaseRef.current !== 'playing' || armoryOpenRef.current) return;
-    if (reloadingRef.current) return;
+    if (reloadingRef.current || activeThrowRef.current) return;
 
     const w = PVP_WEAPONS[selectedWeaponRef.current];
     const now = Date.now();
@@ -1222,6 +1319,7 @@ export function ZombieBattleScreen({
       .sort((a, b) => b.z - a.z);
 
     let hitTarget: ZombieEntity | null = null;
+    let hitBox: ZombieScreenBox | null = null;
     let isCrit = false;
 
     for (const z of candidates) {
@@ -1235,6 +1333,7 @@ export function ZombieBattleScreen({
         pxY <= box.top + box.height + tol * 0.4;
       if (inHead || inBody) {
         hitTarget = z;
+        hitBox = box;
         isCrit = inHead;
         break;
       }
@@ -1259,39 +1358,52 @@ export function ZombieBattleScreen({
         window.setTimeout(() => soundEngine.playZombieSound(targetKind, isKill ? 'death' : 'hit'), 70);
       }
 
-      // Detailed multi-layered blood / toxic bile & flying gore chunks
-      spawnBloodBurst(shotX, shotY, isCrit || isBoss, w.id, primaryTone, isCrit || isKill || isBoss);
+      // Real 3D blood & gore spraying directly from the exact hit point on the zombie's body!
+      const hitLocalX = hitBox
+        ? Math.max(-0.34, Math.min(0.34, (pxX - hitBox.centerX) / Math.max(1, hitBox.width)))
+        : 0;
+      const hitLocalY = hitBox
+        ? Math.max(-0.38, Math.min(0.42, (hitBox.centerY - pxY) / Math.max(1, hitBox.height)))
+        : isCrit
+        ? 0.28
+        : 0.04;
+      const weaponPower =
+        w.id === 'sniper' || w.id === 'm24'
+          ? 1.9
+          : w.id === 'shotgun'
+          ? 1.78
+          : w.id === 'rifle' || w.id === 'lmg'
+          ? 1.28
+          : 1.0;
+
+      spawnZombieBlood(hitTarget.id, hitLocalX, hitLocalY, isCrit, isKill, isBoss, weaponPower, primaryTone);
 
       if (w.id === 'shotgun') {
+        const zId = hitTarget.id;
         window.setTimeout(() => {
-          spawnBloodBurst(
-            shotX + (Math.random() - 0.5) * 14,
-            shotY + (Math.random() - 0.5) * 11,
+          spawnZombieBlood(
+            zId,
+            Math.max(-0.34, Math.min(0.34, hitLocalX + (Math.random() - 0.5) * 0.28)),
+            Math.max(-0.38, Math.min(0.42, hitLocalY + (Math.random() - 0.5) * 0.24)),
             false,
-            'pistol',
-            primaryTone,
-            true
+            isKill,
+            isBoss,
+            1.3,
+            primaryTone
           );
-        }, 28);
-        window.setTimeout(() => {
-          spawnBloodBurst(
-            shotX + (Math.random() - 0.5) * 16,
-            shotY + (Math.random() - 0.5) * 12,
-            false,
-            'smg',
-            primaryTone,
-            false
-          );
-        }, 62);
+        }, 32);
       } else if (w.id === 'sniper' || w.id === 'm24') {
+        const zId = hitTarget.id;
         window.setTimeout(() => {
-          spawnBloodBurst(
-            shotX + (Math.random() > 0.5 ? 6 : -6),
-            shotY + (Math.random() - 0.5) * 5,
+          spawnZombieBlood(
+            zId,
+            hitLocalX + (Math.random() > 0.5 ? 0.06 : -0.06),
+            hitLocalY + (Math.random() - 0.5) * 0.06,
             isCrit,
-            'rifle',
-            primaryTone,
-            true
+            isKill,
+            isBoss,
+            1.5,
+            primaryTone
           );
         }, 42);
       }
@@ -1312,42 +1424,37 @@ export function ZombieBattleScreen({
           clearTargetLock();
         }
 
-        // Extra visceral kill explosion burst (COLOSSAL multi-explosion for Bosses!)
+        // Extra visceral 3D body-burst explosion on kill / boss kill
+        const zId = hitTarget.id;
         if (isBoss) {
           triggerShake();
-          for (let ex = 0; ex < 4; ex++) {
+          for (let ex = 0; ex < 3; ex++) {
             window.setTimeout(() => {
-              spawnBloodBurst(
-                shotX + (Math.random() - 0.5) * 20,
-                shotY + (Math.random() - 0.5) * 18,
+              spawnZombieBlood(
+                zId,
+                (Math.random() - 0.5) * 0.34,
+                (Math.random() - 0.5) * 0.36,
                 true,
-                'sniper',
-                ex % 2 === 0 ? primaryTone : 'crimson',
-                true
+                true,
+                true,
+                2.0,
+                ex % 2 === 0 ? primaryTone : 'crimson'
               );
-            }, ex * 95);
+            }, ex * 85);
           }
         } else {
           window.setTimeout(() => {
-            spawnBloodBurst(
-              shotX + (Math.random() - 0.5) * 5,
-              shotY + (Math.random() - 0.5) * 4,
+            spawnZombieBlood(
+              zId,
+              hitLocalX,
+              hitLocalY,
+              isCrit,
               true,
-              isBloater ? 'sniper' : w.id,
-              isBloater ? 'toxic' : 'crimson',
-              true
+              false,
+              isBloater ? 2.0 : weaponPower + 0.3,
+              isBloater ? 'toxic' : 'crimson'
             );
-            if (isBloater) {
-              spawnBloodBurst(
-                shotX + (Math.random() - 0.5) * 10,
-                shotY + (Math.random() - 0.5) * 8,
-                false,
-                'shotgun',
-                'crimson',
-                true
-              );
-            }
-          }, 55);
+          }, 50);
         }
 
         const reward = hitTarget.coinReward + (isCrit ? 10 : 0);
@@ -1392,7 +1499,7 @@ export function ZombieBattleScreen({
     digitalScale,
     pushPop,
     settings.vibrationEnabled,
-    spawnBloodBurst,
+    spawnZombieBlood,
     spawnShotPulse,
     stopAutoFire,
     triggerHeadshotBanner,
@@ -1405,18 +1512,25 @@ export function ZombieBattleScreen({
     handleFireRef.current = handleFire;
   }, [handleFire]);
 
-  // Frag Bomb splash detonation across all zombies & bosses near target
+  // Frag Bomb splash detonation anchored directly on the exact ground landing spot
   const detonateFrag = useCallback(
-    (blastXPct: number, blastYPct: number) => {
+    (worldXPct: number, worldYPct: number, depthScale: number) => {
       if (runPhaseRef.current !== 'playing') return;
       const expId = vfxIdRef.current++;
       setExplosions((prev) => [
         ...prev.slice(-2),
-        { id: expId, xPct: blastXPct, yPct: blastYPct, startedAtMs: Date.now() },
+        {
+          id: expId,
+          xPct: worldXPct,
+          yPct: worldYPct,
+          startedAtMs: Date.now(),
+          worldAnchored: true,
+          depthScale,
+        },
       ]);
       const rmTimer = window.setTimeout(() => {
         setExplosions((prev) => prev.filter((ex) => ex.id !== expId));
-      }, 1250);
+      }, 2550);
       throwTimersRef.current.push(rmTimer);
 
       soundEngine.playFragExplosion();
@@ -1428,15 +1542,28 @@ export function ZombieBattleScreen({
       const now = Date.now();
       const vwNow = Math.max(1, window.innerWidth);
       const vhNow = Math.max(1, window.innerHeight);
-      const BLAST_RADIUS_PCT = 30;
+      const blastScreen = projectWorldPctToScreenPct(
+        worldXPct,
+        worldYPct,
+        vwNow,
+        vhNow,
+        digitalScaleRef.current,
+        worldPanRef.current.x,
+        worldPanRef.current.y
+      );
+      const BLAST_RADIUS_PCT = 26 + depthScale * 10;
       let hitCount = 0;
 
       for (const z of zombiesRef.current) {
         if (z.dying) continue;
         const box = getZombieScreenBox(z, now, vwNow, vhNow, digitalScaleRef.current, worldPanRef.current.x, worldPanRef.current.y);
         const zxPct = (box.centerX / vwNow) * 100;
-        const zyPct = ((box.top + box.height * 0.5) / vhNow) * 100;
-        const dist = Math.hypot(zxPct - blastXPct, zyPct - blastYPct);
+        const zyFeetPct = ((box.top + box.height * 0.82) / vhNow) * 100;
+        const zyCenterPct = ((box.top + box.height * 0.5) / vhNow) * 100;
+        const dist = Math.min(
+          Math.hypot(zxPct - blastScreen.xPct, zyFeetPct - blastScreen.yPct),
+          Math.hypot(zxPct - blastScreen.xPct, zyCenterPct - blastScreen.yPct)
+        );
         if (dist > BLAST_RADIUS_PCT) continue;
 
         hitCount += 1;
@@ -1449,7 +1576,7 @@ export function ZombieBattleScreen({
 
         const primaryTone: 'crimson' | 'toxic' =
           z.kind === 'bloater' || z.bossVariant === 'venom_titan' ? 'toxic' : 'crimson';
-        spawnBloodBurst(zxPct, zyPct, true, 'shotgun', primaryTone, true);
+        spawnZombieBlood(z.id, 0, 0.04, true, z.hp <= 0, Boolean(z.isBoss), 1.95, primaryTone);
 
         if (z.hp <= 0) {
           z.dying = true;
@@ -1462,7 +1589,7 @@ export function ZombieBattleScreen({
             z.isBoss ? `BOOM! BOSS +${reward}` : `BOOM +${reward}`,
             '#FFD066',
             zxPct,
-            Math.max(14, zyPct - 6)
+            Math.max(14, zyCenterPct - 6)
           );
           if (z.isBoss && z.bossVariant) {
             soundEngine.playBossSound(z.bossVariant, 'death');
@@ -1470,7 +1597,7 @@ export function ZombieBattleScreen({
             soundEngine.playZombieSound(z.kind, 'death');
           }
         } else {
-          pushPop(`-${dmg}`, '#FB923C', zxPct, Math.max(14, zyPct - 5));
+          pushPop(`-${dmg}`, '#FB923C', zxPct, Math.max(14, zyCenterPct - 5));
         }
       }
 
@@ -1480,101 +1607,298 @@ export function ZombieBattleScreen({
         setZombies(zombiesRef.current.map((z) => ({ ...z })));
       }
     },
-    [pushPop, settings.vibrationEnabled, spawnBloodBurst, triggerShake]
+    [pushPop, settings.vibrationEnabled, spawnZombieBlood, triggerShake]
   );
 
-  const handleThrowFrag = useCallback(() => {
-    if (cameraState !== 'live' || runPhaseRef.current !== 'playing' || armoryOpenRef.current) return;
-    if (fragCount <= 0 || throwCooldown) return;
-    soundEngine.unlock();
-    soundEngine.playPinPull();
-    setFragCount((c) => Math.max(0, c - 1));
-    setThrowCooldown(true);
-    setHintVisible(false);
-
-    const toXPct = aimPosRef.current.xPct;
-    const toYPct = aimPosRef.current.yPct;
-    const fid = vfxIdRef.current++;
+  const computeThrowLanding = useCallback((kind: ThrowableKind, screenXPct: number, screenYPct: number) => {
     const now = Date.now();
-    setFlights((prev) => [
-      ...prev,
-      {
+    const vwNow = Math.max(1, window.innerWidth);
+    const vhNow = Math.max(1, window.innerHeight);
+    const aimWorld = screenPctToWorldPct(
+      screenXPct,
+      screenYPct,
+      vwNow,
+      vhNow,
+      digitalScaleRef.current,
+      worldPanRef.current.x,
+      worldPanRef.current.y
+    );
+
+    const aimShiftX = ((screenXPct - 50) / 50) * 14;
+    const aimShiftY = ((screenYPct - 50) / 50) * 7;
+    const handFromX = 64 + aimShiftX;
+    const handFromY = 58 + aimShiftY;
+
+    if (kind === 'frag') {
+      let landX = Math.max(16, Math.min(84, aimWorld.xPct));
+      // Gentle foot-snap only when dragging directly over a zombie
+      let bestZombie: ZombieEntity | null = null;
+      let bestDist = 10;
+      for (const z of zombiesRef.current) {
+        if (z.dying) continue;
+        const box = getZombieScreenBox(z, now, vwNow, vhNow, digitalScaleRef.current, worldPanRef.current.x, worldPanRef.current.y);
+        const zxPct = (box.centerX / vwNow) * 100;
+        const zyPct = ((box.top + box.height * 0.62) / vhNow) * 100;
+        const d = Math.hypot(zxPct - screenXPct, zyPct - screenYPct);
+        if (d < bestDist) {
+          bestDist = d;
+          bestZombie = z;
+        }
+      }
+
+      let landZ: number;
+      if (bestZombie) {
+        const box = getZombieScreenBox(bestZombie, now, vwNow, vhNow, digitalScaleRef.current, worldPanRef.current.x, worldPanRef.current.y);
+        const zFeetWorld = screenPctToWorldPct(
+          (box.centerX / vwNow) * 100,
+          ((box.top + box.height * 0.88) / vhNow) * 100,
+          vwNow,
+          vhNow,
+          digitalScaleRef.current,
+          worldPanRef.current.x,
+          worldPanRef.current.y
+        );
+        landX = Math.max(16, Math.min(84, zFeetWorld.xPct));
+        landZ = Math.max(0.2, Math.min(0.7, bestZombie.z));
+      } else {
+        const normY = Math.max(0, Math.min(1, (aimWorld.yPct - 26) / 52));
+        landZ = 0.2 + normY * 0.5;
+      }
+
+      const landY = getGroundYPctForZ(landZ, vhNow);
+      const visualScale = getWorldVisualScaleForZ(landZ, 0.48, 0.98);
+      const arcPeakPct = 21 + (1 - landZ) * 9;
+      const bounceX = landX + (handFromX - landX) * 0.14;
+      const bounceY = Math.max(48, landY - 2.6);
+      return { kind, handFromX, handFromY, landX, landY, visualScale, arcPeakPct, bounceX, bounceY };
+    }
+
+    // Gas (smoke): free manual drag across the FAR zombie walking corridor (never close on screen glass)
+    const landX = Math.max(18, Math.min(82, aimWorld.xPct));
+    const normY = Math.max(0, Math.min(1, (aimWorld.yPct - 24) / 54));
+    const targetZ = 0.16 + normY * 0.2;
+    const landY = getGroundYPctForZ(targetZ, vhNow);
+    const visualScale = getWorldVisualScaleForZ(targetZ, 0.44, 0.58);
+    const arcPeakPct = 28 + (1 - targetZ) * 4;
+    const bounceX = landX + (handFromX - landX) * 0.16;
+    const bounceY = Math.max(48, landY - 3.0);
+    return { kind, handFromX, handFromY, landX, landY, visualScale, arcPeakPct, bounceX, bounceY };
+  }, []);
+
+  const cancelHeldThrow = useCallback(() => {
+    if (!holdingThrowRef.current) return;
+    holdingThrowRef.current = null;
+    setHoldingThrow(null);
+    throwPreviewRef.current = null;
+    throwTargetRef.current = null;
+    setThrowPreview(null);
+    if (activeThrowRef.current?.mode === 'aim') {
+      activeThrowRef.current = null;
+      setActiveThrow(null);
+    }
+    soundEngine.playTap();
+  }, []);
+
+  const startHoldThrow = useCallback(
+    (kind: ThrowableKind) => {
+      if (cameraState !== 'live' || runPhaseRef.current !== 'playing' || armoryOpenRef.current) return;
+      if (throwCooldown) return;
+      if (holdingThrowRef.current === kind) {
+        cancelHeldThrow();
+        return;
+      }
+      // If a throw release animation is still finishing, wait for it
+      if (activeThrowRef.current && activeThrowRef.current.mode !== 'aim') return;
+      const available = kind === 'frag' ? fragCount : smokeCount;
+      if (available <= 0) return;
+
+      soundEngine.unlock();
+      stopAutoFire();
+      setHintVisible(false);
+
+      // Exit scope so player sees the 3D throwing hand & full curved landing arc
+      if (scopeActiveRef.current) {
+        scopeActiveRef.current = false;
+        setScopeActive(false);
+        panRef.current = { x: 0, y: 0 };
+        setPan({ x: 0, y: 0 });
+        applyCameraZoom(1, 1);
+      }
+
+      const fid = vfxIdRef.current++;
+      const now = Date.now();
+      const target = computeThrowLanding(kind, aimPosRef.current.xPct, aimPosRef.current.yPct);
+      const preview: ThrowAimPreview = {
         id: fid,
-        kind: 'frag',
-        fromXPct: 22,
-        fromYPct: 82,
-        toXPct,
-        toYPct,
-        startedAtMs: now,
-        durationMs: FRAG_FLIGHT_MS,
-        fuseEndMs: now + FRAG_FLIGHT_MS + FRAG_FUSE_MS,
-      },
-    ]);
-
-    const t1 = window.setTimeout(() => soundEngine.playThrowWhoosh(), 80);
-    const t2 = window.setTimeout(() => soundEngine.playGrenadeBounce(), FRAG_FLIGHT_MS - 30);
-    const t3 = window.setTimeout(() => soundEngine.playFragFuseBeep(false), FRAG_FLIGHT_MS + 40);
-    const t4 = window.setTimeout(() => soundEngine.playFragFuseBeep(true), FRAG_FLIGHT_MS + 250);
-    const t5 = window.setTimeout(() => {
-      setFlights((prev) => prev.filter((f) => f.id !== fid));
-      detonateFrag(toXPct, toYPct);
-    }, FRAG_FLIGHT_MS + FRAG_FUSE_MS);
-    const t6 = window.setTimeout(() => setThrowCooldown(false), THROW_COOLDOWN_MS);
-    throwTimersRef.current.push(t1, t2, t3, t4, t5, t6);
-  }, [cameraState, detonateFrag, fragCount, throwCooldown]);
-
-  const handleThrowSmoke = useCallback(() => {
-    if (cameraState !== 'live' || runPhaseRef.current !== 'playing' || armoryOpenRef.current) return;
-    if (smokeCount <= 0 || throwCooldown) return;
-    soundEngine.unlock();
-    soundEngine.playPinPull();
-    setSmokeCount((c) => Math.max(0, c - 1));
-    setThrowCooldown(true);
-    setHintVisible(false);
-
-    const toXPct = aimPosRef.current.xPct;
-    const toYPct = aimPosRef.current.yPct;
-    const fid = vfxIdRef.current++;
-    const now = Date.now();
-    setFlights((prev) => [
-      ...prev,
-      {
-        id: fid,
-        kind: 'smoke',
-        fromXPct: 26,
-        fromYPct: 82,
-        toXPct,
-        toYPct,
-        startedAtMs: now,
-        durationMs: SMOKE_FLIGHT_MS,
-      },
-    ]);
-
-    const t1 = window.setTimeout(() => soundEngine.playThrowWhoosh(), 70);
-    const t2 = window.setTimeout(() => soundEngine.playGrenadeBounce(), SMOKE_FLIGHT_MS - 30);
-    const t3 = window.setTimeout(() => {
-      setFlights((prev) => prev.filter((f) => f.id !== fid));
-      soundEngine.playSmokePopAndHiss();
-      const sid = vfxIdRef.current++;
-      const deployAt = Date.now();
-      const cloud: ActiveSmokeCloud = {
-        id: sid,
-        xPct: toXPct,
-        yPct: toYPct,
-        radiusPct: 26,
-        startedAtMs: deployAt,
-        endsAtMs: deployAt + SMOKE_CLOUD_DURATION_MS,
+        kind,
+        fromXPct: target.handFromX + 3,
+        fromYPct: target.handFromY + 5,
+        toXPct: target.landX,
+        toYPct: target.landY,
+        worldAnchored: true,
+        arcPeakPct: target.arcPeakPct,
+        depthScale: kind === 'smoke' ? target.visualScale + 0.18 : target.visualScale,
       };
-      setSmokes((prev) => [...prev.slice(-2), cloud]);
-      pushPop('SMOKE OUT', '#E2E8F0', toXPct, Math.max(18, toYPct - 8));
-      const rm = window.setTimeout(() => {
-        setSmokes((prev) => prev.filter((s) => s.id !== sid));
-      }, SMOKE_CLOUD_DURATION_MS + 100);
-      throwTimersRef.current.push(rm);
-    }, SMOKE_FLIGHT_MS);
-    const t4 = window.setTimeout(() => setThrowCooldown(false), THROW_COOLDOWN_MS);
-    throwTimersRef.current.push(t1, t2, t3, t4);
-  }, [cameraState, pushPop, smokeCount, throwCooldown]);
+      const anim: ActiveThrowHandAnim = {
+        id: fid,
+        kind,
+        startedAtMs: now,
+        releaseMs: 99999,
+        totalMs: 99999,
+        mode: 'aim',
+      };
+
+      holdingThrowRef.current = kind;
+      setHoldingThrow(kind);
+      throwTargetRef.current = target;
+      throwPreviewRef.current = preview;
+      setThrowPreview(preview);
+      activeThrowRef.current = anim;
+      setActiveThrow(anim);
+      soundEngine.playTap();
+    },
+    [applyCameraZoom, cameraState, cancelHeldThrow, computeThrowLanding, fragCount, smokeCount, stopAutoFire, throwCooldown]
+  );
+
+  const confirmHeldThrow = useCallback(() => {
+    const kind = holdingThrowRef.current;
+    if (!kind || cameraState !== 'live' || runPhaseRef.current !== 'playing' || armoryOpenRef.current) return;
+    if (throwCooldown) return;
+    const available = kind === 'frag' ? fragCount : smokeCount;
+    if (available <= 0) {
+      cancelHeldThrow();
+      return;
+    }
+
+    soundEngine.unlock();
+    stopAutoFire();
+    const target = throwTargetRef.current ?? computeThrowLanding(kind, aimPosRef.current.xPct, aimPosRef.current.yPct);
+
+    holdingThrowRef.current = null;
+    setHoldingThrow(null);
+    throwPreviewRef.current = null;
+    throwTargetRef.current = null;
+    setThrowPreview(null);
+    setThrowCooldown(true);
+    if (kind === 'frag') {
+      setFragCount((c) => Math.max(0, c - 1));
+    } else {
+      setSmokeCount((c) => Math.max(0, c - 1));
+    }
+
+    const fid = vfxIdRef.current++;
+    const now = Date.now();
+    const releaseMs = 300;
+    const totalMs = 940;
+    const anim: ActiveThrowHandAnim = {
+      id: fid,
+      kind,
+      startedAtMs: now,
+      releaseMs,
+      totalMs,
+      mode: 'release',
+    };
+    activeThrowRef.current = anim;
+    setActiveThrow(anim);
+
+    const tPin = window.setTimeout(() => soundEngine.playPinPull(), 35);
+    const tRel = window.setTimeout(() => {
+      soundEngine.playThrowWhoosh();
+      const launchAt = Date.now();
+      const flightMs = kind === 'frag' ? FRAG_FLIGHT_MS : SMOKE_FLIGHT_MS;
+      setFlights((prev) => [
+        ...prev,
+        {
+          id: fid,
+          kind,
+          fromXPct: target.handFromX,
+          fromYPct: target.handFromY,
+          bounceXPct: target.bounceX,
+          bounceYPct: target.bounceY,
+          toXPct: target.landX,
+          toYPct: target.landY,
+          bounceFrac: 0.74,
+          fromScale: 1.05,
+          toScale:
+            kind === 'frag'
+              ? Math.max(0.45, Math.min(0.92, target.visualScale * 0.9))
+              : Math.max(0.36, Math.min(0.48, target.visualScale * 0.85)),
+          arcPeakPct: target.arcPeakPct,
+          worldAnchored: true,
+          startedAtMs: launchAt,
+          durationMs: flightMs,
+          fuseEndMs: kind === 'frag' ? launchAt + FRAG_FLIGHT_MS + FRAG_FUSE_MS : undefined,
+        },
+      ]);
+    }, releaseMs);
+
+    const flightMs = kind === 'frag' ? FRAG_FLIGHT_MS : SMOKE_FLIGHT_MS;
+    const tBounce = window.setTimeout(
+      () => soundEngine.playGrenadeBounce(),
+      releaseMs + Math.round(flightMs * 0.74)
+    );
+
+    if (kind === 'frag') {
+      const tBeep1 = window.setTimeout(
+        () => soundEngine.playFragFuseBeep(false),
+        releaseMs + FRAG_FLIGHT_MS + 40
+      );
+      const tBeep2 = window.setTimeout(
+        () => soundEngine.playFragFuseBeep(true),
+        releaseMs + FRAG_FLIGHT_MS + 250
+      );
+      const tExplode = window.setTimeout(() => {
+        setFlights((prev) => prev.filter((f) => f.id !== fid));
+        detonateFrag(target.landX, target.landY, target.visualScale);
+      }, releaseMs + FRAG_FLIGHT_MS + FRAG_FUSE_MS);
+      throwTimersRef.current.push(tBeep1, tBeep2, tExplode);
+    } else {
+      const tSmoke = window.setTimeout(() => {
+        setFlights((prev) => prev.filter((f) => f.id !== fid));
+        soundEngine.playSmokePopAndHiss();
+        const sid = vfxIdRef.current++;
+        const deployAt = Date.now();
+        const cloud: ActiveSmokeCloud = {
+          id: sid,
+          xPct: target.landX,
+          yPct: target.landY,
+          radiusPct: 22,
+          startedAtMs: deployAt,
+          endsAtMs: deployAt + SMOKE_CLOUD_DURATION_MS,
+          worldAnchored: true,
+          depthScale: target.visualScale,
+        };
+        setSmokes((prev) => [...prev.slice(-2), cloud]);
+        const popPos = projectWorldPctToScreenPct(
+          target.landX,
+          target.landY,
+          Math.max(1, window.innerWidth),
+          Math.max(1, window.innerHeight),
+          digitalScaleRef.current,
+          worldPanRef.current.x,
+          worldPanRef.current.y
+        );
+        pushPop('SMOKE OUT', '#E2E8F0', popPos.xPct, Math.max(18, popPos.yPct - 10));
+        const rm = window.setTimeout(() => {
+          setSmokes((prev) => prev.filter((s) => s.id !== sid));
+        }, SMOKE_CLOUD_DURATION_MS + 100);
+        throwTimersRef.current.push(rm);
+      }, releaseMs + SMOKE_FLIGHT_MS);
+      throwTimersRef.current.push(tSmoke);
+    }
+
+    const tClearHand = window.setTimeout(() => {
+      if (activeThrowRef.current?.id === fid) {
+        activeThrowRef.current = null;
+        setActiveThrow(null);
+      }
+    }, totalMs);
+    const tCooldown = window.setTimeout(() => setThrowCooldown(false), THROW_COOLDOWN_MS);
+    throwTimersRef.current.push(tPin, tRel, tBounce, tClearHand, tCooldown);
+  }, [cameraState, cancelHeldThrow, computeThrowLanding, detonateFrag, fragCount, pushPop, smokeCount, stopAutoFire, throwCooldown]);
+
+  const handleThrowFrag = useCallback(() => startHoldThrow('frag'), [startHoldThrow]);
+  const handleThrowSmoke = useCallback(() => startHoldThrow('smoke'), [startHoldThrow]);
 
   const handleFireBtnStart = useCallback((pointerId: number) => {
     if (cameraState !== 'live' || runPhaseRef.current !== 'playing' || armoryOpenRef.current) return;
@@ -1620,7 +1944,7 @@ export function ZombieBattleScreen({
       setBossesDefeated(0);
       setAmmoBySlot(resetPair);
       setReloading(false);
-      setBloodBursts([]);
+      bloodImpactsRef.current = [];
       setTracers([]);
       setShells([]);
       setPops([]);
@@ -1667,10 +1991,31 @@ export function ZombieBattleScreen({
       ? 1 / Math.min(2.1, 0.85 + zoomRef.current * 0.14)
       : 1 / Math.min(3.2, 0.72 + zoomRef.current * 0.35);
     const sens = (autoFiringRef.current ? 1.02 : 1.24) * zoomDamp;
+    const nextX = aimPosRef.current.xPct + (dx / w) * 100 * sens;
+    const nextY = aimPosRef.current.yPct + (dy / h) * 100 * sens;
     updateAim({
-      xPct: aimPosRef.current.xPct + (dx / w) * 100 * sens,
-      yPct: aimPosRef.current.yPct + (dy / h) * 100 * sens,
+      xPct: nextX,
+      yPct: nextY,
     });
+    const heldKind = holdingThrowRef.current;
+    if (heldKind) {
+      const clampedX = Math.max(6, Math.min(94, nextX));
+      const clampedY = Math.max(10, Math.min(90, nextY));
+      const target = computeThrowLanding(heldKind, clampedX, clampedY);
+      throwTargetRef.current = target;
+      const curPrev = throwPreviewRef.current;
+      throwPreviewRef.current = {
+        id: curPrev?.id ?? 1,
+        kind: heldKind,
+        fromXPct: target.handFromX + 3,
+        fromYPct: target.handFromY + 5,
+        toXPct: target.landX,
+        toYPct: target.landY,
+        worldAnchored: true,
+        arcPeakPct: target.arcPeakPct,
+        depthScale: heldKind === 'smoke' ? target.visualScale + 0.18 : target.visualScale,
+      };
+    }
     g.lastX = e.clientX;
     g.lastY = e.clientY;
   };
@@ -1756,6 +2101,7 @@ export function ZombieBattleScreen({
             zombiesRef={zombiesRef}
             digitalScaleRef={digitalScaleRef}
             panRef={worldPanRef}
+            bloodImpactsRef={bloodImpactsRef}
             getBox={getZombieScreenBox}
           />
           <div className="pointer-events-none absolute inset-0 z-[16] overflow-hidden">
@@ -1880,11 +2226,16 @@ export function ZombieBattleScreen({
       {/* Bullet tracers & spinning shell casings */}
       <BulletTracersLayer tracers={tracers} shells={shells} />
 
-      {/* Weapon-matched arterial blood splatter bursts */}
-      <BloodSplatterLayer bursts={bloodBursts} sparks={[]} />
-
-      {/* Frag grenade flights, explosions & PUBG-style billowing smoke clouds */}
-      <ThrowablesVfxLayer flights={flights} explosions={explosions} smokes={smokes} />
+      {/* Frag grenade flights, explosions & PUBG-style billowing smoke clouds anchored to zombie ground lane */}
+      <ThrowablesVfxLayer
+        flights={flights}
+        explosions={explosions}
+        smokes={smokes}
+        throwPreview={throwPreview}
+        throwPreviewRef={throwPreviewRef}
+        panRef={worldPanRef}
+        digitalScaleRef={digitalScaleRef}
+      />
 
       {/* Incoming zombie claw damage vignette */}
       <SelfBloodOverlay hitIntensity={selfHitFlash} hpRatio={playerHp / PLAYER_MAX_HP} />
@@ -1957,8 +2308,8 @@ export function ZombieBattleScreen({
         />
       )}
 
-      {/* Movable hipfire crosshair (hidden when scope is ON — scope's own dot IS the target!) */}
-      {cameraState === 'live' && runPhase === 'playing' && !(scopeActive && weaponHasScope) && (
+      {/* Movable hipfire crosshair (hidden when scope is ON or while aiming a held throwable) */}
+      {cameraState === 'live' && runPhase === 'playing' && !(scopeActive && weaponHasScope) && !holdingThrow && (
         <div
           style={{
             left: `${aimPos.xPct}%`,
@@ -2016,6 +2367,7 @@ export function ZombieBattleScreen({
           aimXPct={aimPos.xPct}
           aimYPct={aimPos.yPct}
           targetLocked={reticleLocked}
+          activeThrow={activeThrow}
         />
       )}
 
@@ -2172,11 +2524,23 @@ export function ZombieBattleScreen({
         </div>
       </header>
 
-      {/* Subtle one-time control hint positioned cleanly below header so it never blocks the scope */}
-      {cameraState === 'live' && runPhase === 'playing' && hintVisible && (
-        <div className="pointer-events-none fixed left-1/2 top-14 z-[32] -translate-x-1/2 whitespace-nowrap rounded-xl bg-[#0B0D16]/75 px-3 py-1 text-[10px] font-bold text-[#E5E7EB] sm:top-16">
-          Drag to aim · FIRE · Scope · BOM / GAS
+      {/* Subtle throw aim instruction when holding BOM/GAS, else one-time control hint */}
+      {cameraState === 'live' && runPhase === 'playing' && holdingThrow ? (
+        <div
+          className={`pointer-events-none fixed left-1/2 top-14 z-[32] -translate-x-1/2 whitespace-nowrap rounded-xl border px-3 py-1 text-[10px] font-black uppercase tracking-wider shadow-lg sm:top-16 ${
+            holdingThrow === 'frag'
+              ? 'border-[#F97316]/65 bg-[#431407]/88 text-[#FED7AA]'
+              : 'border-[#38BDF8]/60 bg-[#082F49]/88 text-[#BAE6FD]'
+          }`}
+        >
+          Drag to aim {holdingThrow === 'frag' ? 'BOM' : 'GAS'} · Tap THROW
         </div>
+      ) : (
+        cameraState === 'live' && runPhase === 'playing' && hintVisible && (
+          <div className="pointer-events-none fixed left-1/2 top-14 z-[32] -translate-x-1/2 whitespace-nowrap rounded-xl bg-[#0B0D16]/75 px-3 py-1 text-[10px] font-bold text-[#E5E7EB] sm:top-16">
+            Drag to aim · FIRE · Scope · BOM / GAS
+          </div>
+        )
       )}
 
       {/* PUBG-style Bottom Controls: Bomb & Smoke Left · Dual Weapon Switcher Center · Scope/Reload/FIRE Right */}
@@ -2196,6 +2560,7 @@ export function ZombieBattleScreen({
               fragCount={fragCount}
               smokeCount={smokeCount}
               cooldownActive={throwCooldown}
+              activeHold={holdingThrow}
               onThrowFrag={handleThrowFrag}
               onThrowSmoke={handleThrowSmoke}
             />
@@ -2207,10 +2572,13 @@ export function ZombieBattleScreen({
             activeSlot={activeSlot}
             ammoBySlot={ammoBySlot}
             reloading={reloading}
-            onSelectSlot={handleSwitchSlot}
+            onSelectSlot={(slot) => {
+              cancelHeldThrow();
+              handleSwitchSlot(slot);
+            }}
           />
 
-          {/* Right: Dedicated PUBG FIRE Thumb Cluster (Scope + Reload + Big FIRE Button) */}
+          {/* Right: Dedicated PUBG FIRE Thumb Cluster (Scope + Reload + Big FIRE Button, or THROW/Cancel while aiming BOM/GAS) */}
           <PubgFireCluster
             firing={firePressed}
             reloading={reloading}
@@ -2218,6 +2586,9 @@ export function ZombieBattleScreen({
             scopeActive={scopeActive}
             scopeLabel={`${activeWeapon.scopeMaxZoom}×`}
             weaponHasScope={weaponHasScope}
+            throwMode={holdingThrow}
+            onConfirmThrow={confirmHeldThrow}
+            onCancelThrow={cancelHeldThrow}
             onFireStart={handleFireBtnStart}
             onFireEnd={handleFireBtnEnd}
             onReload={() => triggerReload()}

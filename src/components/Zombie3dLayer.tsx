@@ -39,10 +39,25 @@ export interface ZombieScreenBox {
   headRadiusY: number;
 }
 
+export interface ZombieBloodImpact {
+  zombieId: number;
+  /** Normalized X offset from zombie box center (-0.5..0.5 of box.width) */
+  localX: number;
+  /** Normalized Y offset from zombie box center (-0.5..0.5 of box.height, +up) */
+  localY: number;
+  isHead: boolean;
+  isKill: boolean;
+  isBoss: boolean;
+  tone: 'crimson' | 'toxic';
+  /** Relative caliber/force multiplier (1..2) */
+  power: number;
+}
+
 interface Zombie3dLayerProps {
   zombiesRef: React.MutableRefObject<Zombie3dEntity[]>;
   digitalScaleRef: React.MutableRefObject<number>;
   panRef: React.MutableRefObject<{ x: number; y: number }>;
+  bloodImpactsRef?: React.MutableRefObject<ZombieBloodImpact[]>;
   getBox: (
     zombie: Zombie3dEntity,
     nowMs: number,
@@ -483,26 +498,44 @@ function makeSkinPbrMaps(
     ctx.stroke();
   }
 
-  // Scars, stitches & deep skin creases
-  for (let sc = 0; sc < 14; sc++) {
+  // Scars, surgical cross-stitches & deep skin creases
+  for (let sc = 0; sc < 16; sc++) {
     const x1 = hash2d(p.seed + 15, sc * 4) * size;
     const y1 = hash2d(p.seed + 15, sc * 4 + 1) * size;
     const ang = hash2d(p.seed + 15, sc * 4 + 2) * Math.PI * 2;
-    const len = 26 + hash2d(p.seed + 15, sc * 4 + 3) * 48;
+    const len = 28 + hash2d(p.seed + 15, sc * 4 + 3) * 52;
     const x2 = x1 + Math.cos(ang) * len;
     const y2 = y1 + Math.sin(ang) * len;
-    ctx.strokeStyle = 'rgba(42,6,8,0.72)';
-    ctx.lineWidth = 3.2;
+    ctx.strokeStyle = 'rgba(38,5,7,0.78)';
+    ctx.lineWidth = 3.4;
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(182,118,108,0.45)';
+    ctx.strokeStyle = 'rgba(182,118,108,0.48)';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.moveTo(x1 + 1.5, y1 + 1.5);
     ctx.lineTo(x2 + 1.5, y2 + 1.5);
     ctx.stroke();
+
+    // Suture / staple stitches across major scars
+    if (sc % 2 === 0) {
+      const nx = -Math.sin(ang);
+      const ny = Math.cos(ang);
+      const steps = Math.max(3, Math.floor(len / 10));
+      ctx.strokeStyle = 'rgba(22,18,18,0.88)';
+      ctx.lineWidth = 1.3;
+      for (let st = 1; st < steps; st++) {
+        const f = st / steps;
+        const sx = x1 + (x2 - x1) * f;
+        const sy = y1 + (y2 - y1) * f;
+        ctx.beginPath();
+        ctx.moveTo(sx - nx * 5.5, sy - ny * 5.5);
+        ctx.lineTo(sx + nx * 5.5, sy + ny * 5.5);
+        ctx.stroke();
+      }
+    }
   }
 
   // Bloater glowing toxic acid boils & stretched yellow fissures
@@ -557,12 +590,34 @@ function makeSkinPbrMaps(
     rCtx.fill();
   }
 
-  // Micro skin pores & necrotic speckles
-  ctx.fillStyle = 'rgba(0,0,0,0.22)';
-  for (let d = 0; d < 650; d++) {
+  // Gravity-driven vertical wet arterial blood drip streaks
+  const dripCount = kind === 'runner' || kind === 'crawler' ? 30 : 18;
+  for (let dr = 0; dr < dripCount; dr++) {
+    const x = hash2d(p.seed + 61, dr * 3) * size;
+    const y = hash2d(p.seed + 61, dr * 3 + 1) * size * 0.8;
+    const h = 24 + hash2d(p.seed + 61, dr * 3 + 2) * 78;
+    const w = 2.0 + hash2d(p.seed + 67, dr) * 3.8;
+    const dg = ctx.createLinearGradient(x, y, x, y + h);
+    dg.addColorStop(0, 'rgba(102,4,8,0.82)');
+    dg.addColorStop(0.75, 'rgba(138,8,14,0.68)');
+    dg.addColorStop(1, 'rgba(92,4,6,0)');
+    ctx.fillStyle = dg;
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2, y, w, h, w / 2);
+    ctx.fill();
+
+    // Glossy trail on roughness map so blood drips catch moonlight/flashlight
+    rCtx.fillStyle = 'rgba(28,28,28,0.75)';
+    rCtx.fillRect((x - w / 2) / 2, y / 2, Math.max(1, w / 2), h / 2);
+  }
+
+  // Micro skin pores, freckles & necrotic speckles
+  ctx.fillStyle = 'rgba(0,0,0,0.26)';
+  for (let d = 0; d < 920; d++) {
     const x = hash2d(p.seed + 44, d * 2) * size;
     const y = hash2d(p.seed + 44, d * 2 + 1) * size;
-    ctx.fillRect(x, y, 2, 2);
+    const s = d % 5 === 0 ? 2.5 : 1.6;
+    ctx.fillRect(x, y, s, s);
   }
 
   const albedo = new THREE.CanvasTexture(cColor);
@@ -622,7 +677,7 @@ function makeSkinNormalTexture(): THREE.CanvasTexture {
   nCanvas.height = size;
   const nCtx = nCanvas.getContext('2d')!;
   const nImg = nCtx.createImageData(size, size);
-  const strength = 2.6;
+  const strength = 3.5;
 
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -650,41 +705,97 @@ function makeSkinNormalTexture(): THREE.CanvasTexture {
 }
 
 function makeClothTexture(hexBase: string, seed: number, maxAniso: number): THREE.CanvasTexture {
+  const size = 512;
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
+  canvas.width = size;
+  canvas.height = size;
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = hexBase;
-  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillRect(0, 0, size, size);
 
-  // Crisp woven fabric crosshatch
-  ctx.fillStyle = 'rgba(255,255,255,0.04)';
-  for (let y = 0; y < 256; y += 4) ctx.fillRect(0, y, 256, 1);
-  ctx.fillStyle = 'rgba(0,0,0,0.12)';
-  for (let x = 0; x < 256; x += 4) ctx.fillRect(x, 0, 1, 256);
+  // Crisp woven ripstop twill crosshatch
+  ctx.fillStyle = 'rgba(255,255,255,0.045)';
+  for (let y = 0; y < size; y += 4) ctx.fillRect(0, y, size, 1);
+  ctx.fillStyle = 'rgba(0,0,0,0.14)';
+  for (let x = 0; x < size; x += 4) ctx.fillRect(x, 0, 1, size);
+  ctx.fillStyle = 'rgba(255,255,255,0.03)';
+  for (let g = 0; g < size; g += 24) {
+    ctx.fillRect(0, g, size, 2);
+    ctx.fillRect(g, 0, 2, size);
+  }
 
-  // Fold shadows
-  for (let f = 0; f < 10; f++) {
-    const x = hash2d(seed + 4, f) * 256;
-    const g = ctx.createLinearGradient(x - 16, 0, x + 16, 0);
+  // Deep vertical fold shadows
+  for (let f = 0; f < 14; f++) {
+    const x = hash2d(seed + 4, f) * size;
+    const w = 18 + hash2d(seed + 6, f) * 24;
+    const g = ctx.createLinearGradient(x - w, 0, x + w, 0);
     g.addColorStop(0, 'rgba(0,0,0,0)');
-    g.addColorStop(0.5, 'rgba(0,0,0,0.22)');
+    g.addColorStop(0.5, 'rgba(0,0,0,0.28)');
     g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g;
-    ctx.fillRect(x - 16, 0, 32, 256);
+    ctx.fillRect(x - w, 0, w * 2, size);
+  }
+
+  // Bottom hem mud & soot grime gradient
+  const hemGrime = ctx.createLinearGradient(0, size * 0.62, 0, size);
+  hemGrime.addColorStop(0, 'rgba(18,14,10,0)');
+  hemGrime.addColorStop(1, 'rgba(12,9,7,0.68)');
+  ctx.fillStyle = hemGrime;
+  ctx.fillRect(0, size * 0.62, size, size * 0.38);
+
+  // Dashed jacket seam stitching lines
+  ctx.strokeStyle = 'rgba(210,200,185,0.18)';
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([6, 5]);
+  for (const sx of [64, 256, 448]) {
+    ctx.beginPath();
+    ctx.moveTo(sx, 0);
+    ctx.lineTo(sx, size);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+
+  // Tattered jagged rip holes showing dark rotting interior
+  for (let r = 0; r < 10; r++) {
+    const rx = hash2d(seed + 29, r * 3) * size;
+    const ry = hash2d(seed + 29, r * 3 + 1) * size;
+    const rw = 10 + hash2d(seed + 29, r * 3 + 2) * 26;
+    const rh = 4 + hash2d(seed + 31, r) * 10;
+    ctx.save();
+    ctx.translate(rx, ry);
+    ctx.rotate((hash2d(seed + 33, r) - 0.5) * 0.9);
+    ctx.fillStyle = 'rgba(10,6,6,0.72)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rw, rh, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(195,180,165,0.28)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.restore();
   }
 
   // Dirt, mud, grease & dried arterial blood splatters
-  for (let i = 0; i < 48; i++) {
-    const x = hash2d(seed, i * 3) * 256;
-    const y = hash2d(seed, i * 3 + 1) * 256;
-    const r = 8 + hash2d(seed, i * 3 + 2) * 34;
-    const g = ctx.createRadialGradient(x, y, 1, x, y, r);
-    g.addColorStop(0, i % 2 === 0 ? 'rgba(90,10,14,0.52)' : 'rgba(10,10,14,0.56)');
+  for (let i = 0; i < 68; i++) {
+    const x = hash2d(seed, i * 3) * size;
+    const y = hash2d(seed, i * 3 + 1) * size;
+    const r = 10 + hash2d(seed, i * 3 + 2) * 48;
+    const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+    g.addColorStop(0, i % 2 === 0 ? 'rgba(98,8,12,0.58)' : 'rgba(12,10,12,0.58)');
     g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Fine arterial spray droplets
+  ctx.fillStyle = 'rgba(122,8,12,0.68)';
+  for (let d = 0; d < 95; d++) {
+    const x = hash2d(seed + 51, d * 2) * size;
+    const y = hash2d(seed + 51, d * 2 + 1) * size;
+    const dr = 1 + hash2d(seed + 53, d) * 3.2;
+    ctx.beginPath();
+    ctx.arc(x, y, dr, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -841,6 +952,9 @@ interface ZombieSharedAssets {
   pantsBloody: THREE.MeshStandardMaterial;
   boots: THREE.MeshStandardMaterial;
   bone: THREE.MeshStandardMaterial;
+  teethPlaque: THREE.MeshStandardMaterial;
+  clawDark: THREE.MeshStandardMaterial;
+  metalTrim: THREE.MeshStandardMaterial;
   bloodWet: THREE.MeshStandardMaterial;
   gutMeat: THREE.MeshStandardMaterial;
   brainMeat: THREE.MeshStandardMaterial;
@@ -874,7 +988,7 @@ function createZombieSharedAssets(maxAniso: number): ZombieSharedAssets {
     return new THREE.MeshStandardMaterial({
       map: maps.albedo,
       normalMap: normalTex,
-      normalScale: new THREE.Vector2(kind === 'bloater' ? 1.15 : 0.88, kind === 'bloater' ? 1.15 : 0.88),
+      normalScale: new THREE.Vector2(kind === 'bloater' ? 1.32 : 1.08, kind === 'bloater' ? 1.32 : 1.08),
       roughnessMap: maps.roughness,
       roughness: 1.0, // modulated by roughnessMap (dry matte 0.84 vs wet blood 0.12!)
       metalness: 0.05,
@@ -889,7 +1003,7 @@ function createZombieSharedAssets(maxAniso: number): ZombieSharedAssets {
     return new THREE.MeshStandardMaterial({
       map,
       normalMap: normalTex,
-      normalScale: new THREE.Vector2(0.42, 0.42),
+      normalScale: new THREE.Vector2(0.62, 0.62),
       roughness: 0.94,
       metalness: 0.02,
     });
@@ -940,6 +1054,21 @@ function createZombieSharedAssets(maxAniso: number): ZombieSharedAssets {
     color: 0xe2d4ba,
     roughness: 0.36,
     metalness: 0.04,
+  });
+  const teethPlaque = new THREE.MeshStandardMaterial({
+    color: 0xc2ab6e,
+    roughness: 0.44,
+    metalness: 0.03,
+  });
+  const clawDark = new THREE.MeshStandardMaterial({
+    color: 0x3b0b0c,
+    roughness: 0.24,
+    metalness: 0.14,
+  });
+  const metalTrim = new THREE.MeshStandardMaterial({
+    color: 0x7b8594,
+    roughness: 0.34,
+    metalness: 0.86,
   });
   const bloodWet = new THREE.MeshStandardMaterial({
     color: 0x80060a,
@@ -1059,6 +1188,9 @@ function createZombieSharedAssets(maxAniso: number): ZombieSharedAssets {
     pantsBloody.dispose();
     boots.dispose();
     bone.dispose();
+    teethPlaque.dispose();
+    clawDark.dispose();
+    metalTrim.dispose();
     bloodWet.dispose();
     gutMeat.dispose();
     brainMeat.dispose();
@@ -1085,6 +1217,9 @@ function createZombieSharedAssets(maxAniso: number): ZombieSharedAssets {
     pantsBloody,
     boots,
     bone,
+    teethPlaque,
+    clawDark,
+    metalTrim,
     bloodWet,
     gutMeat,
     brainMeat,
@@ -1144,6 +1279,8 @@ interface ZombieRig {
   bossArmorMat?: THREE.MeshStandardMaterial;
   bossOrbs?: THREE.Object3D[];
   flashSkinMat: THREE.MeshStandardMaterial;
+  animPhase?: number;
+  lastAnimMs?: number;
   dispose: () => void;
 }
 
@@ -1213,6 +1350,47 @@ function buildZombieHead(
   nosePit.position.set(0, -0.008 * headScale, 0.188 * headScale);
   nosePit.rotation.x = -0.22;
   headGroup.add(nosePit);
+
+  // Bloody nasal drip streaking down upper lip
+  const noseDripGeo = track(new THREE.CylinderGeometry(0.005 * headScale, 0.0025 * headScale, 0.052 * headScale, 5));
+  const noseDrip = new THREE.Mesh(noseDripGeo, isBloater ? assets.bileGlow : assets.bloodWet);
+  noseDrip.position.set(0.008 * headScale, -0.036 * headScale, 0.186 * headScale);
+  headGroup.add(noseDrip);
+
+  // Furrowed forehead brow wrinkle ridges
+  for (let br = 0; br < 2; br++) {
+    const furrowGeo = track(new THREE.BoxGeometry((0.12 - br * 0.025) * headScale, 0.007 * headScale, 0.012 * headScale));
+    const furrow = new THREE.Mesh(furrowGeo, assets.socketDark);
+    furrow.position.set(0, (0.095 + br * 0.022) * headScale, 0.172 * headScale);
+    furrow.rotation.z = br === 0 ? 0.03 : -0.04;
+    headGroup.add(furrow);
+  }
+
+  // Torn dangling cheek flesh flap revealing molars on non-armored/non-bloater heads
+  if (!isBrute && !isBloater) {
+    const cheekSide = isRunner ? -1 : 1;
+    const cheekTearGeo = track(new THREE.SphereGeometry(0.056 * headScale, 10, 8));
+    const cheekTear = new THREE.Mesh(cheekTearGeo, assets.bloodWet);
+    cheekTear.scale.set(0.55, 0.85, 0.72);
+    cheekTear.position.set(cheekSide * 0.118 * headScale, -0.048 * headScale, 0.115 * headScale);
+    headGroup.add(cheekTear);
+
+    // Exposed bone molars inside torn cheek
+    for (let m = 0; m < 3; m++) {
+      const molarGeo = track(new THREE.BoxGeometry(0.016 * headScale, 0.022 * headScale, 0.018 * headScale));
+      const molar = new THREE.Mesh(molarGeo, m === 1 ? assets.teethPlaque : assets.bone);
+      molar.position.set(cheekSide * 0.106 * headScale, -0.052 * headScale, (0.088 + m * 0.022) * headScale);
+      headGroup.add(molar);
+    }
+
+    // Hanging flap of torn cheek skin
+    const flapGeo = track(new THREE.ConeGeometry(0.028 * headScale, 0.072 * headScale, 4));
+    const flap = new THREE.Mesh(flapGeo, flashSkinMat);
+    flap.rotation.x = Math.PI + 0.18;
+    flap.rotation.z = cheekSide * 0.32;
+    flap.position.set(cheekSide * 0.132 * headScale, -0.095 * headScale, 0.112 * headScale);
+    headGroup.add(flap);
+  }
 
   // Ragged rotting hair tufts on non-helmeted zombies
   if (!isBrute) {
@@ -1300,21 +1478,53 @@ function buildZombieHead(
       strap.rotation.z = side * 0.28;
       headGroup.add(strap);
     }
+
+    // Cracked diagonal slash across riot visor
+    const crackGeo = track(new THREE.BoxGeometry(0.008 * headScale, 0.11 * headScale, 0.01 * headScale));
+    const crack = new THREE.Mesh(crackGeo, assets.metalTrim);
+    crack.position.set(0.055 * headScale, 0.11 * headScale, 0.238 * headScale);
+    crack.rotation.z = 0.48;
+    headGroup.add(crack);
+
+    // Tactical helmet chin-buckle, comms ear-cup & radio antenna
+    const buckleGeo = track(new THREE.BoxGeometry(0.036 * headScale, 0.026 * headScale, 0.022 * headScale));
+    const chinBuckle = new THREE.Mesh(buckleGeo, assets.metalTrim);
+    chinBuckle.position.set(-0.075 * headScale, -0.102 * headScale, 0.105 * headScale);
+    headGroup.add(chinBuckle);
+
+    const earCupGeo = track(new THREE.CylinderGeometry(0.052 * headScale, 0.052 * headScale, 0.042 * headScale, 12));
+    earCupGeo.rotateZ(Math.PI / 2);
+    const earCup = new THREE.Mesh(earCupGeo, assets.strapMat);
+    earCup.position.set(-0.205 * headScale, 0.022 * headScale, -0.01 * headScale);
+    headGroup.add(earCup);
+
+    const antGeo = track(new THREE.CylinderGeometry(0.005 * headScale, 0.008 * headScale, 0.26 * headScale, 6));
+    const ant = new THREE.Mesh(antGeo, assets.metalTrim);
+    ant.position.set(-0.22 * headScale, 0.21 * headScale, -0.05 * headScale);
+    ant.rotation.z = 0.12;
+    headGroup.add(ant);
   }
 
-  // Bloater glowing toxic face boils
+  // Bloater glowing toxic face boils & dripping acid fissure cracks
   if (isBloater) {
     for (const [bx, by, bz, br] of [
       [-0.125, 0.065, 0.145, 0.032],
       [0.132, -0.015, 0.152, 0.026],
       [0.088, 0.15, 0.118, 0.034],
       [-0.085, -0.06, 0.172, 0.022],
+      [0.04, 0.11, 0.165, 0.018],
+      [-0.15, -0.03, 0.11, 0.024],
     ]) {
       const boilGeo = track(new THREE.SphereGeometry(br * headScale, 10, 8));
       const boil = new THREE.Mesh(boilGeo, assets.bileGlow);
       boil.position.set(bx * headScale, by * headScale, bz * headScale);
       headGroup.add(boil);
     }
+    const fissureGeo = track(new THREE.CylinderGeometry(0.007 * headScale, 0.003 * headScale, 0.11 * headScale, 5));
+    const fissure = new THREE.Mesh(fissureGeo, assets.bileGlow);
+    fissure.position.set(-0.095 * headScale, 0.02 * headScale, 0.168 * headScale);
+    fissure.rotation.z = 0.24;
+    headGroup.add(fissure);
   }
 
   // Deep orbital sockets + glowing eyes + hot cores + additive atmospheric glow halos
@@ -1339,6 +1549,13 @@ function buildZombieHead(
     const halo = new THREE.Mesh(haloGeo, eyeGlowMat);
     halo.position.set(side * 0.066 * headScale, 0.044 * headScale, 0.19 * headScale);
     headGroup.add(halo);
+
+    // Blood tear streak & dark bruised vein beneath each eye socket
+    const tearGeo = track(new THREE.CylinderGeometry(0.007 * headScale, 0.0025 * headScale, 0.082 * headScale, 5));
+    const tear = new THREE.Mesh(tearGeo, isBloater ? assets.bileGlow : assets.bloodWet);
+    tear.position.set(side * 0.07 * headScale, -0.014 * headScale, 0.176 * headScale);
+    tear.rotation.z = side * -0.08;
+    headGroup.add(tear);
   }
 
   // Dark gaping mouth cavity framed by torn bloody upper lip arc
@@ -1353,13 +1570,14 @@ function buildZombieHead(
   upperLip.position.set(0, -0.056 * headScale, 0.165 * headScale);
   headGroup.add(upperLip);
 
-  // Upper crooked jagged ivory fangs & teeth
+  // Upper crooked jagged ivory & plaque-stained fangs/teeth
   for (let t = -3; t <= 3; t++) {
     const isFang = Math.abs(t) === 2;
-    const toothH = (isFang ? 0.046 : 0.032) * headScale;
+    const isBroken = t === 0;
+    const toothH = (isFang ? 0.048 : isBroken ? 0.019 : 0.034) * headScale;
     const toothGeo = track(new THREE.ConeGeometry(0.011 * headScale, toothH, 5));
     toothGeo.rotateX(Math.PI);
-    const tooth = new THREE.Mesh(toothGeo, assets.bone);
+    const tooth = new THREE.Mesh(toothGeo, Math.abs(t) % 2 === 1 ? assets.teethPlaque : assets.bone);
     const ang = t * 0.24;
     tooth.position.set(
       Math.sin(ang) * 0.068 * headScale,
@@ -1368,6 +1586,15 @@ function buildZombieHead(
     );
     tooth.rotation.z = t * 0.06;
     headGroup.add(tooth);
+  }
+
+  // Exposed jaw hinge tendons connecting cheeks to gaping mandible
+  for (const side of [-1, 1] as const) {
+    const hingeGeo = track(new THREE.CylinderGeometry(0.009 * headScale, 0.006 * headScale, 0.088 * headScale, 5));
+    const hinge = new THREE.Mesh(hingeGeo, assets.gutMeat);
+    hinge.position.set(side * 0.088 * headScale, -0.082 * headScale, 0.118 * headScale);
+    hinge.rotation.z = side * 0.22;
+    headGroup.add(hinge);
   }
 
   // Articulated rounded lower jaw + lower teeth + curved wet tongue + hanging blood/bile ropes
@@ -1458,13 +1685,26 @@ function buildZombieArm(
   upperArm.rotation.z = side * 0.16;
   armPivot.add(upperArm);
 
-  // Torn sleeve cuff ring at elbow
+  // Torn sleeve cuff ring + jagged hanging fabric fringes at elbow
   const cuffGeo = track(new THREE.TorusGeometry(0.054 * armScale, 0.013 * armScale, 6, 12));
   cuffGeo.rotateX(Math.PI / 2);
   const cuff = new THREE.Mesh(cuffGeo, coatMat);
   cuff.position.set(side * 0.048, -0.275, 0.088);
   cuff.rotation.x = -0.35;
   armPivot.add(cuff);
+  for (let f = 0; f < 4; f++) {
+    const ang = (f / 4) * Math.PI * 2 + 0.4;
+    const shredGeo = track(new THREE.ConeGeometry(0.018 * armScale, 0.068 * armScale, 4));
+    shredGeo.rotateX(Math.PI);
+    const shred = new THREE.Mesh(shredGeo, coatMat);
+    shred.position.set(
+      side * 0.048 + Math.cos(ang) * 0.05 * armScale,
+      -0.312,
+      0.088 + Math.sin(ang) * 0.05 * armScale
+    );
+    shred.rotation.x = -0.28;
+    armPivot.add(shred);
+  }
 
   const forearmPivot = new THREE.Group();
   forearmPivot.position.set(side * 0.055, -0.29, 0.1);
@@ -1475,7 +1715,7 @@ function buildZombieArm(
   const elbow = new THREE.Mesh(elbowGeo, skinMat);
   forearmPivot.add(elbow);
 
-  // Organic tapered forearm
+  // Organic tapered forearm + exposed dorsal tendon/bone ridge
   const forearmGeo = track(
     createMuscleLimbGeo(0.056 * armScale, 0.049 * armScale, 0.036 * armScale, 0.32, 12)
   );
@@ -1484,15 +1724,32 @@ function buildZombieArm(
   forearm.rotation.x = -1.25;
   forearmPivot.add(forearm);
 
+  const tendonGeo = track(new THREE.CylinderGeometry(0.008 * armScale, 0.006 * armScale, 0.19 * armScale, 5));
+  tendonGeo.rotateX(-1.25);
+  const tendon = new THREE.Mesh(tendonGeo, assets.bone);
+  tendon.position.set(side * 0.016 * armScale, -0.035, 0.165);
+  forearmPivot.add(tendon);
+
   if (wristTape) {
     const tapeGeo = track(new THREE.CylinderGeometry(0.042 * armScale, 0.039 * armScale, 0.075, 10));
     tapeGeo.rotateX(-1.25);
     const tape = new THREE.Mesh(tapeGeo, assets.tapeMat);
     tape.position.set(0, -0.082, 0.235);
     forearmPivot.add(tape);
+  } else {
+    // Tattered leather watch/restraint cuff strap on bare wrists
+    const strapGeo = track(new THREE.TorusGeometry(0.04 * armScale, 0.007 * armScale, 6, 12));
+    strapGeo.rotateX(0.32);
+    const strap = new THREE.Mesh(strapGeo, assets.strapMat);
+    strap.position.set(0, -0.086, 0.245);
+    forearmPivot.add(strap);
+    const watchGeo = track(new THREE.BoxGeometry(0.022 * armScale, 0.012 * armScale, 0.026 * armScale));
+    const watch = new THREE.Mesh(watchGeo, assets.metalTrim);
+    watch.position.set(0, -0.052, 0.245);
+    forearmPivot.add(watch);
   }
 
-  // Sculpted hand palm + curved thumb + 4 articulated 2-joint curled bloodied fingers!
+  // Sculpted hand palm + dorsal knuckle swells + curved thumb + 4 articulated 2-joint curled bloodied fingers!
   const handGroup = new THREE.Group();
   handGroup.position.set(0, -0.095, 0.295);
   forearmPivot.add(handGroup);
@@ -1502,15 +1759,23 @@ function buildZombieArm(
   palm.scale.set(1.05, 0.96, 0.62);
   handGroup.add(palm);
 
+  for (let k = 0; k < 4; k++) {
+    const kx = (-0.028 + k * 0.019) * armScale;
+    const knGeo = track(new THREE.SphereGeometry(0.011 * armScale, 6, 6));
+    const kn = new THREE.Mesh(knGeo, assets.bone);
+    kn.position.set(kx, 0.028 * armScale, 0.018 * armScale);
+    handGroup.add(kn);
+  }
+
   // Thumb
   const thumbGeo = track(new THREE.CylinderGeometry(0.013 * armScale, 0.009 * armScale, 0.058 * armScale, 6));
   thumbGeo.rotateX(Math.PI * 0.38);
-  const thumb = new THREE.Mesh(thumbGeo, clawMat);
+  const thumb = new THREE.Mesh(thumbGeo, assets.clawDark);
   thumb.position.set(-side * 0.042 * armScale, -0.028 * armScale, 0.028 * armScale);
   thumb.rotation.z = side * 0.65;
   handGroup.add(thumb);
 
-  // 4 curled bony fingers with clawed tips
+  // 4 curled bony fingers with sharper dark blood-caked clawed tips
   const fingerX = [-0.03, -0.01, 0.01, 0.03];
   fingerX.forEach((fx, idx) => {
     const fLen = idx === 1 || idx === 2 ? 0.068 : 0.056;
@@ -1521,9 +1786,9 @@ function buildZombieArm(
     prox.rotation.z = fx * -1.9;
     handGroup.add(prox);
 
-    const clawGeo = track(new THREE.ConeGeometry(0.0085 * armScale, 0.042 * armScale, 5));
+    const clawGeo = track(new THREE.ConeGeometry(0.0085 * armScale, 0.046 * armScale, 5));
     clawGeo.rotateX(Math.PI * 0.68);
-    const claw = new THREE.Mesh(clawGeo, clawMat);
+    const claw = new THREE.Mesh(clawGeo, idx % 2 === 0 ? clawMat : assets.clawDark);
     claw.position.set(fx * 1.15 * armScale, -0.002 * armScale, (0.068 + (idx === 1 || idx === 2 ? 0.008 : 0)) * armScale);
     claw.rotation.z = fx * -2.0;
     handGroup.add(claw);
@@ -1630,6 +1895,26 @@ function buildCrawlerRig(assets: ZombieSharedAssets): ZombieRig {
   const stumpCuff = new THREE.Mesh(stumpCuffGeo, assets.pantsBloody);
   stumpCuff.position.set(0, -0.1, 0);
   leftStumpGroup.add(stumpCuff);
+
+  // Ragged shredded trouser ribbons hanging around the amputated cuff
+  for (let rs = 0; rs < 5; rs++) {
+    const a = (rs / 5) * Math.PI * 2;
+    const rFlapGeo = track(new THREE.ConeGeometry(0.024, 0.095, 4));
+    rFlapGeo.rotateX(Math.PI);
+    const rFlap = new THREE.Mesh(rFlapGeo, assets.pantsBloody);
+    rFlap.position.set(Math.cos(a) * 0.072, -0.23, Math.sin(a) * 0.072);
+    leftStumpGroup.add(rFlap);
+  }
+
+  // Dragged bloody tendon strands trailing behind stump
+  for (let ts = -1; ts <= 1; ts++) {
+    const strandCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(ts * 0.032, -0.21, -0.02),
+      new THREE.Vector3(ts * 0.048, -0.34, -0.12),
+      new THREE.Vector3(ts * 0.024, -0.46, -0.22),
+    ]);
+    leftStumpGroup.add(new THREE.Mesh(track(new THREE.TubeGeometry(strandCurve, 8, 0.009, 5, false)), assets.gutMeat));
+  }
 
   // Concentric raw muscle ring + dark wet arterial gore cap
   const muscleRingGeo = track(new THREE.TorusGeometry(0.062, 0.018, 8, 12));
@@ -1829,7 +2114,7 @@ function buildUprightZombieRig(
     thigh.rotation.x = -0.06;
     pivot.add(thigh);
 
-    // Exposed bloody knee bone tear on walker left leg!
+    // Exposed bloody knee bone tear + ripped knee fabric flaps
     const kneeGeo = track(new THREE.SphereGeometry(thighR * 0.78, 10, 8));
     const knee = new THREE.Mesh(
       kneeGeo,
@@ -1842,20 +2127,46 @@ function buildUprightZombieRig(
       const patella = new THREE.Mesh(patellaGeo, assets.bone);
       patella.position.set(0, -0.35, 0.088);
       pivot.add(patella);
+      const ripGeo = track(new THREE.BoxGeometry(thighR * 1.15, 0.055, 0.018));
+      const ripTop = new THREE.Mesh(ripGeo, assets.pantsBloody);
+      ripTop.position.set(0, -0.295, thighR * 0.92);
+      ripTop.rotation.x = -0.38;
+      pivot.add(ripTop);
     }
 
     const shinGeo = track(createMuscleLimbGeo(thighR * 0.78, thighR * 0.8, thighR * 0.62, 0.34, 12));
-    const shin = new THREE.Mesh(shinGeo, isBrute ? assets.armorSteel : assets.pants);
+    const shin = new THREE.Mesh(shinGeo, isBrute ? assets.armorSteel : assets.pantsBloody);
     shin.position.set(0, -0.52, 0.01);
     shin.rotation.x = 0.05;
     pivot.add(shin);
 
-    // Detailed combat boot (sculpted toe cap + thick rubber sole!)
+    // Brute bolted shin armor rivets
+    if (isBrute) {
+      for (const ry of [-0.45, -0.56]) {
+        const rivet = new THREE.Mesh(track(new THREE.SphereGeometry(0.012, 6, 6)), assets.rustPatch);
+        rivet.position.set(0, ry, thighR * 0.86);
+        pivot.add(rivet);
+      }
+    }
+
+    // Detailed combat boot (ankle cuff collar + sculpted toe cap + lace crossbars + thick rubber sole!)
+    const collarGeo = track(new THREE.CylinderGeometry(thighR * 0.68, thighR * 0.7, 0.068, 12));
+    const collar = new THREE.Mesh(collarGeo, assets.boots);
+    collar.position.set(0, -0.618, 0.012);
+    pivot.add(collar);
+
     const bootUpperGeo = track(new THREE.SphereGeometry(isBloater ? 0.105 : isBrute ? 0.095 : 0.075, 10, 8));
     const bootUpper = new THREE.Mesh(bootUpperGeo, assets.boots);
     bootUpper.scale.set(0.84, 0.62, 1.48);
     bootUpper.position.set(0, -0.675, 0.048);
     pivot.add(bootUpper);
+
+    for (let l = 0; l < 3; l++) {
+      const laceGeo = track(new THREE.BoxGeometry(0.056, 0.008, 0.012));
+      const lace = new THREE.Mesh(laceGeo, assets.strapMat);
+      lace.position.set(0, -0.632 - l * 0.018, 0.072 + l * 0.016);
+      pivot.add(lace);
+    }
 
     const soleGeo = track(new THREE.BoxGeometry(isBloater ? 0.18 : isBrute ? 0.165 : 0.125, 0.03, isBrute || isBloater ? 0.24 : 0.2));
     const sole = new THREE.Mesh(soleGeo, assets.strapMat);
@@ -1998,7 +2309,13 @@ function buildUprightZombieRig(
       chestPivot.add(hem);
     }
 
-    // Exposed deep gore chest cavity + curved 3D rib arches + dangling gut loop on walker!
+    // Exposed deep dark gore sternum cavity + curved 3D rib arches + dangling gut loop on walker!
+    const sternumGeo = track(new THREE.SphereGeometry(torsoW * 0.2, 10, 8));
+    const sternum = new THREE.Mesh(sternumGeo, assets.socketDark);
+    sternum.scale.set(0.95, 1.12, 0.32);
+    sternum.position.set(0, 0.03, torsoD * 0.42);
+    chestPivot.add(sternum);
+
     const woundGeo = track(new THREE.SphereGeometry(torsoW * 0.22, 12, 10));
     const wound = new THREE.Mesh(woundGeo, assets.bloodWet);
     wound.scale.set(1.0, 1.18, 0.38);
@@ -2011,6 +2328,29 @@ function buildUprightZombieRig(
       rib.position.set(0, 0.085 - r * 0.065, torsoD * 0.455);
       rib.rotation.x = 0.25;
       chestPivot.add(rib);
+    }
+
+    // Shredded waist coat hem strips fluttering around hips
+    for (let hs = -2; hs <= 2; hs++) {
+      if (hs === 0) continue;
+      const stripGeo = track(new THREE.ConeGeometry(torsoW * 0.09, 0.22, 4));
+      stripGeo.rotateX(Math.PI);
+      const strip = new THREE.Mesh(stripGeo, coatMat);
+      strip.position.set(hs * torsoW * 0.16, -0.27, torsoD * 0.36);
+      strip.rotation.z = hs * -0.09;
+      chestPivot.add(strip);
+    }
+
+    // Exposed sinewy collarbones on all upright non-bloater zombies
+    if (!isBloater && !isRunner) {
+      for (const side of [-1, 1] as const) {
+        const cbGeo = track(new THREE.CylinderGeometry(0.012, 0.01, torsoW * 0.32, 6));
+        cbGeo.rotateZ(Math.PI / 2);
+        const cb = new THREE.Mesh(cbGeo, assets.bone);
+        cb.position.set(side * torsoW * 0.22, 0.245, torsoD * 0.42);
+        cb.rotation.z = side * -0.14;
+        chestPivot.add(cb);
+      }
     }
 
     if (kind === 'walker') {
@@ -2028,6 +2368,16 @@ function buildUprightZombieRig(
       const chestPlate = new THREE.Mesh(chestPlateGeo, assets.armorSteel);
       chestPlate.position.set(0, 0.14, torsoD * 0.5);
       chestPivot.add(chestPlate);
+
+      // Chest tactical grenade / flare canister on strap
+      const grenGeo = track(new THREE.CylinderGeometry(0.032, 0.032, 0.095, 10));
+      const gren = new THREE.Mesh(grenGeo, assets.rustPatch);
+      gren.position.set(-0.155, 0.15, torsoD * 0.58);
+      chestPivot.add(gren);
+      const grenPinGeo = track(new THREE.TorusGeometry(0.015, 0.004, 5, 10));
+      const grenPin = new THREE.Mesh(grenPinGeo, assets.metalTrim);
+      grenPin.position.set(-0.155, 0.205, torsoD * 0.58);
+      chestPivot.add(grenPin);
 
       for (const [rx, ry] of [[-0.18, 0.23], [0.18, 0.23], [-0.18, 0.05], [0.18, 0.05]]) {
         const rivet = new THREE.Mesh(track(new THREE.SphereGeometry(0.016, 6, 6)), assets.rustPatch);
@@ -2089,6 +2439,16 @@ function buildUprightZombieRig(
   const neck = new THREE.Mesh(neckGeo, flashSkinMat);
   neck.position.set(0, 0.31, isBloater ? 0.07 : 0.02);
   chestPivot.add(neck);
+
+  // Visible sternocleidomastoid neck tendon cables
+  for (const side of [-1, 1] as const) {
+    const nTendonGeo = track(new THREE.CylinderGeometry(0.01, 0.008, 0.18, 6));
+    const nTendon = new THREE.Mesh(nTendonGeo, isBloater ? flashSkinMat : assets.gutMeat);
+    nTendon.position.set(side * (isBloater ? 0.09 : 0.045), 0.315, isBloater ? 0.165 : 0.068);
+    nTendon.rotation.z = side * -0.18;
+    nTendon.rotation.x = 0.15;
+    chestPivot.add(nTendon);
+  }
 
   // Blood/bile drips running down neck & upper chest
   for (let d = 0; d < 3; d++) {
@@ -3396,11 +3756,14 @@ export const Zombie3dLayer: React.FC<Zombie3dLayerProps> = ({
   zombiesRef,
   digitalScaleRef,
   panRef,
+  bloodImpactsRef,
   getBox,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const getBoxRef = useRef(getBox);
   getBoxRef.current = getBox;
+  const bloodRef = useRef(bloodImpactsRef);
+  bloodRef.current = bloodImpactsRef;
 
   useEffect(() => {
     const host = hostRef.current;
@@ -3452,6 +3815,215 @@ export const Zombie3dLayer: React.FC<Zombie3dLayerProps> = ({
     const maxAniso = renderer.capabilities.getMaxAnisotropy?.() ?? 4;
     const assets = createZombieSharedAssets(maxAniso);
     const rigs = new Map<number, ZombieRig>();
+
+    // Real 3D blood & gore burst system spraying straight from each hit zombie's body
+    const bloodDropGeo = new THREE.SphereGeometry(1, 6, 5);
+    const bloodMistGeo = new THREE.SphereGeometry(1, 7, 6);
+    const bloodChunkGeo = new THREE.DodecahedronGeometry(1, 0);
+    const bloodWoundGeo = new THREE.CircleGeometry(1, 10);
+
+    interface ActiveBloodParticle {
+      mesh: THREE.Mesh;
+      mat: THREE.MeshBasicMaterial;
+      vx: number;
+      vy: number;
+      vz: number;
+      gravity: number;
+      drag: number;
+      age: number;
+      life: number;
+      baseScale: number;
+      kind: 'drop' | 'mist' | 'chunk';
+      rotVx: number;
+      rotVy: number;
+      baseOpacity: number;
+    }
+    interface ActiveBodyWound {
+      mesh: THREE.Mesh;
+      mat: THREE.MeshBasicMaterial;
+      zombieId: number;
+      localX: number;
+      localY: number;
+      age: number;
+      life: number;
+      baseScale: number;
+    }
+    const bloodParticles: ActiveBloodParticle[] = [];
+    const bodyWounds: ActiveBodyWound[] = [];
+    const MAX_BLOOD_PARTICLES = 220;
+    const MAX_BODY_WOUNDS = 28;
+    let lastBloodTickMs = Date.now();
+
+    const removeBloodParticleAt = (idx: number) => {
+      const p = bloodParticles[idx];
+      scene.remove(p.mesh);
+      p.mat.dispose();
+      bloodParticles.splice(idx, 1);
+    };
+    const removeBodyWoundAt = (idx: number) => {
+      const w = bodyWounds[idx];
+      scene.remove(w.mesh);
+      w.mat.dispose();
+      bodyWounds.splice(idx, 1);
+    };
+
+    const spawn3dBloodImpact = (
+      impact: ZombieBloodImpact,
+      rig: ZombieRig,
+      box: ZombieScreenBox,
+      unitScale: number
+    ) => {
+      const isToxic = impact.tone === 'toxic';
+      const power = Math.max(0.85, Math.min(2.2, impact.power));
+      const clampedX = Math.max(-0.36, Math.min(0.36, impact.localX));
+      const clampedY = Math.max(-0.4, Math.min(0.42, impact.localY));
+      const originX = rig.root.position.x + clampedX * box.width;
+      const originY = rig.root.position.y + clampedY * box.height;
+      const originZ = rig.root.position.z + unitScale * 0.28;
+
+      const sizeBase = Math.max(2.2, unitScale * 0.048) * (0.9 + power * 0.16);
+
+      // 1) Wet crimson/toxic entry wound mark anchored straight onto the zombie's body
+      while (bodyWounds.length >= MAX_BODY_WOUNDS) removeBodyWoundAt(0);
+      const wMat = new THREE.MeshBasicMaterial({
+        color: isToxic ? 0x365314 : 0x5c0509,
+        transparent: true,
+        opacity: 0.88,
+        depthWrite: false,
+      });
+      const wMesh = new THREE.Mesh(bloodWoundGeo, wMat);
+      wMesh.position.set(originX, originY, originZ + 1);
+      const wScale = sizeBase * (impact.isHead ? 1.55 : 1.35) * (0.85 + Math.random() * 0.45);
+      wMesh.scale.set(wScale, wScale * (0.85 + Math.random() * 0.4), 1);
+      wMesh.rotation.z = Math.random() * Math.PI * 2;
+      scene.add(wMesh);
+      bodyWounds.push({
+        mesh: wMesh,
+        mat: wMat,
+        zombieId: impact.zombieId,
+        localX: clampedX,
+        localY: clampedY,
+        age: 0,
+        life: impact.isKill ? 0.8 : 2.6,
+        baseScale: wScale,
+      });
+
+      // 2) Short expanding arterial mist puffs right at the zombie's wound
+      const mistCount = Math.min(6, Math.round((impact.isHead || impact.isKill ? 4 : 2.5) * (0.7 + power * 0.28)));
+      for (let m = 0; m < mistCount; m++) {
+        while (bloodParticles.length >= MAX_BLOOD_PARTICLES) removeBloodParticleAt(0);
+        const mMat = new THREE.MeshBasicMaterial({
+          color: isToxic ? (m % 2 === 0 ? 0xa3e635 : 0x4d7c0f) : m % 2 === 0 ? 0xb91c1c : 0x7f1d1d,
+          transparent: true,
+          opacity: 0.68,
+          depthWrite: false,
+        });
+        const mesh = new THREE.Mesh(bloodMistGeo, mMat);
+        const spread = sizeBase * 1.1;
+        mesh.position.set(
+          originX + (Math.random() - 0.5) * spread,
+          originY + (Math.random() - 0.5) * spread,
+          originZ + 2 + Math.random() * 4
+        );
+        const ang = Math.random() * Math.PI * 2;
+        const spd = sizeBase * (2.6 + Math.random() * 4.5);
+        scene.add(mesh);
+        bloodParticles.push({
+          mesh,
+          mat: mMat,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd + sizeBase * 1.4,
+          vz: 12 + Math.random() * 24,
+          gravity: sizeBase * 12,
+          drag: 3.4,
+          age: 0,
+          life: 0.26 + Math.random() * 0.2,
+          baseScale: sizeBase * (1.8 + Math.random() * 1.5),
+          kind: 'mist',
+          rotVx: 0,
+          rotVy: 0,
+          baseOpacity: 0.66,
+        });
+      }
+
+      // 3) High-velocity arterial blood droplets shooting out from the zombie's body
+      const dropCount = Math.min(
+        26,
+        Math.round((impact.isBoss ? 18 : impact.isKill ? 16 : impact.isHead ? 14 : 9) * (0.75 + power * 0.28))
+      );
+      for (let d = 0; d < dropCount; d++) {
+        while (bloodParticles.length >= MAX_BLOOD_PARTICLES) removeBloodParticleAt(0);
+        const palette = isToxic
+          ? [0xbef264, 0x84cc16, 0x4d7c0f]
+          : [0xdc2626, 0x991b1b, 0x5c0609, 0x7f1d1d];
+        const col = palette[d % palette.length];
+        const dMat = new THREE.MeshBasicMaterial({
+          color: col,
+          transparent: true,
+          opacity: 0.96,
+        });
+        const mesh = new THREE.Mesh(bloodDropGeo, dMat);
+        mesh.position.set(
+          originX + (Math.random() - 0.5) * sizeBase * 0.8,
+          originY + (Math.random() - 0.5) * sizeBase * 0.8,
+          originZ + 3 + Math.random() * 8
+        );
+        const ang = Math.random() * Math.PI * 2;
+        const speed = sizeBase * (10 + Math.random() * 24) * (0.75 + power * 0.25);
+        scene.add(mesh);
+        bloodParticles.push({
+          mesh,
+          mat: dMat,
+          vx: Math.cos(ang) * speed,
+          vy: Math.sin(ang) * speed * 0.85 + sizeBase * (6 + Math.random() * 11),
+          vz: (Math.random() - 0.28) * 65,
+          gravity: sizeBase * 68,
+          drag: 1.5,
+          age: 0,
+          life: 0.36 + Math.random() * 0.34,
+          baseScale: sizeBase * (0.34 + Math.random() * 0.5),
+          kind: 'drop',
+          rotVx: 0,
+          rotVy: 0,
+          baseOpacity: 0.96,
+        });
+      }
+
+      // 4) Tumbling gore chunks & ivory skull bone shards for headshots, kills, shotgun, sniper, bosses
+      if (impact.isHead || impact.isKill || impact.isBoss || power >= 1.5) {
+        const chunkCount = impact.isBoss ? 10 : impact.isKill ? 7 : impact.isHead ? 6 : 4;
+        for (let c = 0; c < chunkCount; c++) {
+          while (bloodParticles.length >= MAX_BLOOD_PARTICLES) removeBloodParticleAt(0);
+          const isBone = impact.isHead && c < 2;
+          const cMat = new THREE.MeshBasicMaterial({
+            color: isBone ? 0xe5d8be : isToxic ? 0x3f6212 : c % 2 === 0 ? 0x6b070c : 0x3b0305,
+            transparent: true,
+            opacity: 0.98,
+          });
+          const mesh = new THREE.Mesh(bloodChunkGeo, cMat);
+          mesh.position.set(originX, originY, originZ + 4 + Math.random() * 6);
+          const ang = Math.random() * Math.PI * 2;
+          const spd = sizeBase * (9 + Math.random() * 19) * (0.8 + power * 0.22);
+          scene.add(mesh);
+          bloodParticles.push({
+            mesh,
+            mat: cMat,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd * 0.7 + sizeBase * (10 + Math.random() * 14),
+            vz: (Math.random() - 0.3) * 58,
+            gravity: sizeBase * 82,
+            drag: 0.9,
+            age: 0,
+            life: 0.52 + Math.random() * 0.36,
+            baseScale: sizeBase * (isBone ? 0.52 : 0.62 + Math.random() * 0.45),
+            kind: 'chunk',
+            rotVx: (Math.random() - 0.5) * 18,
+            rotVy: (Math.random() - 0.5) * 18,
+            baseOpacity: 0.98,
+          });
+        }
+      }
+    };
 
     const onResize = () => {
       if (!host) return;
@@ -3523,6 +4095,11 @@ export const Zombie3dLayer: React.FC<Zombie3dLayerProps> = ({
         rig.root.position.set(worldX, worldY, worldZ);
         rig.root.scale.setScalar(unitScale);
 
+        // Smooth slow-walk-to-sprint phase integration so stride accelerates seamlessly as zombies close in!
+        const runRaw = Math.max(0, Math.min(1, (z.z - 0.28) / 0.34));
+        const runBlend = runRaw * runRaw * (3 - 2 * runRaw);
+        const dtAnim = rig.lastAnimMs === undefined ? 0.016 : Math.min(0.08, Math.max(0, (nowMs - rig.lastAnimMs) / 1000));
+        rig.lastAnimMs = nowMs;
         const speedMult =
           z.kind === 'runner'
             ? 2.15
@@ -3533,7 +4110,9 @@ export const Zombie3dLayer: React.FC<Zombie3dLayerProps> = ({
             : z.kind === 'brute'
             ? 0.72
             : 1.1;
-        const t = nowMs * 0.0046 * speedMult + z.swayPhase;
+        const paceAnimMult = (0.52 + runBlend * (z.kind === 'runner' ? 1.85 : z.kind === 'crawler' ? 1.48 : z.kind === 'bloater' || z.kind === 'brute' ? 0.96 : 1.72));
+        rig.animPhase = (rig.animPhase ?? z.swayPhase) + dtAnim * 4.6 * speedMult * paceAnimMult;
+        const t = rig.animPhase;
 
         if (z.dying) {
           const dtSec = Math.max(0, (nowMs - z.dyingAt) / 1000);
@@ -3564,49 +4143,62 @@ export const Zombie3dLayer: React.FC<Zombie3dLayerProps> = ({
         rig.root.visible = true;
         const lookYaw = THREE.MathUtils.clamp(((50 - z.xPct) / 50) * 0.34, -0.34, 0.34);
 
-        // Organic heavy raspy breathing chest heave
-        const breath = 1 + Math.sin(nowMs * 0.0032 + z.swayPhase) * (z.kind === 'bloater' ? 0.048 : 0.025);
+        // Organic heavy raspy breathing chest heave (faster while sprinting)
+        const breath = 1 + Math.sin(nowMs * (0.0032 + runBlend * 0.004) + z.swayPhase) * (z.kind === 'bloater' ? 0.048 : 0.025 + runBlend * 0.015);
         rig.breathGroup.scale.set(breath, 1 + (breath - 1) * 0.4, breath);
+
+        let basePitchX = 0;
+        let baseHeadPitchX = 0;
 
         if (z.kind === 'crawler') {
           const pullL = Math.sin(t);
           const pullR = Math.sin(t + Math.PI);
-          rig.leftArmPivot.rotation.x = -1.25 + pullL * 0.55;
-          rig.rightArmPivot.rotation.x = -1.25 + pullR * 0.55;
-          rig.leftForearmPivot.rotation.x = -0.15 + Math.max(0, pullL) * 0.42;
-          rig.rightForearmPivot.rotation.x = -0.15 + Math.max(0, pullR) * 0.42;
+          const pullAmp = 0.42 + runBlend * 0.38;
+          rig.leftArmPivot.rotation.x = -1.22 + pullL * pullAmp;
+          rig.rightArmPivot.rotation.x = -1.22 + pullR * pullAmp;
+          rig.leftForearmPivot.rotation.x = -0.15 + Math.max(0, pullL) * (0.35 + runBlend * 0.25);
+          rig.rightForearmPivot.rotation.x = -0.15 + Math.max(0, pullR) * (0.35 + runBlend * 0.25);
 
-          rig.bodyPivot.rotation.y = lookYaw + pullL * 0.16;
-          rig.bodyPivot.rotation.z = pullL * 0.08;
-          rig.bodyPivot.position.y = Math.abs(Math.sin(t)) * 0.05;
+          basePitchX = runBlend * 0.14;
+          baseHeadPitchX = -runBlend * 0.14;
+          rig.bodyPivot.rotation.y = lookYaw + pullL * (0.14 + runBlend * 0.08);
+          rig.bodyPivot.rotation.z = pullL * (0.07 + runBlend * 0.05);
+          rig.bodyPivot.position.y = Math.abs(Math.sin(t)) * (0.04 + runBlend * 0.04);
 
           if (rig.rightLegPivot) {
-            rig.rightLegPivot.rotation.z = -0.18 + Math.sin(t * 0.9) * 0.12;
+            rig.rightLegPivot.rotation.z = -0.18 + Math.sin(t * 0.9) * (0.1 + runBlend * 0.08);
           }
 
           rig.headGroup.rotation.z = Math.sin(t * 0.7) * 0.12;
           rig.headGroup.rotation.y = -pullL * 0.1;
-          rig.jawGroup.rotation.x = 0.2 + Math.abs(Math.sin(t * 1.4)) * 0.32;
+          rig.jawGroup.rotation.x = 0.2 + runBlend * 0.18 + Math.abs(Math.sin(t * 1.4)) * 0.32;
         } else {
           const stride = Math.sin(t);
           const strideOpp = Math.sin(t + Math.PI);
-          const amp = z.kind === 'runner' ? 0.54 : z.kind === 'bloater' ? 0.2 : z.kind === 'brute' ? 0.24 : 0.34;
+          const baseAmp = z.kind === 'runner' ? 0.46 : z.kind === 'bloater' ? 0.18 : z.kind === 'brute' ? 0.22 : 0.3;
+          const amp = baseAmp * (0.72 + runBlend * 0.85);
           if (rig.leftLegPivot) rig.leftLegPivot.rotation.x = stride * amp;
           if (rig.rightLegPivot) rig.rightLegPivot.rotation.x = strideOpp * amp;
 
+          // Transition from slow outstretched zombie reach to aggressive pumping/clawing sprint!
           const armBase = z.kind === 'runner' ? -1.06 : z.kind === 'bloater' ? -0.68 : -0.82;
-          rig.leftArmPivot.rotation.x = armBase + Math.sin(t * 1.05 + 0.5) * 0.22;
-          rig.rightArmPivot.rotation.x = armBase + Math.sin(t * 1.05 + Math.PI) * 0.22;
-          rig.leftForearmPivot.rotation.x = -0.18 + Math.sin(t * 1.4) * 0.14;
-          rig.rightForearmPivot.rotation.x = -0.18 + Math.cos(t * 1.4) * 0.14;
+          const armSwing = (0.18 + runBlend * (z.kind === 'bloater' || z.kind === 'brute' ? 0.36 : 0.62));
+          rig.leftArmPivot.rotation.x = armBase + runBlend * 0.22 + strideOpp * armSwing;
+          rig.rightArmPivot.rotation.x = armBase + runBlend * 0.22 + stride * armSwing;
+          rig.leftForearmPivot.rotation.x = -0.18 - runBlend * 0.45 + Math.sin(t * 1.4) * (0.14 + runBlend * 0.18);
+          rig.rightForearmPivot.rotation.x = -0.18 - runBlend * 0.45 + Math.cos(t * 1.4) * (0.14 + runBlend * 0.18);
 
-          rig.bodyPivot.rotation.y = lookYaw + Math.sin(t * 0.5) * 0.08;
-          rig.bodyPivot.rotation.z = Math.sin(t) * (z.kind === 'bloater' ? 0.095 : z.kind === 'runner' ? 0.085 : 0.048);
-          rig.bodyPivot.position.y = Math.abs(Math.sin(t)) * (z.kind === 'runner' ? 0.055 : z.kind === 'bloater' ? 0.036 : 0.025);
+          // Forward aggressive sprint lean + locked-forward menacing head gaze
+          basePitchX = runBlend * (z.kind === 'runner' ? 0.34 : z.kind === 'bloater' ? 0.15 : z.kind === 'brute' ? 0.2 : 0.26);
+          baseHeadPitchX = -runBlend * (z.kind === 'runner' ? 0.2 : 0.14);
+
+          rig.bodyPivot.rotation.y = lookYaw + Math.sin(t * 0.5) * (0.08 + runBlend * 0.06);
+          rig.bodyPivot.rotation.z = Math.sin(t) * ((z.kind === 'bloater' ? 0.09 : z.kind === 'runner' ? 0.08 : 0.045) + runBlend * 0.035);
+          rig.bodyPivot.position.y = Math.abs(Math.sin(t)) * ((z.kind === 'runner' ? 0.048 : z.kind === 'bloater' ? 0.03 : 0.022) + runBlend * 0.042);
 
           rig.headGroup.rotation.z = Math.sin(t * 0.65) * 0.14;
           rig.headGroup.rotation.y = Math.sin(t * 0.42) * 0.12;
-          rig.jawGroup.rotation.x = 0.16 + Math.abs(Math.sin(t * 1.3)) * (z.z > 0.72 ? 0.36 : 0.18);
+          rig.jawGroup.rotation.x = 0.16 + runBlend * 0.22 + Math.abs(Math.sin(t * 1.3)) * (z.z > 0.72 ? 0.36 : 0.18);
 
           if (rig.pustules) {
             for (let p = 0; p < rig.pustules.length; p++) {
@@ -3738,8 +4330,8 @@ export const Zombie3dLayer: React.FC<Zombie3dLayerProps> = ({
         } else {
           rig.flashSkinMat.emissive.setHex(0x000000);
           rig.flashSkinMat.emissiveIntensity = 0;
-          rig.bodyPivot.rotation.x = 0;
-          rig.headGroup.rotation.x = 0;
+          rig.bodyPivot.rotation.x = basePitchX;
+          rig.headGroup.rotation.x = baseHeadPitchX;
         }
       }
 
@@ -3749,6 +4341,83 @@ export const Zombie3dLayer: React.FC<Zombie3dLayerProps> = ({
           rig.dispose();
           rigs.delete(id);
         }
+      }
+
+      // Consume queued bullet impacts and spray 3D blood straight from the hit zombie's body!
+      const impactQueue = bloodRef.current?.current;
+      if (impactQueue && impactQueue.length > 0) {
+        for (let q = 0; q < impactQueue.length; q++) {
+          const imp = impactQueue[q];
+          const rig = rigs.get(imp.zombieId);
+          const zEnt = list.find((e) => e.id === imp.zombieId);
+          if (!rig || !zEnt) continue;
+          const box = getBoxRef.current(zEnt, nowMs, vw, vh, dScale, pX, pY);
+          const unitScale = Math.max(8, box.height / rig.normHeight);
+          spawn3dBloodImpact(imp, rig, box, unitScale);
+        }
+        impactQueue.length = 0;
+      }
+
+      // Step 3D blood droplets, mist puffs, tumbling gore chunks & body-attached wound decals
+      const dtBlood = Math.min(0.06, Math.max(0.001, (nowMs - lastBloodTickMs) / 1000));
+      lastBloodTickMs = nowMs;
+
+      for (let i = bloodParticles.length - 1; i >= 0; i--) {
+        const p = bloodParticles[i];
+        p.age += dtBlood;
+        if (p.age >= p.life) {
+          removeBloodParticleAt(i);
+          continue;
+        }
+        const tNorm = p.age / p.life;
+        const damp = Math.exp(-p.drag * dtBlood);
+        p.vx *= damp;
+        p.vy = p.vy * damp - p.gravity * dtBlood;
+        p.vz *= damp;
+
+        p.mesh.position.x += p.vx * dtBlood;
+        p.mesh.position.y += p.vy * dtBlood;
+        p.mesh.position.z += p.vz * dtBlood;
+
+        if (p.kind === 'mist') {
+          const grow = 0.65 + tNorm * 2.1;
+          p.mesh.scale.setScalar(p.baseScale * grow);
+          p.mat.opacity = p.baseOpacity * (1 - tNorm) * (1 - tNorm);
+        } else if (p.kind === 'drop') {
+          const shrink = Math.max(0.2, 1 - tNorm * 0.65);
+          const spd = Math.hypot(p.vx, p.vy);
+          const stretch = Math.min(3.4, 1 + spd * 0.012);
+          p.mesh.scale.set(p.baseScale * shrink * stretch, p.baseScale * shrink * 0.68, p.baseScale * shrink * 0.68);
+          p.mesh.rotation.z = Math.atan2(p.vy, p.vx);
+          p.mat.opacity = p.baseOpacity * (tNorm > 0.65 ? (1 - tNorm) / 0.35 : 1);
+        } else {
+          p.mesh.rotation.x += p.rotVx * dtBlood;
+          p.mesh.rotation.y += p.rotVy * dtBlood;
+          p.mesh.scale.setScalar(p.baseScale * Math.max(0.35, 1 - tNorm * 0.35));
+          p.mat.opacity = p.baseOpacity * (tNorm > 0.72 ? (1 - tNorm) / 0.28 : 1);
+        }
+      }
+
+      for (let i = bodyWounds.length - 1; i >= 0; i--) {
+        const w = bodyWounds[i];
+        w.age += dtBlood;
+        const rig = rigs.get(w.zombieId);
+        const zEnt = list.find((e) => e.id === w.zombieId);
+        if (w.age >= w.life || !rig || !zEnt || zEnt.dying) {
+          removeBodyWoundAt(i);
+          continue;
+        }
+        const box = getBoxRef.current(zEnt, nowMs, vw, vh, dScale, pX, pY);
+        const unitScale = Math.max(8, box.height / rig.normHeight);
+        w.mesh.position.set(
+          rig.root.position.x + w.localX * box.width,
+          rig.root.position.y + w.localY * box.height,
+          rig.root.position.z + unitScale * 0.29
+        );
+        const curScale = Math.max(2.2, unitScale * 0.068);
+        w.mesh.scale.set(curScale, curScale * 1.08, 1);
+        const fade = w.age / w.life;
+        w.mat.opacity = fade > 0.65 ? 0.88 * ((1 - fade) / 0.35) : 0.88;
       }
 
       renderer.render(scene, camera);
@@ -3771,6 +4440,12 @@ export const Zombie3dLayer: React.FC<Zombie3dLayerProps> = ({
       ro.disconnect();
       if (rafId) cancelAnimationFrame(rafId);
       if (swTimer !== null) window.clearTimeout(swTimer);
+      while (bloodParticles.length > 0) removeBloodParticleAt(bloodParticles.length - 1);
+      while (bodyWounds.length > 0) removeBodyWoundAt(bodyWounds.length - 1);
+      bloodDropGeo.dispose();
+      bloodMistGeo.dispose();
+      bloodChunkGeo.dispose();
+      bloodWoundGeo.dispose();
       for (const rig of rigs.values()) {
         scene.remove(rig.root);
         rig.dispose();

@@ -1840,49 +1840,188 @@ class SoundEngine {
     this.playTone(urgent ? 1850 : 1280, 0.055, 'square', urgent ? 0.14 : 0.09, 0);
   }
 
-  /** Massive M67 Frag Grenade detonation: sub-drop, blast roar, shrapnel crackle & reverb tail. */
+  /** Massive realistic M67 Frag Grenade boom: saturated sub-shockwave, pressure crack, rolling echo, shrapnel rain & crackling fire tail. */
   public playFragExplosion(): void {
     if (!this.sfxEnabled) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
-    // Deep shockwave sub punch
-    this.playPunchOsc(ctx, 0, 0.58, 0.96, 'sine', 135, 22, true);
-    this.playPunchOsc(ctx, 0.01, 0.42, 0.62, 'triangle', 98, 28, true);
-    // Initial white-hot pressure crack
-    this.playNoiseBurst(ctx, 0, 0.14, 0.9, 'bandpass', 2600, 380, 0.85, true, 0.55);
-    // Heavy roaring blast body
-    this.playNoiseBurst(ctx, 0.02, 1.05, 0.92, 'lowpass', 980, 110, 0.9, true, 0.65);
-    // Mid-tail rumble
-    this.playNoiseBurst(ctx, 0.14, 1.45, 0.56, 'lowpass', 420, 75, 1.1, false, 0.72);
-    // Debris & shrapnel crackle sparks
-    for (let i = 0; i < 6; i++) {
+
+    const now = ctx.currentTime;
+    const out = this.getGunOutput(ctx);
+
+    // 1) Saturated WaveShaper shockwave sub-bass punch (chest-thumping real bomb weight!)
+    const shaper = ctx.createWaveShaper();
+    const curve = new Float32Array(256);
+    for (let i = 0; i < 256; i++) {
+      const x = (i * 2) / 255 - 1;
+      curve[i] = Math.tanh(x * 2.8);
+    }
+    shaper.curve = curve;
+
+    const subGain = ctx.createGain();
+    subGain.gain.setValueAtTime(0.001, now);
+    subGain.gain.linearRampToValueAtTime(0.95, now + 0.008);
+    subGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.78);
+
+    const subOsc = ctx.createOscillator();
+    subOsc.type = 'sine';
+    subOsc.frequency.setValueAtTime(148, now);
+    subOsc.frequency.exponentialRampToValueAtTime(19, now + 0.72);
+
+    const bodyOsc = ctx.createOscillator();
+    bodyOsc.type = 'triangle';
+    bodyOsc.frequency.setValueAtTime(215, now);
+    bodyOsc.frequency.exponentialRampToValueAtTime(34, now + 0.42);
+
+    subOsc.connect(shaper);
+    bodyOsc.connect(shaper);
+    shaper.connect(subGain);
+    subGain.connect(out);
+    subOsc.start(now);
+    bodyOsc.start(now);
+    subOsc.stop(now + 0.82);
+    bodyOsc.stop(now + 0.46);
+
+    // 2) Blinding supersonic blast crack transient
+    this.playNoiseBurst(ctx, 0, 0.16, 0.98, 'bandpass', 3100, 420, 0.75, true, 0.65);
+    this.playNoiseBurst(ctx, 0, 0.09, 0.72, 'highpass', 1800, 620, 0.9, true, 0.35);
+
+    // 3) Heavy roaring explosion body + rolling street/canyon echo
+    this.playNoiseBurst(ctx, 0.015, 1.25, 0.96, 'lowpass', 1240, 92, 0.85, true, 0.75);
+    this.playNoiseBurst(ctx, 0.12, 1.85, 0.68, 'lowpass', 460, 52, 1.0, true, 0.82);
+    // Distant delayed blast reflection echo
+    this.playNoiseBurst(ctx, 0.24, 1.55, 0.38, 'bandpass', 680, 115, 1.25, false, 0.85);
+
+    // 4) Sustained roaring fire & sizzling ground flame bed (~2.1s)
+    this.playNoiseBurst(ctx, 0.16, 2.05, 0.28, 'bandpass', 880, 260, 0.65, false, 0.32);
+    this.playNoiseBurst(ctx, 0.28, 1.8, 0.18, 'highpass', 1650, 920, 0.7, false, 0.22);
+
+    // 5) Sharp flying shrapnel whizz + falling concrete debris rain
+    for (let i = 0; i < 10; i++) {
+      const t = 0.14 + i * 0.085 + Math.random() * 0.06;
       this.playNoiseBurst(
         ctx,
-        0.16 + i * 0.09 + Math.random() * 0.05,
-        0.045,
-        0.22 * (1 - i * 0.11),
+        t,
+        0.032 + Math.random() * 0.035,
+        0.26 * (1 - i * 0.075),
         'bandpass',
-        3200 + Math.random() * 1600,
-        1400,
-        3.2,
+        2600 + Math.random() * 2400,
+        950 + Math.random() * 600,
+        3.4,
         false,
-        0.25
+        0.28
       );
+      if (i < 5) {
+        // Metallic/concrete crackle fire pop
+        this.playPunchOsc(ctx, t + 0.02, 0.028, 0.09 * (1 - i * 0.14), 'triangle', 1600 + Math.random() * 900, 380);
+      }
     }
+
+    // 6) Faint subtle ear-ring concussion tail (realistic close-range blast touch)
+    const ring = ctx.createOscillator();
+    const ringGain = ctx.createGain();
+    ring.type = 'sine';
+    ring.frequency.setValueAtTime(3420, now + 0.05);
+    ringGain.gain.setValueAtTime(0.0001, now + 0.05);
+    ringGain.gain.linearRampToValueAtTime(0.022, now + 0.16);
+    ringGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.35);
+    ring.connect(ringGain);
+    ringGain.connect(this.getOutput(ctx));
+    ring.start(now + 0.05);
+    ring.stop(now + 1.4);
   }
 
-  /** PUBG-style M18 smoke canister pop followed by dense pressurized gas hiss. */
+  /** Realistic M18 smoke gas canister: striker pop, thermal ignition flare & long LFO-swept pressurized gas hiss (~7.8s). */
   public playSmokePopAndHiss(): void {
     if (!this.sfxEnabled) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
-    // Initial ignition cap pop
-    this.playPunchOsc(ctx, 0, 0.085, 0.52, 'triangle', 420, 95, true);
-    this.playNoiseBurst(ctx, 0, 0.09, 0.54, 'bandpass', 2800, 900, 1.8, false, 0.25);
-    // Long pressurized billowing gas hiss (layered for smooth stereo-like body)
-    this.playNoiseBurst(ctx, 0.04, 2.2, 0.34, 'bandpass', 4200, 2100, 0.95, false, 0.38);
-    this.playNoiseBurst(ctx, 0.3, 3.6, 0.24, 'highpass', 2400, 1250, 0.7, false, 0.32);
-    this.playNoiseBurst(ctx, 0.12, 2.8, 0.16, 'bandpass', 1400, 680, 1.2, false, 0.28);
+
+    const now = ctx.currentTime;
+    const out = this.getOutput(ctx);
+
+    // 1) Metallic cap pop + ignition flare thud
+    this.playPunchOsc(ctx, 0, 0.095, 0.58, 'triangle', 480, 88, true);
+    this.playNoiseBurst(ctx, 0, 0.11, 0.62, 'bandpass', 3200, 880, 1.9, false, 0.3);
+    // Tiny metal canister roll clink settling on ground
+    this.playPunchOsc(ctx, 0.09, 0.04, 0.16, 'triangle', 1520, 640);
+    this.playNoiseBurst(ctx, 0.09, 0.035, 0.14, 'bandpass', 3800, 2100, 5.2);
+
+    // 2) Long continuous pressurized venting gas hiss (looped noise buffer + LFO nozzle flutter!)
+    const totalDur = 7.8;
+    const noiseBuf = this.getNoiseBuffer(ctx);
+
+    const hissA = ctx.createBufferSource();
+    hissA.buffer = noiseBuf;
+    hissA.loop = true;
+
+    const bpA = ctx.createBiquadFilter();
+    bpA.type = 'bandpass';
+    bpA.frequency.setValueAtTime(2650, now + 0.03);
+    bpA.frequency.linearRampToValueAtTime(1950, now + totalDur);
+    bpA.Q.setValueAtTime(0.85, now + 0.03);
+
+    const gainA = ctx.createGain();
+    gainA.gain.setValueAtTime(0.0001, now + 0.03);
+    gainA.gain.linearRampToValueAtTime(0.36, now + 0.24);
+    gainA.gain.setValueAtTime(0.32, now + 2.8);
+    gainA.gain.linearRampToValueAtTime(0.24, now + 5.2);
+    gainA.gain.exponentialRampToValueAtTime(0.0001, now + totalDur);
+
+    // Subtle LFO modulating filter frequency so gas sounds alive & turbulent instead of flat static
+    const lfo = ctx.createOscillator();
+    const lfoDepth = ctx.createGain();
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(3.2, now);
+    lfoDepth.gain.setValueAtTime(520, now);
+    lfo.connect(lfoDepth);
+    lfoDepth.connect(bpA.frequency);
+
+    // Secondary high-pressure bright air steam whistle hiss
+    const hissB = ctx.createBufferSource();
+    hissB.buffer = noiseBuf;
+    hissB.loop = true;
+
+    const hpB = ctx.createBiquadFilter();
+    hpB.type = 'highpass';
+    hpB.frequency.setValueAtTime(3400, now + 0.05);
+    hpB.frequency.linearRampToValueAtTime(2150, now + totalDur);
+
+    const gainB = ctx.createGain();
+    gainB.gain.setValueAtTime(0.0001, now + 0.05);
+    gainB.gain.linearRampToValueAtTime(0.21, now + 0.2);
+    gainB.gain.exponentialRampToValueAtTime(0.09, now + 4.8);
+    gainB.gain.exponentialRampToValueAtTime(0.0001, now + totalDur);
+
+    // Low turbulent rush body underneath the hiss
+    this.playNoiseBurst(ctx, 0.04, 4.4, 0.18, 'bandpass', 780, 420, 0.9, false, 0.26);
+
+    hissA.connect(bpA);
+    bpA.connect(gainA);
+    gainA.connect(out);
+    if (this.reverbSend) {
+      const send = ctx.createGain();
+      send.gain.setValueAtTime(0.22, now);
+      gainA.connect(send);
+      send.connect(this.reverbSend);
+    }
+
+    hissB.connect(hpB);
+    hpB.connect(gainB);
+    gainB.connect(out);
+
+    lfo.start(now);
+    hissA.start(now + 0.03, Math.random() * 0.3);
+    hissB.start(now + 0.05, Math.random() * 0.3);
+
+    lfo.stop(now + totalDur + 0.05);
+    hissA.stop(now + totalDur + 0.06);
+    hissB.stop(now + totalDur + 0.06);
+
+    // Final dying sputter puffs as chemical charge finishes burning
+    for (let p = 0; p < 3; p++) {
+      this.playNoiseBurst(ctx, 5.4 + p * 0.55, 0.26, 0.09 - p * 0.02, 'bandpass', 2200 - p * 300, 950, 1.4);
+    }
   }
 
   public playCollect(kind: TreasureKind, combo = 1): void {

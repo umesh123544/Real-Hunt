@@ -658,99 +658,203 @@
 @keyframes fragFlash {
   0% {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.25);
+    transform: translate(-50%, -50%) scale(0.18);
   }
-  12% {
+  8% {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1.25);
+    transform: translate(-50%, -50%) scale(1.38);
   }
-  42% {
-    opacity: 0.85;
-    transform: translate(-50%, -50%) scale(1.65);
+  26% {
+    opacity: 0.92;
+    transform: translate(-50%, -50%) scale(1.75);
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(2.1);
+    transform: translate(-50%, -50%) scale(2.25);
   }
 }
 
 .animate-frag-flash {
-  animation: fragFlash 620ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fragFlash 540ms cubic-bezier(0.12, 0.85, 0.25, 1) forwards;
+}
+
+@keyframes fragCrater {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.2);
+  }
+  10% {
+    opacity: 0.92;
+    transform: translate(-50%, -50%) scale(1.05);
+  }
+  72% {
+    opacity: 0.78;
+    transform: translate(-50%, -50%) scale(1.12);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.18);
+  }
+}
+
+.animate-frag-crater {
+  animation: fragCrater 1850ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes fragShockwave {
   0% {
-    opacity: 0.95;
-    transform: translate(-50%, -50%) scale(0.18);
+    opacity: 0.98;
+    transform: translate(-50%, -50%) scale(0.14);
+  }
+  60% {
+    opacity: 0.55;
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(3.4);
+    transform: translate(-50%, -50%) scale(3.8);
   }
 }
 
 .animate-frag-shockwave {
-  animation: fragShockwave 720ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fragShockwave 680ms cubic-bezier(0.14, 0.86, 0.28, 1) forwards;
+}
+
+@keyframes fragShockwaveOuter {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.22);
+  }
+  14% {
+    opacity: 0.65;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(4.5);
+  }
+}
+
+.animate-frag-shockwave-outer {
+  animation: fragShockwaveOuter 860ms cubic-bezier(0.1, 0.78, 0.22, 1) 75ms forwards;
 }
 
 @keyframes fragFireball {
   0% {
     opacity: 0;
-    transform: translate(-50%, -44%) scale(0.32);
+    transform: translate(-50%, -44%) scale(0.26);
   }
-  16% {
+  14% {
     opacity: 1;
-    transform: translate(-50%, -56%) scale(1.08);
+    transform: translate(-50%, -56%) scale(1.12);
   }
-  58% {
-    opacity: 0.88;
-    transform: translate(-50%, -68%) scale(1.38);
+  52% {
+    opacity: 0.9;
+    transform: translate(-50%, -72%) scale(1.44);
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, -82%) scale(1.65);
+    transform: translate(-50%, -94%) scale(1.72);
   }
 }
 
 .animate-frag-fireball {
-  animation: fragFireball 1150ms cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+  animation: fragFireball 1180ms cubic-bezier(0.18, 0.8, 0.3, 1) forwards;
+}
+
+@keyframes fragSootPlume {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -36%) scale(0.35) rotate(0deg);
+  }
+  20% {
+    opacity: 0.88;
+    transform: translate(-50%, -62%) scale(1.08) rotate(10deg);
+  }
+  65% {
+    opacity: 0.72;
+    transform: translate(-50%, -96%) scale(1.52) rotate(22deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -128%) scale(1.92) rotate(32deg);
+  }
+}
+
+.animate-frag-soot-plume {
+  animation: fragSootPlume 1820ms cubic-bezier(0.2, 0.65, 0.3, 1) forwards;
 }
 
 @keyframes fragEmber {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(var(--ember-rot, 0deg)) translate3d(0, 0, 0) scaleX(1);
+  }
+  70% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate3d(var(--ember-x, 80px), var(--ember-y, -90px), 0) rotate(var(--ember-rot, 0deg)) scaleX(0.35);
+  }
+}
+
+.animate-frag-ember {
+  animation: fragEmber 760ms cubic-bezier(0.1, 0.82, 0.25, 1) forwards;
+}
+
+@keyframes fragDebris {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(-50%, -50%) translate3d(calc(var(--debris-x, 70px) * 0.58), calc(var(--debris-y, -85px) * 0.96), 0) rotate(180deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate3d(var(--debris-x, 70px), calc(var(--debris-y, -85px) + 95px), 0) rotate(420deg) scale(0.55);
+  }
+}
+
+.animate-frag-debris {
+  animation: fragDebris 1080ms cubic-bezier(0.22, 0.62, 0.36, 1) forwards;
+}
+
+@keyframes fragFuseSpark {
   0% {
     opacity: 1;
     transform: translate(-50%, -50%) translate3d(0, 0, 0) scale(1);
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, -50%) translate3d(var(--ember-x, 80px), var(--ember-y, -90px), 0) scale(0.25);
+    transform: translate(-50%, -50%) translate3d(var(--spark-x, 18px), var(--spark-y, -24px), 0) scale(0.1);
   }
 }
 
-.animate-frag-ember {
-  animation: fragEmber 760ms cubic-bezier(0.12, 0.8, 0.25, 1) forwards;
+.animate-frag-fuse-spark {
+  animation: fragFuseSpark 320ms ease-out infinite;
 }
 
 @keyframes smokeBillow {
   0% {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.25) rotate(0deg);
+    transform: translate(-50%, -50%) scale(0.22) rotate(0deg);
   }
-  14% {
-    opacity: 0.92;
-    transform: translate(-50%, -52%) scale(0.95) rotate(12deg);
+  12% {
+    opacity: 0.94;
+    transform: translate(-50%, -52%) scale(0.94) rotate(10deg);
   }
   52% {
-    opacity: 0.96;
-    transform: translate(-50%, -56%) scale(1.22) rotate(26deg);
+    opacity: 0.98;
+    transform: translate(-50%, -56%) scale(1.24) rotate(22deg);
   }
-  82% {
-    opacity: 0.78;
-    transform: translate(-50%, -60%) scale(1.32) rotate(36deg);
+  80% {
+    opacity: 0.82;
+    transform: translate(-50%, -60%) scale(1.36) rotate(32deg);
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, -64%) scale(1.45) rotate(44deg);
+    transform: translate(-50%, -66%) scale(1.5) rotate(42deg);
   }
 }
 
@@ -761,24 +865,225 @@
 @keyframes smokeDrift {
   0% {
     opacity: 0;
-    transform: translate(-50%, -50%) translate3d(0, 8px, 0) scale(0.3);
+    transform: translate(-50%, -50%) translate3d(0, 10px, 0) scale(0.28) rotate(0deg);
   }
-  18% {
-    opacity: 0.88;
-    transform: translate(-50%, -50%) translate3d(var(--drift-x, 18px), var(--drift-y, -14px), 0) scale(1.05);
+  16% {
+    opacity: 0.9;
+    transform: translate(-50%, -50%) translate3d(var(--drift-x, 18px), var(--drift-y, -14px), 0) scale(1.04) rotate(var(--drift-rot, 12deg));
   }
-  72% {
-    opacity: 0.82;
-    transform: translate(-50%, -50%) translate3d(calc(var(--drift-x, 18px) * 1.4), calc(var(--drift-y, -14px) * 1.6), 0) scale(1.28);
+  68% {
+    opacity: 0.86;
+    transform: translate(-50%, -50%) translate3d(calc(var(--drift-x, 18px) * 1.42), calc(var(--drift-y, -14px) * 1.55), 0) scale(1.3) rotate(calc(var(--drift-rot, 12deg) * 1.8));
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, -50%) translate3d(calc(var(--drift-x, 18px) * 1.9), calc(var(--drift-y, -14px) * 2.1), 0) scale(1.48);
+    transform: translate(-50%, -50%) translate3d(calc(var(--drift-x, 18px) * 1.92), calc(var(--drift-y, -14px) * 2.15), 0) scale(1.5) rotate(calc(var(--drift-rot, 12deg) * 2.6));
   }
 }
 
 .animate-smoke-drift {
   animation: smokeDrift 8600ms ease-in-out forwards;
+}
+
+@keyframes smokeSwirl {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.38) rotate(0deg);
+  }
+  14% {
+    opacity: 0.72;
+    transform: translate(-50%, -52%) scale(0.96) rotate(42deg);
+  }
+  78% {
+    opacity: 0.56;
+    transform: translate(-50%, -58%) scale(1.22) rotate(175deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -64%) scale(1.38) rotate(225deg);
+  }
+}
+
+.animate-smoke-swirl {
+  animation: smokeSwirl 8600ms ease-in-out forwards;
+}
+
+@keyframes smokeJet {
+  0% {
+    opacity: 0;
+    transform: translate(var(--jet-ox, 0px), 0px) scale(0.25);
+  }
+  18% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--jet-tx, 68px), var(--jet-ty, -28px)) scale(2.15);
+  }
+}
+
+.animate-smoke-jet {
+  animation: smokeJet 980ms cubic-bezier(0.2, 0.7, 0.35, 1) infinite;
+}
+
+@keyframes smokeMote {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 0) scale(0.5);
+  }
+  20% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--mote-x, 12px)), var(--mote-y, -92px)) scale(1.25);
+  }
+}
+
+.animate-smoke-mote {
+  animation: smokeMote 2200ms ease-out infinite;
+}
+
+@keyframes fragFlameErupt {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -94%) scale(0.26, 0.18);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, -94%) scale(1.18, 1.42);
+  }
+  34% {
+    opacity: 0.96;
+    transform: translate(-50%, -94%) scale(1.06, 1.24) skewX(-3deg);
+  }
+  58% {
+    opacity: 0.78;
+    transform: translate(-50%, -96%) scale(0.95, 1.1) skewX(3deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -100%) scale(0.68, 0.55);
+  }
+}
+
+.animate-frag-flame-erupt {
+  transform-origin: 50% 94%;
+  animation: fragFlameErupt 1260ms cubic-bezier(0.18, 0.72, 0.28, 1) forwards;
+}
+
+@keyframes fragGroundFire {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -94%) scale(0.35, 0.25);
+  }
+  14% {
+    opacity: 0.96;
+    transform: translate(-50%, -94%) scale(1.0, 1.12) skewX(-2deg);
+  }
+  30% {
+    transform: translate(-50%, -94%) scale(1.06, 0.92) skewX(3deg);
+  }
+  48% {
+    opacity: 0.88;
+    transform: translate(-50%, -94%) scale(0.94, 1.16) skewX(-4deg);
+  }
+  66% {
+    opacity: 0.7;
+    transform: translate(-50%, -94%) scale(0.88, 0.86) skewX(2deg);
+  }
+  84% {
+    opacity: 0.4;
+    transform: translate(-50%, -94%) scale(0.72, 0.62) skewX(-2deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -94%) scale(0.45, 0.3);
+  }
+}
+
+.animate-frag-ground-fire {
+  transform-origin: 50% 94%;
+  animation: fragGroundFire 2380ms ease-out forwards;
+}
+
+@keyframes fragLightWash {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.3);
+  }
+  10% {
+    opacity: 0.82;
+    transform: translate(-50%, -50%) scale(1.25);
+  }
+  45% {
+    opacity: 0.36;
+    transform: translate(-50%, -50%) scale(1.42);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.55);
+  }
+}
+
+.animate-frag-light-wash {
+  animation: fragLightWash 1150ms cubic-bezier(0.14, 0.85, 0.25, 1) forwards;
+}
+
+@keyframes fragCrackleSpark {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 0) scale(1);
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--cspark-x, 22px)), var(--cspark-y, -110px)) scale(0.2);
+  }
+}
+
+.animate-frag-crackle-spark {
+  animation: fragCrackleSpark 1100ms ease-out infinite;
+}
+
+@keyframes smokeSwirlRev {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.32) rotate(0deg);
+  }
+  16% {
+    opacity: 0.68;
+    transform: translate(-50%, -52%) scale(1.04) rotate(-52deg);
+  }
+  78% {
+    opacity: 0.52;
+    transform: translate(-50%, -60%) scale(1.32) rotate(-185deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -68%) scale(1.48) rotate(-240deg);
+  }
+}
+
+.animate-smoke-swirl-rev {
+  animation: smokeSwirlRev 8600ms ease-in-out forwards;
+}
+
+@keyframes smokeSurge {
+  0%, 100% {
+    opacity: 0.28;
+    transform: translate(-50%, -50%) scale(0.88);
+  }
+  50% {
+    opacity: 0.68;
+    transform: translate(-50%, -54%) scale(1.16);
+  }
+}
+
+.animate-smoke-surge {
+  animation: smokeSurge 1850ms ease-in-out infinite;
 }
 
 @keyframes fireballFlicker {
@@ -927,11 +1232,25 @@
   .animate-fp-muzzle,
   .animate-throw-spin,
   .animate-frag-flash,
+  .animate-frag-crater,
   .animate-frag-shockwave,
+  .animate-frag-shockwave-outer,
   .animate-frag-fireball,
+  .animate-frag-soot-plume,
   .animate-frag-ember,
+  .animate-frag-debris,
+  .animate-frag-fuse-spark,
+  .animate-frag-flame-erupt,
+  .animate-frag-ground-fire,
+  .animate-frag-light-wash,
+  .animate-frag-crackle-spark,
   .animate-smoke-billow,
   .animate-smoke-drift,
+  .animate-smoke-swirl,
+  .animate-smoke-swirl-rev,
+  .animate-smoke-surge,
+  .animate-smoke-jet,
+  .animate-smoke-mote,
   .animate-fireball-flicker,
   .animate-fireball-spin,
   .animate-fireball-spin-reverse,

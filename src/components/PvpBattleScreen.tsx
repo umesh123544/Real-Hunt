@@ -66,7 +66,7 @@ import {
   WeaponArmoryModal,
 } from './PvpCombatVfx';
 import { SideZoomSlider, SniperScopeOverlay } from './PvpScopeOverlay';
-import { FirstPersonGunHand } from './FirstPersonGunHand';
+import { ActiveThrowHandAnim, FirstPersonGunHand } from './FirstPersonGunHand';
 import {
   ActiveFragExplosion,
   ActiveSmokeCloud,
@@ -78,7 +78,9 @@ import {
   SMOKE_CLOUD_DURATION_MS,
   SMOKE_FLIGHT_MS,
   THROW_COOLDOWN_MS,
+  ThrowAimPreview,
   ThrowableButtons,
+  ThrowableKind,
   ThrowablesVfxLayer,
 } from './ThrowablesLayer';
 import { AvatarBadge } from './AvatarBadge';
@@ -258,6 +260,21 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
   const [flights, setFlights] = useState<ActiveThrowableFlight[]>([]);
   const [explosions, setExplosions] = useState<ActiveFragExplosion[]>([]);
   const [smokes, setSmokes] = useState<ActiveSmokeCloud[]>([]);
+  const [activeThrow, setActiveThrow] = useState<ActiveThrowHandAnim | null>(null);
+  const [throwPreview, setThrowPreview] = useState<ThrowAimPreview | null>(null);
+  const [holdingThrow, setHoldingThrow] = useState<ThrowableKind | null>(null);
+  const activeThrowRef = useRef<ActiveThrowHandAnim | null>(null);
+  const holdingThrowRef = useRef<ThrowableKind | null>(null);
+  const throwPreviewRef = useRef<ThrowAimPreview | null>(null);
+  const throwTargetRef = useRef<{
+    kind: ThrowableKind;
+    handFromX: number;
+    handFromY: number;
+    toXPct: number;
+    toYPct: number;
+    arcPeakPct: number;
+    depthScale: number;
+  } | null>(null);
   const prevOppThrowsRef = useRef<Record<string, number>>({});
   const throwTimersRef = useRef<number[]>([]);
   const fireBtnPointerRef = useRef<number | null>(null);
@@ -877,7 +894,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
           setExplosions((prev) => [...prev.slice(-2), { id: expId, xPct: tx, yPct: ty, startedAtMs: Date.now() }]);
           const rm = window.setTimeout(() => {
             setExplosions((prev) => prev.filter((ex) => ex.id !== expId));
-          }, 1250);
+          }, 2550);
           throwTimersRef.current.push(rm);
         }, FRAG_FLIGHT_MS + 180);
         throwTimersRef.current.push(dt);
@@ -1277,7 +1294,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
 
   const handleFire = useCallback(async () => {
     if (!canPlayerFire || !match) return;
-    if (reloadingRef.current) return;
+    if (reloadingRef.current || activeThrowRef.current) return;
 
     const now = Date.now();
     if (now - lastFireMsRef.current < activeWeapon.fireIntervalMs) return;
@@ -1420,138 +1437,256 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     handleFireRef.current = handleFire;
   }, [handleFire]);
 
-  // Multiplayer-synced Frag Grenade throw (1v1 / 2v2 / 4v4)
-  const handleThrowFrag = useCallback(() => {
-    if (!canPlayerFire || !match || fragCount <= 0 || throwCooldown) return;
-    soundEngine.unlock();
-    soundEngine.playPinPull();
-    setFragCount((c) => Math.max(0, c - 1));
-    setThrowCooldown(true);
-    setHintVisible(false);
+  const computePvpThrowTarget = useCallback((kind: ThrowableKind, screenXPct: number, screenYPct: number) => {
+    const aimShiftX = ((screenXPct - 50) / 50) * 14;
+    const aimShiftY = ((screenYPct - 50) / 50) * 7;
+    const handFromX = 64 + aimShiftX;
+    const handFromY = 58 + aimShiftY;
+    const toXPct = Math.max(10, Math.min(90, screenXPct));
+    const toYPct =
+      kind === 'smoke'
+        ? Math.max(18, Math.min(58, screenYPct))
+        : Math.max(16, Math.min(82, screenYPct));
+    const arcPeakPct = kind === 'smoke' ? 26 : 22;
+    const depthScale = kind === 'smoke' ? 0.72 : 0.9;
+    return { kind, handFromX, handFromY, toXPct, toYPct, arcPeakPct, depthScale };
+  }, []);
 
-    const toXPct = aimPosRef.current.xPct;
-    const toYPct = aimPosRef.current.yPct;
-    const fid = vfxIdRef.current++;
-    const now = Date.now();
-    setFlights((prev) => [
-      ...prev,
-      {
-        id: fid,
-        kind: 'frag',
-        fromXPct: 22,
-        fromYPct: 82,
-        toXPct,
-        toYPct,
-        startedAtMs: now,
-        durationMs: FRAG_FLIGHT_MS,
-        fuseEndMs: now + FRAG_FLIGHT_MS + FRAG_FUSE_MS,
-      },
-    ]);
-    void syncPvpThrow(match.matchId, 'frag', toXPct, toYPct);
+  const cancelHeldThrow = useCallback(() => {
+    if (!holdingThrowRef.current) return;
+    holdingThrowRef.current = null;
+    setHoldingThrow(null);
+    throwPreviewRef.current = null;
+    throwTargetRef.current = null;
+    setThrowPreview(null);
+    if (activeThrowRef.current?.mode === 'aim') {
+      activeThrowRef.current = null;
+      setActiveThrow(null);
+    }
+    soundEngine.playTap();
+  }, []);
 
-    const t1 = window.setTimeout(() => soundEngine.playThrowWhoosh(), 80);
-    const t2 = window.setTimeout(() => soundEngine.playGrenadeBounce(), FRAG_FLIGHT_MS - 30);
-    const t3 = window.setTimeout(() => soundEngine.playFragFuseBeep(false), FRAG_FLIGHT_MS + 40);
-    const t4 = window.setTimeout(() => soundEngine.playFragFuseBeep(true), FRAG_FLIGHT_MS + 250);
-    const t5 = window.setTimeout(() => {
-      setFlights((prev) => prev.filter((f) => f.id !== fid));
-      const expId = vfxIdRef.current++;
-      setExplosions((prev) => [...prev.slice(-2), { id: expId, xPct: toXPct, yPct: toYPct, startedAtMs: Date.now() }]);
-      const rm = window.setTimeout(() => {
-        setExplosions((prev) => prev.filter((ex) => ex.id !== expId));
-      }, 1250);
-      throwTimersRef.current.push(rm);
-      soundEngine.playFragExplosion();
-      triggerShake();
-      if (settings.vibrationEnabled && navigator.vibrate) {
-        navigator.vibrate([120, 40, 80]);
+  const startHoldThrow = useCallback(
+    (kind: ThrowableKind) => {
+      if (!canPlayerFire || !match || throwCooldown) return;
+      if (holdingThrowRef.current === kind) {
+        cancelHeldThrow();
+        return;
+      }
+      if (activeThrowRef.current && activeThrowRef.current.mode !== 'aim') return;
+      const available = kind === 'frag' ? fragCount : smokeCount;
+      if (available <= 0) return;
+
+      soundEngine.unlock();
+      stopAutoFire();
+      setHintVisible(false);
+
+      if (scopeActiveRef.current) {
+        scopeActiveRef.current = false;
+        setScopeActive(false);
+        panRef.current = { x: 0, y: 0 };
+        setPan({ x: 0, y: 0 });
+        applyCameraZoom(1, 1);
       }
 
-      // Compute splash hit against detected opponent on camera
-      const liveRect = computeMappedPersonRect(
-        rawPersonRectRef.current,
-        digitalScaleRef.current,
-        panRef.current
-      );
-      if (liveRect && match.status === 'active') {
-        const vwNow = Math.max(1, window.innerWidth);
-        const vhNow = Math.max(1, window.innerHeight);
-        const pxPct = (liveRect.centerX / vwNow) * 100;
-        const pyPct = (liveRect.centerY / vhNow) * 100;
-        const dist = Math.hypot(pxPct - toXPct, pyPct - toYPct);
-        if (dist <= 34) {
-          const dmg = Math.round(62 * Math.max(0.45, 1 - dist / 42));
-          void applyPvpFragDamage(match.matchId, dmg, match).then((res) => {
-            if (res.hit) {
-              setHitmarker(res.blocked ? 'blocked' : 'crit');
-              window.setTimeout(() => setHitmarker('none'), 240);
-              pushPop(
-                res.blocked ? `FRAG -${res.damage}` : `BOOM -${res.damage}`,
-                res.blocked ? '#60A5FA' : '#FFD066',
-                pxPct,
-                Math.max(14, pyPct - 6)
-              );
-            }
-          });
-        } else {
-          pushPop('FRAG MISS', '#9CA3AF', toXPct, Math.max(16, toYPct - 6));
-        }
-      } else {
-        pushPop('BOOM!', '#FB923C', toXPct, Math.max(16, toYPct - 6));
-      }
-    }, FRAG_FLIGHT_MS + FRAG_FUSE_MS);
-    const t6 = window.setTimeout(() => setThrowCooldown(false), THROW_COOLDOWN_MS);
-    throwTimersRef.current.push(t1, t2, t3, t4, t5, t6);
-  }, [canPlayerFire, computeMappedPersonRect, fragCount, match, pushPop, settings.vibrationEnabled, throwCooldown, triggerShake]);
+      const fid = vfxIdRef.current++;
+      const now = Date.now();
+      const target = computePvpThrowTarget(kind, aimPosRef.current.xPct, aimPosRef.current.yPct);
+      const preview: ThrowAimPreview = {
+        id: fid,
+        kind,
+        fromXPct: target.handFromX + 3,
+        fromYPct: target.handFromY + 5,
+        toXPct: target.toXPct,
+        toYPct: target.toYPct,
+        arcPeakPct: target.arcPeakPct,
+        depthScale: target.depthScale,
+      };
+      const anim: ActiveThrowHandAnim = {
+        id: fid,
+        kind,
+        startedAtMs: now,
+        releaseMs: 99999,
+        totalMs: 99999,
+        mode: 'aim',
+      };
 
-  // Multiplayer-synced PUBG-style Smoke Gas throw (1v1 / 2v2 / 4v4)
-  const handleThrowSmoke = useCallback(() => {
-    if (!canPlayerFire || !match || smokeCount <= 0 || throwCooldown) return;
+      holdingThrowRef.current = kind;
+      setHoldingThrow(kind);
+      throwTargetRef.current = target;
+      throwPreviewRef.current = preview;
+      setThrowPreview(preview);
+      activeThrowRef.current = anim;
+      setActiveThrow(anim);
+      soundEngine.playTap();
+    },
+    [applyCameraZoom, canPlayerFire, cancelHeldThrow, computePvpThrowTarget, fragCount, match, smokeCount, stopAutoFire, throwCooldown]
+  );
+
+  const confirmHeldThrow = useCallback(() => {
+    const kind = holdingThrowRef.current;
+    if (!kind || !canPlayerFire || !match || throwCooldown) return;
+    const available = kind === 'frag' ? fragCount : smokeCount;
+    if (available <= 0) {
+      cancelHeldThrow();
+      return;
+    }
+
     soundEngine.unlock();
-    soundEngine.playPinPull();
-    setSmokeCount((c) => Math.max(0, c - 1));
-    setThrowCooldown(true);
-    setHintVisible(false);
+    stopAutoFire();
+    const target = throwTargetRef.current ?? computePvpThrowTarget(kind, aimPosRef.current.xPct, aimPosRef.current.yPct);
 
-    const toXPct = aimPosRef.current.xPct;
-    const toYPct = aimPosRef.current.yPct;
+    holdingThrowRef.current = null;
+    setHoldingThrow(null);
+    throwPreviewRef.current = null;
+    throwTargetRef.current = null;
+    setThrowPreview(null);
+    setThrowCooldown(true);
+    if (kind === 'frag') {
+      setFragCount((c) => Math.max(0, c - 1));
+    } else {
+      setSmokeCount((c) => Math.max(0, c - 1));
+    }
+
     const fid = vfxIdRef.current++;
     const now = Date.now();
-    setFlights((prev) => [
-      ...prev,
-      {
-        id: fid,
-        kind: 'smoke',
-        fromXPct: 26,
-        fromYPct: 82,
-        toXPct,
-        toYPct,
-        startedAtMs: now,
-        durationMs: SMOKE_FLIGHT_MS,
-      },
-    ]);
-    void syncPvpThrow(match.matchId, 'smoke', toXPct, toYPct);
+    const releaseMs = 300;
+    const totalMs = 940;
+    const anim: ActiveThrowHandAnim = {
+      id: fid,
+      kind,
+      startedAtMs: now,
+      releaseMs,
+      totalMs,
+      mode: 'release',
+    };
+    activeThrowRef.current = anim;
+    setActiveThrow(anim);
 
-    const t1 = window.setTimeout(() => soundEngine.playThrowWhoosh(), 70);
-    const t2 = window.setTimeout(() => soundEngine.playGrenadeBounce(), SMOKE_FLIGHT_MS - 30);
-    const t3 = window.setTimeout(() => {
-      setFlights((prev) => prev.filter((f) => f.id !== fid));
-      soundEngine.playSmokePopAndHiss();
-      const sid = vfxIdRef.current++;
-      const deployAt = Date.now();
-      setSmokes((prev) => [
-        ...prev.slice(-2),
-        { id: sid, xPct: toXPct, yPct: toYPct, radiusPct: 26, startedAtMs: deployAt, endsAtMs: deployAt + SMOKE_CLOUD_DURATION_MS },
+    const tPin = window.setTimeout(() => soundEngine.playPinPull(), 35);
+    const tRel = window.setTimeout(() => {
+      soundEngine.playThrowWhoosh();
+      const launchAt = Date.now();
+      const flightMs = kind === 'frag' ? FRAG_FLIGHT_MS : SMOKE_FLIGHT_MS;
+      setFlights((prev) => [
+        ...prev,
+        {
+          id: fid,
+          kind,
+          fromXPct: target.handFromX,
+          fromYPct: target.handFromY,
+          toXPct: target.toXPct,
+          toYPct: target.toYPct,
+          startedAtMs: launchAt,
+          durationMs: flightMs,
+          fuseEndMs: kind === 'frag' ? launchAt + FRAG_FLIGHT_MS + FRAG_FUSE_MS : undefined,
+        },
       ]);
-      pushPop('SMOKE OUT', '#E2E8F0', toXPct, Math.max(18, toYPct - 8));
-      const rm = window.setTimeout(() => {
-        setSmokes((prev) => prev.filter((s) => s.id !== sid));
-      }, SMOKE_CLOUD_DURATION_MS + 100);
-      throwTimersRef.current.push(rm);
-    }, SMOKE_FLIGHT_MS);
-    const t4 = window.setTimeout(() => setThrowCooldown(false), THROW_COOLDOWN_MS);
-    throwTimersRef.current.push(t1, t2, t3, t4);
-  }, [canPlayerFire, match, pushPop, smokeCount, throwCooldown]);
+      void syncPvpThrow(match.matchId, kind, target.toXPct, target.toYPct);
+    }, releaseMs);
+
+    const flightMs = kind === 'frag' ? FRAG_FLIGHT_MS : SMOKE_FLIGHT_MS;
+    const tBounce = window.setTimeout(
+      () => soundEngine.playGrenadeBounce(),
+      releaseMs + flightMs - 30
+    );
+
+    if (kind === 'frag') {
+      const tBeep1 = window.setTimeout(
+        () => soundEngine.playFragFuseBeep(false),
+        releaseMs + FRAG_FLIGHT_MS + 40
+      );
+      const tBeep2 = window.setTimeout(
+        () => soundEngine.playFragFuseBeep(true),
+        releaseMs + FRAG_FLIGHT_MS + 250
+      );
+      const tExplode = window.setTimeout(() => {
+        setFlights((prev) => prev.filter((f) => f.id !== fid));
+        const expId = vfxIdRef.current++;
+        setExplosions((prev) => [...prev.slice(-2), { id: expId, xPct: target.toXPct, yPct: target.toYPct, startedAtMs: Date.now() }]);
+        const rm = window.setTimeout(() => {
+          setExplosions((prev) => prev.filter((ex) => ex.id !== expId));
+        }, 2550);
+        throwTimersRef.current.push(rm);
+        soundEngine.playFragExplosion();
+        triggerShake();
+        if (settings.vibrationEnabled && navigator.vibrate) {
+          navigator.vibrate([120, 40, 80]);
+        }
+
+        const liveRect = computeMappedPersonRect(
+          rawPersonRectRef.current,
+          digitalScaleRef.current,
+          panRef.current
+        );
+        if (liveRect && match.status === 'active') {
+          const vwNow = Math.max(1, window.innerWidth);
+          const vhNow = Math.max(1, window.innerHeight);
+          const pxPct = (liveRect.centerX / vwNow) * 100;
+          const pyPct = (liveRect.centerY / vhNow) * 100;
+          const dist = Math.hypot(pxPct - target.toXPct, pyPct - target.toYPct);
+          if (dist <= 34) {
+            const dmg = Math.round(62 * Math.max(0.45, 1 - dist / 42));
+            void applyPvpFragDamage(match.matchId, dmg, match).then((res) => {
+              if (res.hit) {
+                setHitmarker(res.blocked ? 'blocked' : 'crit');
+                window.setTimeout(() => setHitmarker('none'), 240);
+                pushPop(
+                  res.blocked ? `FRAG -${res.damage}` : `BOOM -${res.damage}`,
+                  res.blocked ? '#60A5FA' : '#FFD066',
+                  pxPct,
+                  Math.max(14, pyPct - 6)
+                );
+              }
+            });
+          } else {
+            pushPop('FRAG MISS', '#9CA3AF', target.toXPct, Math.max(16, target.toYPct - 6));
+          }
+        } else {
+          pushPop('BOOM!', '#FB923C', target.toXPct, Math.max(16, target.toYPct - 6));
+        }
+      }, releaseMs + FRAG_FLIGHT_MS + FRAG_FUSE_MS);
+      throwTimersRef.current.push(tBeep1, tBeep2, tExplode);
+    } else {
+      const tSmoke = window.setTimeout(() => {
+        setFlights((prev) => prev.filter((f) => f.id !== fid));
+        soundEngine.playSmokePopAndHiss();
+        const sid = vfxIdRef.current++;
+        const deployAt = Date.now();
+        setSmokes((prev) => [
+          ...prev.slice(-2),
+          {
+            id: sid,
+            xPct: target.toXPct,
+            yPct: target.toYPct,
+            radiusPct: 26,
+            startedAtMs: deployAt,
+            endsAtMs: deployAt + SMOKE_CLOUD_DURATION_MS,
+            depthScale: 0.72,
+          },
+        ]);
+        pushPop('SMOKE OUT', '#E2E8F0', target.toXPct, Math.max(18, target.toYPct - 8));
+        const rm = window.setTimeout(() => {
+          setSmokes((prev) => prev.filter((s) => s.id !== sid));
+        }, SMOKE_CLOUD_DURATION_MS + 100);
+        throwTimersRef.current.push(rm);
+      }, releaseMs + SMOKE_FLIGHT_MS);
+      throwTimersRef.current.push(tSmoke);
+    }
+
+    const tClearHand = window.setTimeout(() => {
+      if (activeThrowRef.current?.id === fid) {
+        activeThrowRef.current = null;
+        setActiveThrow(null);
+      }
+    }, totalMs);
+    const tCooldown = window.setTimeout(() => setThrowCooldown(false), THROW_COOLDOWN_MS);
+    throwTimersRef.current.push(tPin, tRel, tBounce, tClearHand, tCooldown);
+  }, [canPlayerFire, cancelHeldThrow, computeMappedPersonRect, computePvpThrowTarget, fragCount, match, pushPop, settings.vibrationEnabled, smokeCount, stopAutoFire, throwCooldown, triggerShake]);
+
+  // Multiplayer-synced Frag Grenade & Smoke Gas throw toggles (1v1 / 2v2 / 4v4)
+  const handleThrowFrag = useCallback(() => startHoldThrow('frag'), [startHoldThrow]);
+  const handleThrowSmoke = useCallback(() => startHoldThrow('smoke'), [startHoldThrow]);
 
   const handleFireBtnStart = useCallback(
     (pointerId: number) => {
@@ -1619,10 +1754,30 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       ? 1 / Math.min(2.1, 0.85 + zoomRef.current * 0.14)
       : 1 / Math.min(3.2, 0.72 + zoomRef.current * 0.35);
     const sens = (autoFiringRef.current ? 1.02 : 1.24) * zoomDamp;
+    const nextX = aimPosRef.current.xPct + (dx / w) * 100 * sens;
+    const nextY = aimPosRef.current.yPct + (dy / h) * 100 * sens;
     updateAim({
-      xPct: aimPosRef.current.xPct + (dx / w) * 100 * sens,
-      yPct: aimPosRef.current.yPct + (dy / h) * 100 * sens,
+      xPct: nextX,
+      yPct: nextY,
     });
+    const heldKind = holdingThrowRef.current;
+    if (heldKind) {
+      const clampedX = Math.max(6, Math.min(94, nextX));
+      const clampedY = Math.max(10, Math.min(90, nextY));
+      const target = computePvpThrowTarget(heldKind, clampedX, clampedY);
+      throwTargetRef.current = target;
+      const curPrev = throwPreviewRef.current;
+      throwPreviewRef.current = {
+        id: curPrev?.id ?? 1,
+        kind: heldKind,
+        fromXPct: target.handFromX + 3,
+        fromYPct: target.handFromY + 5,
+        toXPct: target.toXPct,
+        toYPct: target.toYPct,
+        arcPeakPct: target.arcPeakPct,
+        depthScale: target.depthScale,
+      };
+    }
 
     g.lastX = e.clientX;
     g.lastY = e.clientY;
@@ -2093,8 +2248,8 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         />
       )}
 
-      {/* Movable hipfire crosshair (hidden when scope is ON — scope's own dot IS the target!) */}
-      {!(scopeActive && weaponHasScope) && (
+      {/* Movable hipfire crosshair (hidden when scope is ON or while aiming a held throwable) */}
+      {!(scopeActive && weaponHasScope) && !holdingThrow && (
         <div
           style={{
             left: `${aimPos.xPct}%`,
@@ -2173,6 +2328,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
             aimXPct={aimPos.xPct}
             aimYPct={aimPos.yPct}
             targetLocked={personLocked}
+            activeThrow={activeThrow}
           />
         )}
 
@@ -2213,7 +2369,13 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       <BloodSplatterLayer bursts={[]} sparks={sparkBursts} />
 
       {/* Synced Frag Grenade explosions & PUBG-style Smoke Gas clouds */}
-      <ThrowablesVfxLayer flights={flights} explosions={explosions} smokes={smokes} />
+      <ThrowablesVfxLayer
+        flights={flights}
+        explosions={explosions}
+        smokes={smokes}
+        throwPreview={throwPreview}
+        throwPreviewRef={throwPreviewRef}
+      />
 
       {/* Bold HEADSHOT callout flash banner (never blocks camera or firing) */}
       {headshotBannerId > 0 && (
@@ -2526,10 +2688,22 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
 
         {/* Bottom Row: PUBG-style Controls — BOM/GAS + Shield Left · Dual Weapon Switcher Center · Scope/Reload/FIRE Right */}
         <div className="flex flex-col gap-1.5">
-          {hintVisible && (
-            <div className="pointer-events-none mx-auto rounded-xl border border-white/12 bg-[#0B0D16]/78 px-3 py-1 text-[10px] font-semibold text-[#CBD2E6]">
-              Drag anywhere to aim · Press FIRE to shoot · BOM / GAS
+          {holdingThrow ? (
+            <div
+              className={`pointer-events-none mx-auto rounded-xl border px-3 py-1 text-[10px] font-black uppercase tracking-wider shadow-lg ${
+                holdingThrow === 'frag'
+                  ? 'border-[#F97316]/65 bg-[#431407]/88 text-[#FED7AA]'
+                  : 'border-[#38BDF8]/60 bg-[#082F49]/88 text-[#BAE6FD]'
+              }`}
+            >
+              Drag to aim {holdingThrow === 'frag' ? 'BOM' : 'GAS'} · Tap THROW
             </div>
+          ) : (
+            hintVisible && (
+              <div className="pointer-events-none mx-auto rounded-xl border border-white/12 bg-[#0B0D16]/78 px-3 py-1 text-[10px] font-semibold text-[#CBD2E6]">
+                Drag anywhere to aim · Press FIRE to shoot · BOM / GAS
+              </div>
+            )
           )}
 
           <div className="flex items-end justify-between gap-2">
@@ -2573,6 +2747,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
                 smokeCount={smokeCount}
                 cooldownActive={throwCooldown}
                 disabled={!canPlayerFire}
+                activeHold={holdingThrow}
                 onThrowFrag={handleThrowFrag}
                 onThrowSmoke={handleThrowSmoke}
               />
@@ -2584,7 +2759,10 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
               activeSlot={activeSlot}
               ammoBySlot={ammoBySlot}
               reloading={reloading}
-              onSelectSlot={handleSwitchSlot}
+              onSelectSlot={(slot) => {
+                cancelHeldThrow();
+                handleSwitchSlot(slot);
+              }}
             />
 
             {/* Right: Dedicated PUBG FIRE Thumb Cluster (disabled immediately on KO!) */}
@@ -2596,6 +2774,9 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
               scopeLabel={`${activeWeapon.scopeMaxZoom}×`}
               weaponHasScope={weaponHasScope}
               disabled={!canPlayerFire}
+              throwMode={holdingThrow}
+              onConfirmThrow={confirmHeldThrow}
+              onCancelThrow={cancelHeldThrow}
               onFireStart={handleFireBtnStart}
               onFireEnd={handleFireBtnEnd}
               onReload={() => triggerReload()}

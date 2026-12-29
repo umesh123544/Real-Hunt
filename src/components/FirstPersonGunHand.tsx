@@ -4,6 +4,16 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { PvpWeaponSpec } from '../lib/pvpWeapons';
 import { createGunMaterials, GunMaterialLib } from '../lib/fpGun3dMaterials';
 import { buildWeaponRig3D, WeaponRig3D } from '../lib/fpGun3dModels';
+import { buildThrowHandRig3D, ThrowHandRig3D } from '../lib/fpThrowHand3d';
+
+export interface ActiveThrowHandAnim {
+  id: number;
+  kind: 'frag' | 'smoke';
+  startedAtMs: number;
+  releaseMs: number;
+  totalMs: number;
+  mode?: 'auto' | 'aim' | 'release';
+}
 
 interface FirstPersonGunHandProps {
   weapon: PvpWeaponSpec;
@@ -15,6 +25,7 @@ interface FirstPersonGunHandProps {
   aimXPct: number;
   aimYPct: number;
   targetLocked?: boolean;
+  activeThrow?: ActiveThrowHandAnim | null;
 }
 
 interface EjectedShell {
@@ -423,6 +434,7 @@ export function FirstPersonGunHand({
   aimXPct,
   aimYPct,
   targetLocked = false,
+  activeThrow = null,
 }: FirstPersonGunHandProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
 
@@ -430,6 +442,7 @@ export function FirstPersonGunHand({
   const aimRef = useRef({ x: aimXPct, y: aimYPct, locked: targetLocked });
   const weaponRef = useRef(weapon);
   const reloadRef = useRef({ reloading, reloadKey, startedAt: 0 });
+  const activeThrowRef = useRef<ActiveThrowHandAnim | null>(activeThrow);
   const gyroRef = useRef({ x: 0, y: 0 });
 
   // Live imperative handles shared between weapon rebuild effect and render loop
@@ -438,6 +451,7 @@ export function FirstPersonGunHand({
     camera: THREE.PerspectiveCamera | null;
     mats: GunMaterialLib | null;
     rig: WeaponRig3D | null;
+    throwRig: ThrowHandRig3D | null;
     flashGroup: THREE.Group | null;
     flashLight: THREE.PointLight | null;
     flashTexWarm: THREE.CanvasTexture | null;
@@ -470,6 +484,7 @@ export function FirstPersonGunHand({
     camera: null,
     mats: null,
     rig: null,
+    throwRig: null,
     flashGroup: null,
     flashLight: null,
     flashTexWarm: null,
@@ -504,6 +519,7 @@ export function FirstPersonGunHand({
   aimRef.current.y = aimYPct;
   aimRef.current.locked = targetLocked;
   weaponRef.current = weapon;
+  activeThrowRef.current = activeThrow;
 
   if (reloading && reloadKey !== stateRef.current.lastReloadKey) {
     stateRef.current.lastReloadKey = reloadKey;
@@ -992,6 +1008,11 @@ export function FirstPersonGunHand({
     s.fxGeos = createSharedFxGeos();
 
     rebuildRig(weaponRef.current);
+
+    // Single realistic foreground throwing hand rig (hidden until BOM / GAS throw)
+    const throwRig = buildThrowHandRig3D(mats);
+    scene.add(throwRig.root);
+    s.throwRig = throwRig;
 
     const onResize = () => {
       if (!host) return;
@@ -1608,6 +1629,37 @@ export function FirstPersonGunHand({
         rig.gunBody.position.set(0, slap * 0.032, -slap * 0.012);
         rig.gunBody.rotation.set(slap * 0.065, 0, -slap * 0.025);
 
+        // Smooth stow/re-equip offset whenever aiming or throwing Boom (frag) or Gas (smoke)
+        const tr = activeThrowRef.current;
+        let gunStowAmt = 0;
+        if (tr) {
+          const tMs = Date.now() - tr.startedAtMs;
+          const easeS = (v: number) => {
+            const c = Math.max(0, Math.min(1, v));
+            return c * c * (3 - 2 * c);
+          };
+          if (tr.mode === 'aim') {
+            gunStowAmt = easeS(tMs / 200);
+          } else if (tr.mode === 'release') {
+            const reEquipStart = Math.max(tr.releaseMs + 220, tr.totalMs - 320);
+            if (tMs < reEquipStart) {
+              gunStowAmt = 1;
+            } else if (tMs < tr.totalMs) {
+              gunStowAmt = 1 - easeS((tMs - reEquipStart) / Math.max(1, tr.totalMs - reEquipStart));
+            }
+          } else {
+            const stowInEnd = 220;
+            const reEquipStart = Math.max(tr.releaseMs + 280, tr.totalMs - 340);
+            if (tMs >= 0 && tMs < stowInEnd) {
+              gunStowAmt = easeS(tMs / stowInEnd);
+            } else if (tMs >= stowInEnd && tMs < reEquipStart) {
+              gunStowAmt = 1;
+            } else if (tMs >= reEquipStart && tMs < tr.totalMs) {
+              gunStowAmt = 1 - easeS((tMs - reEquipStart) / Math.max(1, tr.totalMs - reEquipStart));
+            }
+          }
+        }
+
         // Clamp Y so forearms and shouldered buttstocks never lift out of their shoulder pocket!
         const maxLiftY = isShouldered ? 0.036 : 0.06;
         const finalY = Math.max(
@@ -1616,15 +1668,16 @@ export function FirstPersonGunHand({
         );
         // Subtle extra shoulder tuck when aiming hard left so the rear stock never peeks into view
         const shoulderTuckZ = isShouldered ? Math.max(0, -nx) * 0.045 : 0;
+        rig.root.visible = gunStowAmt < 0.96;
         rig.root.position.set(
-          rig.restPos.x + shiftXSmooth + breathX,
-          finalY,
-          rig.restPos.z + recoilKickZ + shoulderTuckZ
+          rig.restPos.x + shiftXSmooth + breathX + gunStowAmt * 0.14,
+          finalY - gunStowAmt * 0.78,
+          rig.restPos.z + recoilKickZ + shoulderTuckZ + gunStowAmt * 0.22
         );
         rig.root.rotation.set(
-          rig.restRot.x + pitchSmooth + recoilPitch + relTiltX,
+          rig.restRot.x + pitchSmooth + recoilPitch + relTiltX - gunStowAmt * 0.56,
           rig.restRot.y + yawSmooth + recoilYaw + relTiltY,
-          rig.restRot.z + rollSmooth + relTiltZ
+          rig.restRot.z + rollSmooth + relTiltZ + gunStowAmt * 0.24
         );
 
         // Animated reciprocating slide / charging bolt / shotgun pump / sniper bolt cycle
@@ -1828,6 +1881,136 @@ export function FirstPersonGunHand({
         w.sprite.material.opacity = (1 - t) * (1 - t) * 0.48;
       }
 
+      // Single realistic 3D throwing hand animation (interactive aim-hold -> pin-pull -> wind-up -> release -> follow-through)
+      const thRig = s.throwRig;
+      if (thRig) {
+        const tr = activeThrowRef.current;
+        if (!tr) {
+          thRig.root.visible = false;
+        } else {
+          const tMs = Date.now() - tr.startedAtMs;
+          const ease = (v: number) => {
+            const c = Math.max(0, Math.min(1, v));
+            return c * c * (3 - 2 * c);
+          };
+          const isFrag = tr.kind === 'frag';
+          const isAimMode = tr.mode === 'aim';
+          const isReleaseMode = tr.mode === 'release';
+
+          // Aim tracking so the hand visually points toward wherever the player drags their finger
+          const anx = (aimRef.current.x - 50) / 50;
+          const any = (aimRef.current.y - 50) / 50;
+
+          let hx = 0.24 + anx * 0.14;
+          let hy = -0.14 - any * 0.06;
+          let hz = -0.58;
+          let rx = 0.14 - any * 0.16;
+          let ry = -0.16 - anx * 0.26;
+          let rz = 0.08 - anx * 0.12;
+          let fingerOpen = 0;
+
+          const handEndMs = isAimMode ? Infinity : Math.min(tr.totalMs, tr.releaseMs + 370);
+          const minShowMs = isReleaseMode ? 0 : 60;
+
+          if (tMs < minShowMs || tMs > handEndMs) {
+            thRig.root.visible = false;
+          } else {
+            thRig.root.visible = true;
+            const released = !isAimMode && tMs >= tr.releaseMs;
+            thRig.fragProp.visible = isFrag && !released;
+            thRig.smokeProp.visible = !isFrag && !released;
+
+            if (isAimMode) {
+              // Raise single hand up smoothly and HOLD aiming pose following user drag!
+              const raiseEnd = 240;
+              if (tMs < raiseEnd) {
+                const k = ease((tMs - 60) / Math.max(1, raiseEnd - 60));
+                hy = -0.68 + (hy + 0.68) * k;
+                hz = -0.44 + (hz + 0.44) * k;
+                rx = -0.45 + (rx + 0.45) * k;
+                rz = 0.34 + (rz - 0.34) * k;
+              } else {
+                // Subtle living breathing sway while player drags finger to pick landing target
+                hy += Math.sin(tMs * 0.008) * 0.007;
+                rx += Math.sin(tMs * 0.006) * 0.015;
+              }
+            } else {
+              const raiseEnd = isReleaseMode ? 0 : 330;
+              const windStart = isReleaseMode ? 40 : Math.max(raiseEnd, tr.releaseMs - 170);
+              const throwStart = Math.max(windStart + 20, tr.releaseMs - 70);
+              const followEnd = Math.min(handEndMs, tr.releaseMs + 150);
+
+              if (!isReleaseMode && tMs < raiseEnd) {
+                const k = ease((tMs - 60) / Math.max(1, raiseEnd - 60));
+                hy = -0.68 + (hy + 0.68) * k;
+                hz = -0.44 + (hz + 0.44) * k;
+                rx = -0.45 + (rx + 0.45) * k;
+                rz = 0.34 + (rz - 0.34) * k;
+              } else if (tMs < windStart) {
+                hy += Math.sin(tMs * 0.012) * 0.008;
+              } else if (tMs < throwStart) {
+                const k = ease((tMs - windStart) / Math.max(1, throwStart - windStart));
+                hx += k * 0.09;
+                hy += k * 0.13;
+                hz += k * 0.14;
+                rx += k * 0.38;
+                ry -= k * 0.22;
+                rz -= k * 0.22;
+              } else if (tMs < followEnd) {
+                const k = ease((tMs - throwStart) / Math.max(1, followEnd - throwStart));
+                const wx = hx + 0.09;
+                const wy = hy + 0.13;
+                const wz = hz + 0.14;
+                hx = wx - k * 0.22;
+                hy = wy - k * 0.32;
+                hz = wz - k * 0.34;
+                rx = rx + 0.38 - k * 1.12;
+                ry = ry - 0.22 + k * 0.32;
+                rz = rz - 0.22 + k * 0.44;
+                fingerOpen = released ? Math.min(1, (tMs - tr.releaseMs) / 90) : 0;
+              } else {
+                const k = ease((tMs - followEnd) / Math.max(1, handEndMs - followEnd));
+                hx = hx + 0.09 - 0.22;
+                hy = hy + 0.13 - 0.32 - k * 0.56;
+                hz = hz + 0.14 - 0.34 + k * 0.16;
+                rx = rx + 0.38 - 1.12 - k * 0.28;
+                ry = ry - 0.22 + 0.32;
+                rz = rz - 0.22 + 0.44 + k * 0.18;
+                fingerOpen = 1 - k * 0.35;
+              }
+            }
+
+            thRig.root.position.set(hx, hy, hz);
+            thRig.root.rotation.set(rx, ry, rz);
+
+            // Animated pull-pin tug (stays seated while aiming, pulls cleanly upon release!)
+            const pinPull = isAimMode
+              ? 0
+              : Math.max(0, Math.min(1, (tMs - (isReleaseMode ? 20 : 280)) / 130));
+            const pinObj = isFrag ? thRig.fragPin : thRig.smokePin;
+            pinObj.position.set(
+              (isFrag ? -0.026 : -0.032) - pinPull * 0.065,
+              (isFrag ? 0.081 : 0.085) + pinPull * 0.025,
+              0.004 + pinPull * 0.02
+            );
+            pinObj.rotation.set(pinPull * 0.5, 0, pinPull * 0.8);
+            if (isFrag) {
+              const hotBlink = isAimMode
+                ? Math.floor(tMs / 320) % 2 === 0
+                : tMs > 40 && Math.floor(tMs / 90) % 2 === 0;
+              thRig.fragLedMat.color.setHex(hotBlink ? 0xef4444 : 0xf59e0b);
+            }
+
+            // Open gloved fingers smoothly as grenade/canister leaves hand
+            const baseCurls = [0.88, 0.94, 0.96, 1.0];
+            thRig.fingerPivots.forEach((fp, i) => {
+              fp.rotation.x = -(baseCurls[i] * (1 - fingerOpen * 0.72));
+            });
+            thRig.thumbPivot.rotation.x = -0.35 + fingerOpen * 0.28;
+          }
+        }
+      }
+
       renderer.render(scene, camera);
 
       if (disposed) return;
@@ -1891,6 +2074,11 @@ export function FirstPersonGunHand({
         scene.remove(s.rig.root);
         s.rig.dispose();
         s.rig = null;
+      }
+      if (s.throwRig) {
+        scene.remove(s.throwRig.root);
+        s.throwRig.dispose();
+        s.throwRig = null;
       }
       s.flashTexWarm?.dispose();
       s.flashTexCool?.dispose();
