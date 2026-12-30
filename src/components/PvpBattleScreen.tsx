@@ -72,6 +72,7 @@ import {
   ActiveSmokeCloud,
   ActiveThrowableFlight,
   DualWeaponBar,
+  FRAG_EXPLOSION_VISUAL_MS,
   FRAG_FLIGHT_MS,
   FRAG_FUSE_MS,
   PubgFireCluster,
@@ -276,6 +277,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
     depthScale: number;
   } | null>(null);
   const prevOppThrowsRef = useRef<Record<string, number>>({});
+  const lastPoisonTickRef = useRef(0);
   const throwTimersRef = useRef<number[]>([]);
   const fireBtnPointerRef = useRef<number | null>(null);
 
@@ -894,7 +896,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
           setExplosions((prev) => [...prev.slice(-2), { id: expId, xPct: tx, yPct: ty, startedAtMs: Date.now() }]);
           const rm = window.setTimeout(() => {
             setExplosions((prev) => prev.filter((ex) => ex.id !== expId));
-          }, 2550);
+          }, FRAG_EXPLOSION_VISUAL_MS);
           throwTimersRef.current.push(rm);
         }, FRAG_FLIGHT_MS + 180);
         throwTimersRef.current.push(dt);
@@ -916,6 +918,45 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
       }
     });
   }, [match, authUser.uid, triggerShake]);
+
+  // Gradual poison gas HP drain for opponents caught inside my green poison cloud
+  useEffect(() => {
+    if (!match || match.status !== 'active' || smokes.length === 0) return;
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      if (now - lastPoisonTickRef.current < 1050) return;
+      const myClouds = smokes.filter((s) => s.ownerIsMe && now < s.endsAtMs);
+      if (myClouds.length === 0) return;
+      const liveRect = computeMappedPersonRect(
+        rawPersonRectRef.current,
+        digitalScaleRef.current,
+        panRef.current
+      );
+      if (!liveRect) return;
+      const vwNow = Math.max(1, window.innerWidth);
+      const vhNow = Math.max(1, window.innerHeight);
+      const pxPct = (liveRect.centerX / vwNow) * 100;
+      const pyPct = (liveRect.centerY / vhNow) * 100;
+      const inside = myClouds.some(
+        (s) => Math.hypot(pxPct - s.xPct, pyPct - s.yPct) <= s.radiusPct + 4
+      );
+      if (!inside) return;
+      lastPoisonTickRef.current = now;
+      void applyPvpFragDamage(match.matchId, 8, match).then((res) => {
+        if (res.hit) {
+          setHitmarker('normal');
+          window.setTimeout(() => setHitmarker('none'), 180);
+          pushPop(
+            `-${res.damage}`,
+            '#4ADE80',
+            pxPct,
+            Math.max(14, pyPct - 6)
+          );
+        }
+      });
+    }, 520);
+    return () => window.clearInterval(id);
+  }, [computeMappedPersonRect, match, pushPop, smokes]);
 
   // Pre-match countdown (no time limit during battle — last standing wins!)
   useEffect(() => {
@@ -1606,7 +1647,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         setExplosions((prev) => [...prev.slice(-2), { id: expId, xPct: target.toXPct, yPct: target.toYPct, startedAtMs: Date.now() }]);
         const rm = window.setTimeout(() => {
           setExplosions((prev) => prev.filter((ex) => ex.id !== expId));
-        }, 2550);
+        }, FRAG_EXPLOSION_VISUAL_MS);
         throwTimersRef.current.push(rm);
         soundEngine.playFragExplosion();
         triggerShake();
@@ -1632,18 +1673,14 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
                 setHitmarker(res.blocked ? 'blocked' : 'crit');
                 window.setTimeout(() => setHitmarker('none'), 240);
                 pushPop(
-                  res.blocked ? `FRAG -${res.damage}` : `BOOM -${res.damage}`,
+                  `-${res.damage}`,
                   res.blocked ? '#60A5FA' : '#FFD066',
                   pxPct,
                   Math.max(14, pyPct - 6)
                 );
               }
             });
-          } else {
-            pushPop('FRAG MISS', '#9CA3AF', target.toXPct, Math.max(16, target.toYPct - 6));
           }
-        } else {
-          pushPop('BOOM!', '#FB923C', target.toXPct, Math.max(16, target.toYPct - 6));
         }
       }, releaseMs + FRAG_FLIGHT_MS + FRAG_FUSE_MS);
       throwTimersRef.current.push(tBeep1, tBeep2, tExplode);
@@ -1663,9 +1700,9 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
             startedAtMs: deployAt,
             endsAtMs: deployAt + SMOKE_CLOUD_DURATION_MS,
             depthScale: 0.72,
+            ownerIsMe: true,
           },
         ]);
-        pushPop('SMOKE OUT', '#E2E8F0', target.toXPct, Math.max(18, target.toYPct - 8));
         const rm = window.setTimeout(() => {
           setSmokes((prev) => prev.filter((s) => s.id !== sid));
         }, SMOKE_CLOUD_DURATION_MS + 100);
@@ -1924,6 +1961,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
                 <MatchOutcomeBanner
                   outcome={outcome}
                   size="lg"
+                  labelStyle="victoryDefeat"
                   subtitle={
                     isTie
                       ? 'Evenly Matched'
@@ -2404,6 +2442,8 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
         return (
           <MatchOutcomeOverlay
             outcome={isTieOverlay ? 'draw' : iWonOverlay ? 'win' : 'lose'}
+            labelStyle="victoryDefeat"
+            playSound={false}
             subtitle={
               isTieOverlay
                 ? 'Evenly Matched'
@@ -2430,7 +2470,7 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
             {preCountdown}
           </div>
           <p className="mt-2 max-w-xs text-xs text-[#CBD2E6]">
-            Drag anywhere on screen to aim. Use the FIRE button to shoot, plus BOM &amp; GAS!
+            Drag anywhere on screen to aim.
           </p>
         </div>
       )}
@@ -2688,24 +2728,6 @@ export const PvpBattleScreen: React.FC<PvpBattleScreenProps> = ({
 
         {/* Bottom Row: PUBG-style Controls — BOM/GAS + Shield Left · Dual Weapon Switcher Center · Scope/Reload/FIRE Right */}
         <div className="flex flex-col gap-1.5">
-          {holdingThrow ? (
-            <div
-              className={`pointer-events-none mx-auto rounded-xl border px-3 py-1 text-[10px] font-black uppercase tracking-wider shadow-lg ${
-                holdingThrow === 'frag'
-                  ? 'border-[#F97316]/65 bg-[#431407]/88 text-[#FED7AA]'
-                  : 'border-[#38BDF8]/60 bg-[#082F49]/88 text-[#BAE6FD]'
-              }`}
-            >
-              Drag to aim {holdingThrow === 'frag' ? 'BOM' : 'GAS'} · Tap THROW
-            </div>
-          ) : (
-            hintVisible && (
-              <div className="pointer-events-none mx-auto rounded-xl border border-white/12 bg-[#0B0D16]/78 px-3 py-1 text-[10px] font-semibold text-[#CBD2E6]">
-                Drag anywhere to aim · Press FIRE to shoot · BOM / GAS
-              </div>
-            )
-          )}
-
           <div className="flex items-end justify-between gap-2">
             {/* Left: Shop + Shield + Frag Bomb & Smoke Gas */}
             <div className="flex flex-col items-start gap-1.5">

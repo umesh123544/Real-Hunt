@@ -8,10 +8,11 @@ interface MatchOutcomeBannerProps {
   subtitle?: string;
   size?: 'md' | 'lg';
   align?: 'left' | 'center';
+  labelStyle?: 'default' | 'victoryDefeat';
 }
 
 /**
- * High-impact tactical shooter headline ("YOU WIN" / "YOU LOSE" / "DRAW")
+ * High-impact tactical shooter headline ("YOU WIN"/"VICTORY", "YOU LOSE"/"DEFEAT", "DRAW")
  * rendered in Black Ops One with metallic gradient extrusion, side chevron
  * slash lines, and compositor-only slam entrance animations.
  */
@@ -20,9 +21,18 @@ export const MatchOutcomeBanner: React.FC<MatchOutcomeBannerProps> = ({
   subtitle,
   size = 'lg',
   align = 'left',
+  labelStyle = 'default',
 }) => {
   const headline =
-    outcome === 'win' ? 'YOU WIN' : outcome === 'lose' ? 'YOU LOSE' : 'DRAW';
+    outcome === 'win'
+      ? labelStyle === 'victoryDefeat'
+        ? 'VICTORY'
+        : 'YOU WIN'
+      : outcome === 'lose'
+      ? labelStyle === 'victoryDefeat'
+        ? 'DEFEAT'
+        : 'YOU LOSE'
+      : 'DRAW';
 
   const textClass =
     outcome === 'win'
@@ -91,6 +101,7 @@ interface MatchOutcomeOverlayProps {
   subtitle?: string;
   durationMs?: number;
   playSound?: boolean;
+  labelStyle?: 'default' | 'victoryDefeat';
   onContinue: () => void;
 }
 
@@ -108,13 +119,14 @@ const WIN_SPARKS = [
 /**
  * Full-screen cinematic in-gameplay finisher shown RIGHT OVER the live camera/game
  * when a match ends: rich themed victory/defeat backdrop + rotating rays or crimson
- * tactical vignette + battle slash plate + Black Ops One slam headline + MP3 audio.
+ * tactical vignette + battle slash plate + Black Ops One slam headline.
  */
 export const MatchOutcomeOverlay: React.FC<MatchOutcomeOverlayProps> = ({
   outcome,
   subtitle,
   durationMs = 4200,
-  playSound = true,
+  playSound = false,
+  labelStyle = 'default',
   onContinue,
 }) => {
   const onContinueRef = React.useRef(onContinue);
@@ -138,7 +150,15 @@ export const MatchOutcomeOverlay: React.FC<MatchOutcomeOverlayProps> = ({
   }, [durationMs, outcome, playSound]);
 
   const headline =
-    outcome === 'win' ? 'YOU WIN' : outcome === 'lose' ? 'YOU LOSE' : 'DRAW';
+    outcome === 'win'
+      ? labelStyle === 'victoryDefeat'
+        ? 'VICTORY'
+        : 'YOU WIN'
+      : outcome === 'lose'
+      ? labelStyle === 'victoryDefeat'
+        ? 'DEFEAT'
+        : 'YOU LOSE'
+      : 'DRAW';
 
   const textClass =
     outcome === 'win'

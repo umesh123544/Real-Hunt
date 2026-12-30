@@ -308,70 +308,159 @@ function addSlingSwivel(
 }
 
 /**
- * Builds a high-detail tactical field wristwatch (TAC-OPS 300M, fluted 12-tooth steel bezel,
- * twin strap keeper loops, sapphire crystal dome, crown guards, luminous dial & LIVE sweeping second hand).
+ * Builds a high-detail Swiss-military chronograph field wristwatch (TAC-OPS 300M):
+ * stepped brushed steel case, 4 sculpted curved lugs with hex spring-bar screws,
+ * 24-tooth coin-edge fluted diving bezel with ceramic ring ticks & 12 o'clock pip,
+ * knurled screw-down crown + crown guards + twin chronograph pushers,
+ * real 3D stacked hour/minute skeleton hands + LIVE sweeping second hand,
+ * curved sapphire crystal dome, and stitched NATO ballistic strap with steel buckle.
  */
 function buildTacticalWatch(mats: GunMaterialLib): { group: THREE.Group; secondHand: THREE.Object3D } {
   const watch = new THREE.Group();
-  // NATO olive ballistic nylon strap + stitched metal keeper loops sized for muscular wrist
-  watch.add(cyl(0.064, 0.066, 0.042, mats.watchStrap, 24, Math.PI / 2, 0, 0, 0));
-  watch.add(torus(0.0658, 0.0048, mats.steelWorn, 0, 0, 0.015, 0, 0));
-  watch.add(torus(0.0658, 0.0044, mats.steelDark, 0, 0, -0.015, 0, 0));
-  // Strap buckle underside detail
-  watch.add(rbox(0.032, 0.01, 0.048, mats.steelWorn, 0, -0.066, 0, 0.0025, 1));
+  // Heavy NATO olive ballistic nylon strap + double stitched edge rails
+  watch.add(cyl(0.064, 0.066, 0.044, mats.watchStrap, 28, Math.PI / 2, 0, 0, 0));
+  watch.add(torus(0.0654, 0.0022, mats.stitching, 0, 0, 0.0175, 0, 0));
+  watch.add(torus(0.0654, 0.0022, mats.stitching, 0, 0, -0.0175, 0, 0));
+  // 3 brushed steel NATO keeper loops wrapping tightly around strap
+  watch.add(torus(0.0662, 0.0038, mats.steelWorn, 0, 0, 0.014, 0, 0));
+  watch.add(torus(0.0662, 0.0036, mats.steelDark, 0, 0, -0.014, 0, 0));
+  watch.add(torus(0.0666, 0.0032, mats.chrome, 0, -0.002, 0.002, 0, 0));
+  // Underside sculpted stainless tang buckle frame + center prong pin + punched strap eyelets
+  watch.add(rbox(0.036, 0.009, 0.048, mats.steelWorn, 0, -0.066, 0, 0.0028, 2));
+  watch.add(rbox(0.022, 0.005, 0.034, mats.darkBore, 0, -0.0672, 0, 0.001, 1));
+  watch.add(rbox(0.0045, 0.0055, 0.036, mats.chrome, 0, -0.068, 0.002, 0.001, 1));
+  [-0.014, 0.014].forEach((sz) => {
+    watch.add(cyl(0.0024, 0.0024, 0.038, mats.chrome, 8, 0, 0, -0.066, sz));
+  });
 
   const caseGrp = new THREE.Group();
   caseGrp.position.set(0.0, 0.064, 0.0);
-  caseGrp.scale.setScalar(1.16);
-  // Machined steel case + strap lug bars
-  caseGrp.add(cyl(0.025, 0.026, 0.014, mats.steelWorn, 24, 0, 0, 0, 0));
-  caseGrp.add(rbox(0.036, 0.012, 0.012, mats.steelWorn, 0, -0.002, -0.026, 0.003, 1));
-  caseGrp.add(rbox(0.036, 0.012, 0.012, mats.steelWorn, 0, -0.002, 0.026, 0.003, 1));
-  // Rotating bezel + 12 crisp fluted coin-edge teeth + 12 o'clock luminous red bezel pip
-  caseGrp.add(torus(0.0235, 0.0038, mats.steelDark, 0, 0.0058, 0, Math.PI / 2, 0));
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    const tooth = rbox(0.004, 0.006, 0.0032, mats.chrome, Math.cos(a) * 0.0265, 0.0055, Math.sin(a) * 0.0265, 0.001, 1);
+  caseGrp.scale.setScalar(1.18);
+
+  // Stepped solid stainless chronograph case: lower screw-back + brushed mid-case + polished chamfer collar
+  caseGrp.add(cyl(0.0242, 0.0228, 0.0055, mats.steelDark, 28, 0, 0, -0.0058, 0));
+  caseGrp.add(cyl(0.0258, 0.0252, 0.0105, mats.steelWorn, 32, 0, 0, 0.0002, 0));
+  caseGrp.add(torus(0.0256, 0.0016, mats.chrome, 0, 0.0048, 0, Math.PI / 2, 0));
+
+  // 4 individually sculpted curved lugs cradling the strap spring-bars + hex screw pins
+  [
+    [-0.0145, -1],
+    [0.0145, -1],
+    [-0.0145, 1],
+    [0.0145, 1],
+  ].forEach(([lx, zSign]) => {
+    const lug = rbox(0.0095, 0.0105, 0.018, mats.steelWorn, lx, -0.0018, zSign * 0.0265, 0.003, 2);
+    lug.rotation.x = zSign * 0.24;
+    caseGrp.add(lug);
+    caseGrp.add(cyl(0.0022, 0.0022, 0.0048, mats.chrome, 6, Math.PI / 2, lx * 1.15, -0.002, zSign * 0.0295));
+  });
+  // Solid brushed steel curved end-links connecting lugs to NATO strap
+  caseGrp.add(rbox(0.026, 0.0082, 0.009, mats.steelDark, 0, -0.0035, -0.027, 0.0024, 1));
+  caseGrp.add(rbox(0.026, 0.0082, 0.009, mats.steelDark, 0, -0.0035, 0.027, 0.0024, 1));
+
+  // Rotating dark ceramic diver/tachymeter bezel insert + 24 crisp fluted coin-edge teeth!
+  caseGrp.add(torus(0.0232, 0.0042, mats.polymer, 0, 0.0062, 0, Math.PI / 2, 0));
+  caseGrp.add(torus(0.0216, 0.0011, mats.chrome, 0, 0.0092, 0, Math.PI / 2, 0));
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    const isMajor = i % 2 === 0;
+    const tooth = rbox(
+      0.0028,
+      isMajor ? 0.0064 : 0.0056,
+      0.0022,
+      isMajor ? mats.chrome : mats.steelWorn,
+      Math.cos(a) * 0.0266,
+      0.0056,
+      Math.sin(a) * 0.0266,
+      0.0007,
+      1
+    );
     tooth.rotation.y = -a;
     caseGrp.add(tooth);
   }
-  caseGrp.add(sphere(0.0024, mats.safetyRed, 0, 0.0085, -0.0235, 8));
-  // 4 machined steel lug hex screws + underside secondary strap keeper loop
-  [[-0.015, -0.027], [0.015, -0.027], [-0.015, 0.027], [0.015, 0.027]].forEach(([lx, lz]) => {
-    caseGrp.add(cyl(0.0022, 0.0022, 0.004, mats.chrome, 6, Math.PI / 2, lx, -0.001, lz));
-  });
-  watch.add(torus(0.0662, 0.0036, mats.steelWorn, 0, -0.003, 0.002, 0, 0));
-  // Knurled screw-down crown + crown guard shoulders
-  const crown = cyl(0.0055, 0.0055, 0.012, mats.chrome, 12, 0, 0.0285, 0.0, 0);
+  // Etched luminous bezel hash ticks + recessed 12 o'clock ceramic pearl pip
+  for (let i = 1; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
+    const tick = rbox(0.0012, 0.0012, 0.0036, mats.chrome, Math.cos(a) * 0.0233, 0.0098, Math.sin(a) * 0.0233, 0.0003, 1);
+    tick.rotation.y = -a + Math.PI / 2;
+    caseGrp.add(tick);
+  }
+  caseGrp.add(cyl(0.0026, 0.0026, 0.0016, mats.chrome, 10, 0, 0, 0.0096, -0.0232));
+  caseGrp.add(sphere(0.0019, mats.safetyRed, 0, 0.0102, -0.0232, 8));
+
+  // Knurled screw-down main crown + contoured crown guard shoulders
+  const crown = cyl(0.0054, 0.0054, 0.011, mats.chrome, 16, 0, 0.0286, 0.0, 0);
   crown.rotation.z = Math.PI / 2;
   caseGrp.add(crown);
-  caseGrp.add(rbox(0.008, 0.009, 0.008, mats.steelWorn, 0.025, 0, 0.009, 0.002, 1));
-  caseGrp.add(rbox(0.008, 0.009, 0.008, mats.steelWorn, 0.025, 0, -0.009, 0.002, 1));
+  caseGrp.add(torus(0.0055, 0.0009, mats.steelDark, 0.0298, 0.0, 0, 0, Math.PI / 2));
+  caseGrp.add(torus(0.0055, 0.0009, mats.steelDark, 0.0322, 0.0, 0, 0, Math.PI / 2));
+  caseGrp.add(cyl(0.0036, 0.0036, 0.002, mats.polymer, 12, Math.PI / 2, 0.0342, 0.0, 0));
+  caseGrp.add(rbox(0.009, 0.0095, 0.0075, mats.steelWorn, 0.0252, 0, 0.0088, 0.0022, 1));
+  caseGrp.add(rbox(0.009, 0.0095, 0.0075, mats.steelWorn, 0.0252, 0, -0.0088, 0.0022, 1));
 
-  // Luminous 512px TAC-OPS dial
-  const dial = new THREE.Mesh(new THREE.CircleGeometry(0.021, 28), mats.watchFace);
+  // Twin machined chronograph pushers at 2 o'clock (red start/stop ring) & 4 o'clock (reset)
+  [
+    { z: -0.0145, accent: mats.safetyRed },
+    { z: 0.0145, accent: mats.steelDark },
+  ].forEach((p) => {
+    const pAngle = p.z < 0 ? -0.54 : 0.54;
+    const pGrp = new THREE.Group();
+    pGrp.position.set(Math.cos(pAngle) * 0.0255, 0.0002, Math.sin(pAngle) * 0.0255);
+    pGrp.rotation.y = -pAngle;
+    pGrp.add(cyl(0.0032, 0.0036, 0.007, mats.steelWorn, 12, Math.PI / 2, 0.002, 0, 0));
+    pGrp.add(cyl(0.0038, 0.0038, 0.0022, p.accent, 12, Math.PI / 2, 0.0042, 0, 0));
+    pGrp.add(cyl(0.0044, 0.0044, 0.0032, mats.chrome, 14, Math.PI / 2, 0.0068, 0, 0));
+    caseGrp.add(pGrp);
+  });
+
+  // High-res 1024px Swiss chronograph dial plate (with subtle recessed depth inside bezel)
+  const dial = new THREE.Mesh(new THREE.CircleGeometry(0.0212, 32), mats.watchFace);
   dial.rotation.x = -Math.PI / 2;
-  dial.position.y = 0.0074;
+  dial.position.y = 0.0072;
   caseGrp.add(dial);
 
-  // Live ticking orange second hand pivot with luminous tip!
+  // Inner polished metallic chapter-ring wall rising around the dial edge
+  caseGrp.add(cyl(0.0214, 0.021, 0.0022, mats.steelWorn, 32, 0, 0, 0.0081, 0));
+
+  // Real local time angles for 3D stacked metallic skeleton Hour & Minute hands
+  const now = new Date();
+  const minFrac = now.getMinutes() + now.getSeconds() / 60;
+  const hrFrac = (now.getHours() % 12) + minFrac / 60;
+
+  // 1) Lower 3D Hour Hand (sword steel frame + luminous amber/green inlay strip)
+  const hourHand = new THREE.Group();
+  hourHand.position.set(0, 0.0082, 0);
+  hourHand.rotation.y = -(hrFrac / 12) * Math.PI * 2;
+  hourHand.add(rbox(0.0028, 0.0008, 0.0112, mats.chrome, 0, 0, -0.0046, 0.0003, 1));
+  hourHand.add(rbox(0.0014, 0.001, 0.0062, mats.tritium, 0, 0.0002, -0.0052, 0.0002, 1));
+  caseGrp.add(hourHand);
+
+  // 2) Mid 3D Minute Hand (longer beveled steel skeleton + luminous inlay tip)
+  const minuteHand = new THREE.Group();
+  minuteHand.position.set(0, 0.0089, 0);
+  minuteHand.rotation.y = -(minFrac / 60) * Math.PI * 2;
+  minuteHand.add(rbox(0.0022, 0.0008, 0.0168, mats.chrome, 0, 0, -0.0072, 0.0003, 1));
+  minuteHand.add(rbox(0.0011, 0.001, 0.01, mats.tritium, 0, 0.0002, -0.0078, 0.0002, 1));
+  caseGrp.add(minuteHand);
+
+  // 3) Top Live Sweeping 3D Amber Second Hand with lollipop dot & steel counterweight!
   const secondHand = new THREE.Group();
-  secondHand.position.set(0, 0.0083, 0);
-  const handBar = rbox(0.0016, 0.001, 0.021, mats.fiberAmber, 0, 0, -0.0065, 0.0004, 1);
-  const counterweight = cyl(0.0024, 0.0024, 0.0012, mats.chrome, 8, 0, 0, 0, 0.004);
-  secondHand.add(handBar, counterweight);
+  secondHand.position.set(0, 0.0096, 0);
+  secondHand.add(rbox(0.0011, 0.0007, 0.0218, mats.fiberAmber, 0, 0, -0.0062, 0.0002, 1));
+  secondHand.add(cyl(0.0017, 0.0017, 0.0009, mats.tritium, 10, 0, 0, 0.0002, -0.0128));
+  secondHand.add(cyl(0.0022, 0.0022, 0.0009, mats.chrome, 10, 0, 0, 0, 0.0044));
   caseGrp.add(secondHand);
 
-  // Center pinion cap + curved sapphire glass dome crystal
-  caseGrp.add(cyl(0.0022, 0.0022, 0.0022, mats.chrome, 10, 0, 0, 0.0086, 0));
+  // Stacked machined center pinion cap + subtle inner AR ring + curved sapphire dome crystal
+  caseGrp.add(cyl(0.0021, 0.0024, 0.0028, mats.chrome, 12, 0, 0, 0.0094, 0));
+  caseGrp.add(cyl(0.0011, 0.0011, 0.0033, mats.steelDark, 10, 0, 0, 0.0095, 0));
   const crystal = new THREE.Mesh(
-    new THREE.SphereGeometry(0.0218, 22, 10, 0, Math.PI * 2, 0, Math.PI * 0.24),
+    new THREE.SphereGeometry(0.022, 26, 12, 0, Math.PI * 2, 0, Math.PI * 0.24),
     mats.watchGlass
   );
-  crystal.scale.set(1, 0.42, 1);
-  crystal.position.y = -0.001;
+  crystal.scale.set(1, 0.4, 1);
+  crystal.position.y = 0.0002;
   caseGrp.add(crystal);
-  caseGrp.add(torus(0.0212, 0.0012, mats.chrome, 0, 0.008, 0, Math.PI / 2, 0));
 
   watch.add(caseGrp);
   return { group: watch, secondHand };
@@ -478,9 +567,9 @@ function buildFingerAlongPoints(
   // Rounded knuckle root cap (full enclosed leather)
   g.add(sphere(radiusStart * 1.05, gloveMat, points[0].x, points[0].y, points[0].z, 12));
 
-  // Half-finger tactical combat glove opening: realistic exposed warm human fingertip + fingernail!
+  // Enclosed full-finger tactical combat glove by default (zero exposed bare fingertips/nails!)
   const last = points[points.length - 1];
-  const useBareTip = options?.bareTip !== false;
+  const useBareTip = options?.bareTip === true;
   if (points.length >= 2) {
     const prev = points[points.length - 2];
     const tipDir = new THREE.Vector3().subVectors(last, prev).normalize();
@@ -1014,7 +1103,7 @@ function buildRightPistolGripArm(
         row.rEnd,
         gloveMat,
         mats,
-        { bareTip: true, nailDir: new THREE.Vector3(0, 0, -1), armorOnFirst: false, accordionOnMid: true, gripTipPad: true }
+        { bareTip: false, nailDir: new THREE.Vector3(0, 0, -1), armorOnFirst: false, accordionOnMid: true, gripTipPad: true }
       )
     );
   });
@@ -1022,6 +1111,8 @@ function buildRightPistolGripArm(
   // Trigger (index) finger in thick grip-leather glove — runs cleanly along side frame & bends ONTO trigger!
   const trigInPivot = triggerLocalOffset.clone().sub(gripCenter);
   trigInPivot.applyEuler(new THREE.Euler(-gripRotX, 0, 0));
+  const trigY = THREE.MathUtils.clamp(trigInPivot.y, 0.022, 0.082);
+  const trigZ = THREE.MathUtils.clamp(trigInPivot.z, -hd - 0.068, -hd - 0.022);
   const mcpPos = new THREE.Vector3(hw + 0.018, 0.062, -hd + 0.014);
 
   const knIdx = sphere(0.0184, mats.carbonFiber, hw + 0.022, 0.062, -hd + 0.016, 12);
@@ -1035,16 +1126,16 @@ function buildRightPistolGripArm(
     buildFingerAlongPoints(
       [
         rel(new THREE.Vector3(hw + 0.018, 0.062, -hd + 0.014)),
-        rel(new THREE.Vector3(hw + 0.015, Math.max(0.058, trigInPivot.y + 0.003), trigInPivot.z + 0.022)),
-        rel(new THREE.Vector3(hw + 0.004, trigInPivot.y + 0.001, trigInPivot.z - 0.004)),
-        rel(new THREE.Vector3(trigInPivot.x + 0.003, trigInPivot.y, trigInPivot.z - 0.005)),
+        rel(new THREE.Vector3(hw + 0.015, Math.max(0.048, trigY + 0.004), Math.min(-hd - 0.004, trigZ + 0.022))),
+        rel(new THREE.Vector3(hw + 0.004, trigY + 0.001, trigZ - 0.004)),
+        rel(new THREE.Vector3(trigInPivot.x + 0.003, trigY, trigZ - 0.005)),
       ],
       0.016,
       0.013,
       gloveMat,
       mats,
       {
-        bareTip: true,
+        bareTip: false,
         gripTipPad: true,
         nailDir: new THREE.Vector3(1, 0.25, -0.35),
         armorOnFirst: true,
@@ -1054,20 +1145,20 @@ function buildRightPistolGripArm(
   );
   handPivot.add(triggerFingerGroup);
 
-  // Opposing thick right thumb tucked tightly behind the backstrap web (real human thumb tip!)
+  // Opposing thick gloved right thumb tucked tightly behind the backstrap web
   handPivot.add(
     buildFingerAlongPoints(
       [
         new THREE.Vector3(0.004, 0.062, hd + 0.008),
         new THREE.Vector3(-hw * 0.74, 0.062, hd * 0.36),
-        new THREE.Vector3(-hw - 0.006, 0.058, -hd * 0.08),
+        new THREE.Vector3(-hw - 0.004, 0.056, -hd * 0.08),
       ],
       0.0188,
       0.0148,
       gloveMat,
       mats,
       {
-        bareTip: true,
+        bareTip: false,
         nailDir: new THREE.Vector3(-0.7, 0.5, 0.4),
         armorOnFirst: false,
         accordionOnMid: false,
@@ -1142,7 +1233,7 @@ function buildLeftPistolSupportArm(
         row.rEnd,
         gloveMat,
         mats,
-        { bareTip: true, nailDir: new THREE.Vector3(0, 0, -1), armorOnFirst: false, accordionOnMid: true, gripTipPad: true }
+        { bareTip: false, nailDir: new THREE.Vector3(0, 0, -1), armorOnFirst: false, accordionOnMid: true, gripTipPad: true }
       )
     );
   });
@@ -1161,7 +1252,7 @@ function buildLeftPistolSupportArm(
       gloveMat,
       mats,
       {
-        bareTip: true,
+        bareTip: false,
         nailDir: new THREE.Vector3(-0.9, 0.35, -0.1),
         armorOnFirst: false,
         accordionOnMid: false,
@@ -1233,7 +1324,7 @@ function buildLeftVerticalForegripArm(
         row.re,
         gloveMat,
         mats,
-        { bareTip: true, nailDir: new THREE.Vector3(1, 0, 0.25), armorOnFirst: false, accordionOnMid: true, gripTipPad: true }
+        { bareTip: false, nailDir: new THREE.Vector3(1, 0, 0.25), armorOnFirst: false, accordionOnMid: true, gripTipPad: true }
       )
     );
   });
@@ -1251,6 +1342,7 @@ function buildLeftVerticalForegripArm(
       gloveMat,
       mats,
       {
+        bareTip: false,
         gripTipPad: true,
         nailDir: new THREE.Vector3(1, 0.3, 0),
         armorOnFirst: false,
@@ -1295,7 +1387,7 @@ function buildLeftHandguardArm(
   arm.add(handPivot);
 
   const hw = halfW;
-  const wrapUp = Math.max(0.048, Math.min(0.078, sideH));
+  const wrapUp = Math.max(0.044, Math.min(0.068, sideH));
 
   handPivot.add(rbox(hw * 2 + 0.044, 0.044, 0.132, gloveMat, -0.005, -0.021, 0.005, 0.018, 3));
   handPivot.add(rbox(hw * 1.56, 0.007, 0.108, mats.palmGrip, 0.0, -0.001, 0.0, 0.0025, 1));
@@ -1319,10 +1411,10 @@ function buildLeftHandguardArm(
   });
 
   const zRows: Array<{ z: number; rs: number; re: number; hScale: number }> = [
-    { z: -0.042, rs: 0.0168, re: 0.014, hScale: 0.94 },
-    { z: -0.014, rs: 0.0176, re: 0.0146, hScale: 1.0 },
-    { z: 0.014, rs: 0.017, re: 0.0142, hScale: 0.96 },
-    { z: 0.042, rs: 0.0152, re: 0.0124, hScale: 0.84 },
+    { z: -0.042, rs: 0.0168, re: 0.014, hScale: 0.92 },
+    { z: -0.014, rs: 0.0176, re: 0.0146, hScale: 0.96 },
+    { z: 0.014, rs: 0.017, re: 0.0142, hScale: 0.92 },
+    { z: 0.042, rs: 0.0152, re: 0.0124, hScale: 0.82 },
   ];
   zRows.forEach((row) => {
     const kn = sphere(row.rs * 1.15, mats.carbonFiber, hw + 0.013, -0.018, row.z, 12);
@@ -1333,15 +1425,15 @@ function buildLeftHandguardArm(
       buildFingerAlongPoints(
         [
           new THREE.Vector3(hw + 0.008, -0.018, row.z),
-          new THREE.Vector3(hw + 0.017, wrapUp * 0.34 * row.hScale, row.z),
-          new THREE.Vector3(hw + 0.015, wrapUp * 0.82 * row.hScale, row.z),
-          new THREE.Vector3(hw - 0.003, wrapUp * 0.98 * row.hScale, row.z),
+          new THREE.Vector3(hw + 0.014, wrapUp * 0.34 * row.hScale, row.z),
+          new THREE.Vector3(hw + 0.011, wrapUp * 0.78 * row.hScale, row.z),
+          new THREE.Vector3(hw - 0.006, wrapUp * 0.94 * row.hScale, row.z),
         ],
         row.rs,
         row.re,
         gloveMat,
         mats,
-        { bareTip: true, nailDir: new THREE.Vector3(1, 0.25, 0), armorOnFirst: false, accordionOnMid: true, gripTipPad: true }
+        { bareTip: false, nailDir: new THREE.Vector3(1, 0.25, 0), armorOnFirst: false, accordionOnMid: true, gripTipPad: true }
       )
     );
   });
@@ -1349,16 +1441,17 @@ function buildLeftHandguardArm(
   handPivot.add(
     buildFingerAlongPoints(
       [
-        new THREE.Vector3(-hw - 0.02, 0.022, 0.024),
-        new THREE.Vector3(-hw - 0.018, wrapUp * 0.58, -0.012),
-        new THREE.Vector3(-hw - 0.015, wrapUp * 0.82, -0.058),
-        new THREE.Vector3(-hw - 0.01, wrapUp * 0.88, -0.098),
+        new THREE.Vector3(-hw - 0.018, 0.018, 0.024),
+        new THREE.Vector3(-hw - 0.015, wrapUp * 0.5, -0.012),
+        new THREE.Vector3(-hw - 0.012, wrapUp * 0.68, -0.056),
+        new THREE.Vector3(-hw - 0.006, wrapUp * 0.72, -0.094),
       ],
       0.0198,
       0.0156,
       gloveMat,
       mats,
       {
+        bareTip: false,
         gripTipPad: true,
         nailDir: new THREE.Vector3(-0.7, 0.7, 0),
         armorOnFirst: false,
@@ -2329,9 +2422,9 @@ export function buildWeaponRig3D(weaponId: PvpWeaponId, mats: GunMaterialLib): W
     triggerFingerGroup = rh.triggerFingerGroup;
 
     const lh = buildLeftHandguardArm(
-      new THREE.Vector3(0, -0.041, -0.52),
-      0.048,
-      0.072,
+      new THREE.Vector3(0, -0.062, -0.52),
+      0.053,
+      0.076,
       new THREE.Vector3(-0.36, -0.84, 0.9),
       mats,
       mats.leather

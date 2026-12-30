@@ -1,9 +1,9 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Oxanium", system-ui, sans-serif;
-  --font-outcome: "Black Ops One", "Oxanium", system-ui, sans-serif;
-  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-display: "Chakra Petch", "Rajdhani", system-ui, sans-serif;
+  --font-outcome: "Black Ops One", "Chakra Petch", system-ui, sans-serif;
+  --font-sans: "Rajdhani", "Chakra Petch", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
   --color-obsidian-950: #08090f;
@@ -37,6 +37,8 @@
     background-color: #08090f;
     color: #f4f5f8;
     font-family: var(--font-sans);
+    font-weight: 600;
+    letter-spacing: 0.015em;
     overscroll-behavior-y: none;
     -webkit-tap-highlight-color: transparent;
   }
@@ -46,6 +48,26 @@
   h3,
   .font-display {
     font-family: var(--font-display);
+    letter-spacing: 0.025em;
+  }
+
+  h1,
+  h2 {
+    text-shadow:
+      0 1px 0 rgba(0, 0, 0, 0.85),
+      0 2px 0 rgba(0, 0, 0, 0.72),
+      0 4px 10px rgba(0, 0, 0, 0.55);
+  }
+
+  h3 {
+    text-shadow:
+      0 1px 0 rgba(0, 0, 0, 0.8),
+      0 3px 6px rgba(0, 0, 0, 0.45);
+  }
+
+  button {
+    font-family: var(--font-display);
+    letter-spacing: 0.02em;
   }
 }
 
@@ -305,33 +327,37 @@
 
 .font-outcome {
   font-family: var(--font-outcome);
+  letter-spacing: 0.07em;
 }
 
 .outcome-win-text {
-  background: linear-gradient(180deg, #fffbe6 0%, #ffd54f 38%, #f59e0b 68%, #b45309 100%);
+  background: linear-gradient(180deg, #fffdf0 0%, #ffe066 30%, #f59e0b 65%, #92400e 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 3px 0 #451a03) drop-shadow(0 6px 0 #1f0a00)
-    drop-shadow(0 0 22px rgba(245, 185, 66, 0.55));
+  filter: drop-shadow(0 1px 0 #78350f) drop-shadow(0 2px 0 #451a03) drop-shadow(0 4px 0 #290e02)
+    drop-shadow(0 6px 0 #140700) drop-shadow(0 10px 18px rgba(0, 0, 0, 0.82))
+    drop-shadow(0 0 24px rgba(245, 185, 66, 0.55));
 }
 
 .outcome-lose-text {
-  background: linear-gradient(180deg, #ffe4e6 0%, #fb7185 28%, #ef4444 62%, #7f1d1d 100%);
+  background: linear-gradient(180deg, #fff1f2 0%, #fb7185 26%, #ef4444 60%, #7f1d1d 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 3px 0 #450a0a) drop-shadow(0 6px 0 #1b0303)
-    drop-shadow(0 0 22px rgba(239, 68, 68, 0.6));
+  filter: drop-shadow(0 1px 0 #7f1d1d) drop-shadow(0 2px 0 #450a0a) drop-shadow(0 4px 0 #260505)
+    drop-shadow(0 6px 0 #120202) drop-shadow(0 10px 18px rgba(0, 0, 0, 0.85))
+    drop-shadow(0 0 24px rgba(239, 68, 68, 0.6));
 }
 
 .outcome-draw-text {
-  background: linear-gradient(180deg, #f0f9ff 0%, #93c5fd 40%, #3b82f6 72%, #1e3a8a 100%);
+  background: linear-gradient(180deg, #f0f9ff 0%, #93c5fd 34%, #3b82f6 68%, #1e3a8a 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 3px 0 #172554) drop-shadow(0 6px 0 #0a1026)
-    drop-shadow(0 0 20px rgba(96, 165, 250, 0.5));
+  filter: drop-shadow(0 1px 0 #1e3a8a) drop-shadow(0 2px 0 #172554) drop-shadow(0 4px 0 #0c1738)
+    drop-shadow(0 6px 0 #050a1c) drop-shadow(0 10px 18px rgba(0, 0, 0, 0.82))
+    drop-shadow(0 0 22px rgba(96, 165, 250, 0.5));
 }
 
 @keyframes outcomeSlamWin {

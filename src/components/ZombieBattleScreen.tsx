@@ -42,6 +42,7 @@ import {
   ActiveSmokeCloud,
   ActiveThrowableFlight,
   DualWeaponBar,
+  FRAG_EXPLOSION_VISUAL_MS,
   FRAG_FLIGHT_MS,
   FRAG_FUSE_MS,
   PubgFireCluster,
@@ -92,6 +93,7 @@ interface ZombieEntity {
   attackDmg: number;
   attackCooldownMs: number;
   lastAttackMs: number;
+  lastPoisonMs?: number;
   swayPhase: number;
   swayAmp: number;
   hitFlashUntil: number;
@@ -188,7 +190,7 @@ function makeBossZombie(id: number, boss: BossDefinition): ZombieEntity {
     attackCooldownMs: boss.attackCooldownMs,
     lastAttackMs: 0,
     swayPhase: 0,
-    swayAmp: boss.variant === 'dread_reaper' ? 8.5 : 5.5,
+    swayAmp: boss.variant === 'dread_reaper' ? 4.2 : 2.6,
     hitFlashUntil: 0,
     dying: false,
     dyingAt: 0,
@@ -245,11 +247,15 @@ function getZombieScreenBox(
 ) {
   const runRaw = Math.max(0, Math.min(1, (zombie.z - 0.28) / 0.34));
   const runBlend = runRaw * runRaw * (3 - 2 * runRaw);
-  const swayRate = (zombie.kind === 'runner' ? 1.8 : zombie.kind === 'crawler' ? 1.25 : zombie.isBoss ? 0.85 : 1) * (0.72 + runBlend * 0.72);
+  const swayRate = (zombie.kind === 'runner' ? 1.8 : zombie.kind === 'crawler' ? 1.25 : zombie.isBoss ? 0.55 : 1) * (zombie.isBoss ? 1 : 0.72 + runBlend * 0.72);
+  const bossCloseSwayDamp = zombie.isBoss
+    ? Math.max(0.06, 1 - Math.max(0, zombie.z - 0.32) / 0.55)
+    : 1;
   const sway =
     Math.sin(nowMs * 0.0028 * swayRate + zombie.swayPhase) *
     zombie.swayAmp *
-    (0.85 + runBlend * 0.35);
+    bossCloseSwayDamp *
+    (zombie.isBoss ? 1 : 0.85 + runBlend * 0.35);
   // Steep perspective growth curve so zombies start tiny far on the horizon and loom huge up close
   const depthCurve = Math.pow(Math.max(0, zombie.z), 1.9) * 0.72 + zombie.z * 0.28;
   const depthScale = 0.045 + depthCurve * 1.54;
@@ -973,8 +979,10 @@ export function ZombieBattleScreen({
             }
             continue;
           }
-          // Smoke gas slows & blinds zombies caught inside the billowing cloud!
+          // Green poison gas slows zombies & gradually drains their HP!
           let inSmoke = false;
+          let zScreenX = 50;
+          let zScreenY = 50;
           if (activeSmokes.length > 0) {
             const box = getZombieScreenBox(
               z,
@@ -986,7 +994,10 @@ export function ZombieBattleScreen({
               worldPanRef.current.y
             );
             const zxPct = (box.centerX / vwNow) * 100;
-            const zyPct = ((box.top + box.height * 0.5) / vhNow) * 100;
+            const zyCenterPct = ((box.top + box.height * 0.5) / vhNow) * 100;
+            const zyFeetPct = ((box.top + box.height * 0.8) / vhNow) * 100;
+            zScreenX = zxPct;
+            zScreenY = zyCenterPct;
             for (const s of activeSmokes) {
               const sProj = s.worldAnchored
                 ? projectWorldPctToScreenPct(
@@ -999,11 +1010,56 @@ export function ZombieBattleScreen({
                     worldPanRef.current.y
                   )
                 : { xPct: s.xPct, yPct: s.yPct };
-              if (Math.hypot(zxPct - sProj.xPct, zyPct - sProj.yPct) <= s.radiusPct) {
+              const hitRadius = s.radiusPct + 3;
+              if (
+                Math.hypot(zxPct - sProj.xPct, zyCenterPct - sProj.yPct) <= hitRadius ||
+                Math.hypot(zxPct - sProj.xPct, zyFeetPct - sProj.yPct) <= hitRadius
+              ) {
                 inSmoke = true;
                 break;
               }
             }
+          }
+
+          if (inSmoke && nowMs - (z.lastPoisonMs ?? 0) >= 560) {
+            z.lastPoisonMs = nowMs;
+            const pDmg = z.isBoss
+              ? Math.max(16, Math.round(z.maxHp * 0.045))
+              : Math.max(9, Math.round(z.maxHp * 0.11));
+            z.hp = Math.max(0, z.hp - pDmg);
+            z.hitFlashUntil = nowMs + 115;
+            spawnZombieBlood(
+              z.id,
+              (Math.random() - 0.5) * 0.18,
+              0.05,
+              false,
+              z.hp <= 0,
+              Boolean(z.isBoss),
+              0.68,
+              'toxic'
+            );
+            if (z.hp <= 0) {
+              z.dying = true;
+              z.dyingAt = nowMs;
+              const reward = z.coinReward + 5;
+              killCoinsRef.current += reward;
+              setKillCoins(killCoinsRef.current);
+              setKills((k) => k + 1);
+              pushPop(
+                `+${reward}`,
+                '#86EFAC',
+                zScreenX,
+                Math.max(14, zScreenY - 7)
+              );
+              if (z.isBoss && z.bossVariant) {
+                soundEngine.playBossSound(z.bossVariant, 'death');
+              } else {
+                soundEngine.playZombieSound(z.kind, 'death');
+              }
+              nextList.push(z);
+              continue;
+            }
+            pushPop(`-${pDmg}`, '#4ADE80', zScreenX, Math.max(14, zScreenY - 5));
           }
 
           // Zombies walk slowly from afar first, then accelerate into a fast sprint as they close in!
@@ -1063,7 +1119,7 @@ export function ZombieBattleScreen({
           } else if (attacker) {
             soundEngine.playZombieSound(attacker.kind, 'attack');
           }
-          triggerShake();
+          if (!attacker?.isBoss) triggerShake();
           if (settings.vibrationEnabled && navigator.vibrate) {
             navigator.vibrate(attacker?.isBoss ? 110 : 70);
           }
@@ -1079,9 +1135,9 @@ export function ZombieBattleScreen({
 
         if (bossStageRef.current === 'horde' && hordeLeft === 0) {
           bossStageRef.current = 'incoming';
-          bossSpawnAtRef.current = nowMs + 2150;
+          bossSpawnAtRef.current = nowMs + 2550;
           setBossStage('incoming');
-          setLevelBanner(`BOSS COMING! · ${plan.boss.name}`);
+          setLevelBanner(`BOSS IS COMING! · ${plan.boss.name}`);
           soundEngine.playBossSound(plan.boss.variant, 'spawn');
           triggerShake();
           if (settings.vibrationEnabled && navigator.vibrate) {
@@ -1530,7 +1586,7 @@ export function ZombieBattleScreen({
       ]);
       const rmTimer = window.setTimeout(() => {
         setExplosions((prev) => prev.filter((ex) => ex.id !== expId));
-      }, 2550);
+      }, FRAG_EXPLOSION_VISUAL_MS);
       throwTimersRef.current.push(rmTimer);
 
       soundEngine.playFragExplosion();
@@ -1586,7 +1642,7 @@ export function ZombieBattleScreen({
           setKillCoins(killCoinsRef.current);
           setKills((k) => k + 1);
           pushPop(
-            z.isBoss ? `BOOM! BOSS +${reward}` : `BOOM +${reward}`,
+            `+${reward}`,
             '#FFD066',
             zxPct,
             Math.max(14, zyCenterPct - 6)
@@ -1869,16 +1925,6 @@ export function ZombieBattleScreen({
           depthScale: target.visualScale,
         };
         setSmokes((prev) => [...prev.slice(-2), cloud]);
-        const popPos = projectWorldPctToScreenPct(
-          target.landX,
-          target.landY,
-          Math.max(1, window.innerWidth),
-          Math.max(1, window.innerHeight),
-          digitalScaleRef.current,
-          worldPanRef.current.x,
-          worldPanRef.current.y
-        );
-        pushPop('SMOKE OUT', '#E2E8F0', popPos.xPct, Math.max(18, popPos.yPct - 10));
         const rm = window.setTimeout(() => {
           setSmokes((prev) => prev.filter((s) => s.id !== sid));
         }, SMOKE_CLOUD_DURATION_MS + 100);
@@ -2524,24 +2570,7 @@ export function ZombieBattleScreen({
         </div>
       </header>
 
-      {/* Subtle throw aim instruction when holding BOM/GAS, else one-time control hint */}
-      {cameraState === 'live' && runPhase === 'playing' && holdingThrow ? (
-        <div
-          className={`pointer-events-none fixed left-1/2 top-14 z-[32] -translate-x-1/2 whitespace-nowrap rounded-xl border px-3 py-1 text-[10px] font-black uppercase tracking-wider shadow-lg sm:top-16 ${
-            holdingThrow === 'frag'
-              ? 'border-[#F97316]/65 bg-[#431407]/88 text-[#FED7AA]'
-              : 'border-[#38BDF8]/60 bg-[#082F49]/88 text-[#BAE6FD]'
-          }`}
-        >
-          Drag to aim {holdingThrow === 'frag' ? 'BOM' : 'GAS'} · Tap THROW
-        </div>
-      ) : (
-        cameraState === 'live' && runPhase === 'playing' && hintVisible && (
-          <div className="pointer-events-none fixed left-1/2 top-14 z-[32] -translate-x-1/2 whitespace-nowrap rounded-xl bg-[#0B0D16]/75 px-3 py-1 text-[10px] font-bold text-[#E5E7EB] sm:top-16">
-            Drag to aim · FIRE · Scope · BOM / GAS
-          </div>
-        )
-      )}
+      {/* Minimal top hint removed to keep fire, gas, and boom icon-only */}
 
       {/* PUBG-style Bottom Controls: Bomb & Smoke Left · Dual Weapon Switcher Center · Scope/Reload/FIRE Right */}
       {cameraState === 'live' && runPhase === 'playing' && (

@@ -1360,108 +1360,237 @@ export function createGunMaterials(maxAnisotropy = 4): GunMaterialLib {
     )
   );
 
-  // === HIGH-RES 512px TACTICAL FIELD WRISTWATCH DIAL (live second hand added as 3D mesh!) ===
+  // === ULTRA-DETAILED 1024px SWISS-MILITARY CHRONOGRAPH DIAL (real 3D stacked hands added in mesh!) ===
   const watchDialTex = trackTex(
     makeCanvasTexture(
-      512,
-      512,
+      1024,
+      1024,
       (ctx, s) => {
         const c = s / 2;
-        ctx.fillStyle = '#070a0f';
+        const r = c * 0.94;
+        ctx.fillStyle = '#05080d';
         ctx.fillRect(0, 0, s, s);
-        // Concentric sunburst dial rings
-        const dg = ctx.createRadialGradient(c, c, 24, c, c, c);
-        dg.addColorStop(0, '#131a26');
-        dg.addColorStop(0.65, '#090d14');
-        dg.addColorStop(1, '#040609');
+
+        // Deep radial brushed charcoal-obsidian sunburst dial
+        const dg = ctx.createRadialGradient(c, c, 32, c, c, r);
+        dg.addColorStop(0, '#182130');
+        dg.addColorStop(0.5, '#0c111a');
+        dg.addColorStop(0.84, '#070a10');
+        dg.addColorStop(1, '#030508');
         ctx.fillStyle = dg;
         ctx.beginPath();
-        ctx.arc(c, c, c * 0.92, 0, Math.PI * 2);
+        ctx.arc(c, c, r, 0, Math.PI * 2);
         ctx.fill();
-        // Outer minute track & 12 luminous green tritium hour indices
-        for (let i = 0; i < 60; i++) {
-          const a = (i / 60) * Math.PI * 2 - Math.PI / 2;
-          const isHour = i % 5 === 0;
-          const r1 = c * (isHour ? 0.66 : 0.78);
-          const r2 = c * 0.89;
-          ctx.strokeStyle = isHour ? '#4ade80' : '#94a3b8';
-          ctx.lineWidth = isHour ? 11 : 4;
-          ctx.lineCap = 'round';
+
+        // Fine concentric guilloché micro-rings across main dial plate
+        ctx.strokeStyle = 'rgba(203,213,225,0.035)';
+        ctx.lineWidth = 2;
+        for (let gr = 44; gr < r * 0.88; gr += 10) {
+          ctx.beginPath();
+          ctx.arc(c, c, gr, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Angled brushed metallic rehaut outer chapter ring
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 52;
+        ctx.beginPath();
+        ctx.arc(c, c, r - 24, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(226,232,240,0.28)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(c, c, r - 50, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 60 precision second ticks + 1/5th second sub-ticks on chapter ring
+        for (let i = 0; i < 120; i++) {
+          const a = (i / 120) * Math.PI * 2 - Math.PI / 2;
+          const isFive = i % 10 === 0;
+          const isSec = i % 2 === 0;
+          const r1 = r - (isFive ? 46 : isSec ? 34 : 20);
+          const r2 = r - 6;
+          ctx.strokeStyle = isFive ? '#f8fafc' : isSec ? '#cbd5e1' : 'rgba(148,163,184,0.55)';
+          ctx.lineWidth = isFive ? 6 : isSec ? 3.5 : 2;
           ctx.beginPath();
           ctx.moveTo(c + Math.cos(a) * r1, c + Math.sin(a) * r1);
           ctx.lineTo(c + Math.cos(a) * r2, c + Math.sin(a) * r2);
           ctx.stroke();
         }
-        // Subtle metallic sunburst reflection cone across dial face
-        const sb = ctx.createLinearGradient(0, 0, s, s);
-        sb.addColorStop(0, 'rgba(226,232,240,0.12)');
-        sb.addColorStop(0.5, 'rgba(255,255,255,0)');
-        sb.addColorStop(1, 'rgba(148,163,184,0.1)');
-        ctx.fillStyle = sb;
-        ctx.beginPath();
-        ctx.arc(c, c, c * 0.9, 0, Math.PI * 2);
-        ctx.fill();
-        // Luminous red triangle 12 o'clock bezel pip
-        ctx.fillStyle = '#ef4444';
-        ctx.beginPath();
-        ctx.moveTo(c, c * 0.24);
-        ctx.lineTo(c - 18, c * 0.12);
-        ctx.lineTo(c + 18, c * 0.12);
-        ctx.closePath();
-        ctx.fill();
-        // Crisp 12/3/6/9 stencil numerals
-        ctx.fillStyle = '#e2e8f0';
-        ctx.font = 'bold 42px monospace';
+
+        // Small crisp 5-minute numerals inside chapter ring
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = 'bold 28px "Chakra Petch", sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('12', c, c - 134);
-        ctx.fillText('6', c, c + 134);
-        ctx.fillText('9', c - 134, c);
-        // Date window at 3 o'clock
-        ctx.fillStyle = '#e5e7eb';
-        ctx.fillRect(c + 104, c - 22, 46, 44);
+        for (let i = 0; i < 12; i++) {
+          if (i === 0) continue;
+          const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
+          const nr = r - 78;
+          ctx.fillText(String(i * 5).padStart(2, '0'), c + Math.cos(a) * nr, c + Math.sin(a) * nr);
+        }
+
+        // 3 Recessed Guilloché Chronograph Subdials (9h Small Sec, 6h 12-Hr, 3h 30-Min)
+        const drawSubdial = (
+          sx: number,
+          sy: number,
+          sr: number,
+          labels: string[],
+          handAngle: number,
+          accentColor: string
+        ) => {
+          // Recessed dark basin + bright chamfer bezel rim
+          const sg = ctx.createRadialGradient(sx, sy, 4, sx, sy, sr);
+          sg.addColorStop(0, '#070a10');
+          sg.addColorStop(0.85, '#0b1019');
+          sg.addColorStop(1, '#040609');
+          ctx.fillStyle = sg;
+          ctx.beginPath();
+          ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = 'rgba(203,213,225,0.42)';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Concentric vinyl grooves inside subdial
+          ctx.strokeStyle = 'rgba(148,163,184,0.12)';
+          ctx.lineWidth = 1.5;
+          for (let gr = 18; gr < sr - 8; gr += 9) {
+            ctx.beginPath();
+            ctx.arc(sx, sy, gr, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          // Subdial tick ring
+          for (let k = 0; k < 24; k++) {
+            const ta = (k / 24) * Math.PI * 2 - Math.PI / 2;
+            const maj = k % 6 === 0;
+            ctx.strokeStyle = maj ? '#e2e8f0' : 'rgba(148,163,184,0.6)';
+            ctx.lineWidth = maj ? 4 : 2;
+            ctx.beginPath();
+            ctx.moveTo(sx + Math.cos(ta) * (sr - (maj ? 20 : 12)), sy + Math.sin(ta) * (sr - (maj ? 20 : 12)));
+            ctx.lineTo(sx + Math.cos(ta) * (sr - 4), sy + Math.sin(ta) * (sr - 4));
+            ctx.stroke();
+          }
+
+          // Subdial quadrant numerals
+          ctx.fillStyle = '#cbd5e1';
+          ctx.font = 'bold 21px "Chakra Petch", sans-serif';
+          labels.forEach((lbl, idx) => {
+            if (!lbl) return;
+            const la = (idx / labels.length) * Math.PI * 2 - Math.PI / 2;
+            ctx.fillText(lbl, sx + Math.cos(la) * (sr - 34), sy + Math.sin(la) * (sr - 34));
+          });
+
+          // Tiny metallic subdial hand with accent tip
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(handAngle);
+          ctx.fillStyle = '#e2e8f0';
+          ctx.beginPath();
+          ctx.moveTo(-5, 16);
+          ctx.lineTo(5, 16);
+          ctx.lineTo(2, -sr + 16);
+          ctx.lineTo(-2, -sr + 16);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = accentColor;
+          ctx.fillRect(-2.5, -sr + 14, 5, 22);
+          ctx.fillStyle = '#cbd5e1';
+          ctx.beginPath();
+          ctx.arc(0, 0, 9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        };
+
+        drawSubdial(c - 178, c, 94, ['60', '15', '30', '45'], -0.65, '#f59e0b');
+        drawSubdial(c, c + 176, 94, ['12', '3', '6', '9'], 0.85, '#ef4444');
+        drawSubdial(c + 178, c, 94, ['30', '', '15', ''], -2.1, '#ef4444');
+
+        // 12 Applied Polished-Steel & Super-LumiNova Baton Hour Indices
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
+          if (i === 0) {
+            // Iconic 12 o'clock inverted luminous red/steel dive triangle
+            ctx.save();
+            ctx.translate(c, c - r + 108);
+            ctx.fillStyle = '#e2e8f0';
+            ctx.beginPath();
+            ctx.moveTo(0, 48);
+            ctx.lineTo(-34, -22);
+            ctx.lineTo(34, -22);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#4ade80';
+            ctx.beginPath();
+            ctx.moveTo(0, 34);
+            ctx.lineTo(-22, -13);
+            ctx.lineTo(22, -13);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.arc(0, -34, 9, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+            continue;
+          }
+          ctx.save();
+          ctx.translate(c + Math.cos(a) * (r - 122), c + Math.sin(a) * (r - 122));
+          ctx.rotate(a + Math.PI / 2);
+          const isCardinal = i === 3 || i === 6 || i === 9;
+          const bw = isCardinal ? 24 : 20;
+          const bh = isCardinal ? 42 : 58;
+          // Polished metallic surround bevel
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillRect(-bw / 2 - 4, -bh / 2 - 4, bw + 8, bh + 8);
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(-bw / 2 - 1, -bh / 2 - 1, bw + 2, bh + 2);
+          // Crisp luminous green inlay bar
+          ctx.fillStyle = '#4ade80';
+          ctx.fillRect(-bw / 2 + 3, -bh / 2 + 3, bw - 6, bh - 6);
+          ctx.restore();
+        }
+
+        // Beveled 4:30 Date Window with real current calendar day
+        ctx.save();
+        ctx.translate(c + 178, c + 178);
+        ctx.rotate(-Math.PI / 4);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(-38, -28, 76, 56);
+        ctx.fillStyle = '#f1f5f9';
+        ctx.fillRect(-32, -22, 64, 44);
         ctx.fillStyle = '#090c11';
-        ctx.font = 'bold 26px monospace';
-        ctx.fillText('25', c + 127, c + 2);
-        // Military branding text
-        ctx.fillStyle = '#cbd5e1';
-        ctx.font = 'bold 30px monospace';
-        ctx.fillText('TAC-OPS', c, c - 68);
-        ctx.fillStyle = '#ef4444';
-        ctx.font = 'bold 22px monospace';
-        ctx.fillText('300M · AUTO', c, c + 78);
-        // Hour & minute skeleton luminous hands (10:09 pose)
-        ctx.strokeStyle = '#f1f5f9';
-        ctx.lineWidth = 18;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(c, c);
-        ctx.lineTo(c - 82, c - 50);
-        ctx.stroke();
-        ctx.strokeStyle = '#4ade80';
-        ctx.lineWidth = 8;
-        ctx.beginPath();
-        ctx.moveTo(c - 22, c - 14);
-        ctx.lineTo(c - 74, c - 45);
-        ctx.stroke();
+        ctx.font = 'bold 34px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(new Date().getDate()).padStart(2, '0'), 0, 2);
+        ctx.restore();
 
-        ctx.strokeStyle = '#f1f5f9';
-        ctx.lineWidth = 13;
-        ctx.beginPath();
-        ctx.moveTo(c, c);
-        ctx.lineTo(c + 118, c - 78);
-        ctx.stroke();
-        ctx.strokeStyle = '#4ade80';
-        ctx.lineWidth = 6;
-        ctx.beginPath();
-        ctx.moveTo(c + 26, c - 17);
-        ctx.lineTo(c + 108, c - 71);
-        ctx.stroke();
+        // Crisp Military Dial Typography
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = 'bold 38px "Chakra Petch", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('TAC-OPS', c, c - 178);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = 'bold 21px "Chakra Petch", sans-serif';
+        ctx.fillText('CHRONOGRAPH · AUTO', c, c - 140);
+        ctx.fillStyle = '#f59e0b';
+        ctx.font = 'bold 20px "Chakra Petch", sans-serif';
+        ctx.fillText('300M / 1000FT', c, c - 110);
 
-        // Center pinion cap
-        ctx.fillStyle = '#cbd5e1';
+        // Diagonal subtle glass sheen across sunburst dial
+        const sb = ctx.createLinearGradient(0, 0, s, s);
+        sb.addColorStop(0, 'rgba(226,232,240,0.14)');
+        sb.addColorStop(0.45, 'rgba(255,255,255,0)');
+        sb.addColorStop(1, 'rgba(148,163,184,0.12)');
+        ctx.fillStyle = sb;
         ctx.beginPath();
-        ctx.arc(c, c, 15, 0, Math.PI * 2);
+        ctx.arc(c, c, r, 0, Math.PI * 2);
         ctx.fill();
       },
       1,
@@ -1471,35 +1600,35 @@ export function createGunMaterials(maxAnisotropy = 4): GunMaterialLib {
     )
   );
 
-  // Subtle green lume emissive mask for watch indices & hands so dial reads crisply in shadows
+  // Subtle green Super-LumiNova emissive mask matching the applied indices (real 3D hands sit above!)
   const watchLumeTex = trackTex(
     makeCanvasTexture(
-      256,
-      256,
+      512,
+      512,
       (ctx, s) => {
         const c = s / 2;
+        const r = c * 0.94;
         ctx.fillStyle = '#000000';
         ctx.fillRect(0, 0, s, s);
         for (let i = 0; i < 12; i++) {
           const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
-          ctx.strokeStyle = '#38d36f';
-          ctx.lineWidth = 5;
-          ctx.beginPath();
-          ctx.moveTo(c + Math.cos(a) * c * 0.68, c + Math.sin(a) * c * 0.68);
-          ctx.lineTo(c + Math.cos(a) * c * 0.87, c + Math.sin(a) * c * 0.87);
-          ctx.stroke();
+          if (i === 0) {
+            ctx.fillStyle = '#38d36f';
+            ctx.beginPath();
+            ctx.moveTo(c, c - r + 76);
+            ctx.lineTo(c - 12, c - r + 46);
+            ctx.lineTo(c + 12, c - r + 46);
+            ctx.closePath();
+            ctx.fill();
+            continue;
+          }
+          ctx.save();
+          ctx.translate(c + Math.cos(a) * (r - 61), c + Math.sin(a) * (r - 61));
+          ctx.rotate(a + Math.PI / 2);
+          ctx.fillStyle = '#38d36f';
+          ctx.fillRect(-4, -13, 8, 26);
+          ctx.restore();
         }
-        ctx.strokeStyle = '#38d36f';
-        ctx.lineWidth = 5;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(c - 10, c - 7);
-        ctx.lineTo(c - 38, c - 24);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(c + 12, c - 8);
-        ctx.lineTo(c + 54, c - 36);
-        ctx.stroke();
       },
       1,
       1,
@@ -1981,20 +2110,21 @@ export function createGunMaterials(maxAnisotropy = 4): GunMaterialLib {
         map: watchDialTex,
         emissiveMap: watchLumeTex,
         emissive: new THREE.Color(0x4ade80),
-        emissiveIntensity: 0.85,
-        roughness: 0.35,
-        metalness: 0.15,
+        emissiveIntensity: 0.48,
+        roughness: 0.28,
+        metalness: 0.22,
       })
     ),
     watchGlass: trackMat(
       new THREE.MeshPhysicalMaterial({
-        color: 0xdbeafe,
+        color: 0xeff6ff,
         transparent: true,
-        opacity: 0.22,
-        roughness: 0.05,
+        opacity: 0.16,
+        roughness: 0.04,
         metalness: 0.0,
         clearcoat: 1.0,
-        clearcoatRoughness: 0.03,
+        clearcoatRoughness: 0.02,
+        reflectivity: 1.0,
         depthWrite: false,
       })
     ),

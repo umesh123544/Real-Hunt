@@ -70,9 +70,11 @@ export function buildThrowHandRig3D(mats: GunMaterialLib): ThrowHandRig3D {
     metalness: 0.08,
   });
   const m18CyanMat = new THREE.MeshStandardMaterial({
-    color: 0x38bdf8,
-    roughness: 0.38,
-    metalness: 0.2,
+    color: 0x22c55e,
+    roughness: 0.34,
+    metalness: 0.22,
+    emissive: 0x15803d,
+    emissiveIntensity: 0.22,
   });
   const fragLedMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
   addLocalDisposable(disposables, m67IronMat, m67BandMat, m18BodyMat, m18WhiteMat, m18CyanMat, fragLedMat);
